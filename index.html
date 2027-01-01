@@ -60,6 +60,23 @@ main.menu-open header{display:none}header h1{font-size:clamp(15px,1.8vw,20px);op
 .controls-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px 14px;font-size:12px;color:#d8e3dc}
 .control-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid #84958724}
 .control-key{font:700 11px ui-monospace,monospace;color:#9eeefa;background:#1c292e;border:1px solid #84958755;border-radius:4px;padding:2px 6px;white-space:nowrap}
+#mobileHud{position:fixed;inset:0;z-index:3;pointer-events:none;user-select:none;-webkit-user-select:none;touch-action:none}
+#mobileHud[hidden]{display:none}
+.mob-throttle-wrap{position:fixed;left:14px;bottom:62px;pointer-events:auto;display:flex;flex-direction:column;align-items:center;gap:6px;background:#0d161cc8;border:1px solid #84958766;border-radius:10px;padding:10px 8px}
+.mob-throttle-lbl{font:800 11px ui-monospace,monospace;color:#9eeefa;letter-spacing:.08em}
+.mob-throttle-val{font:800 11px ui-monospace,monospace;color:#ffe694;min-width:34px;text-align:center}
+#mobThrottle{writing-mode:bt-lr;-webkit-appearance:slider-vertical;appearance:slider-vertical;width:28px;height:148px;accent-color:#9eeefa;cursor:pointer;touch-action:none}
+.mob-actions{position:fixed;right:16px;bottom:22px;pointer-events:auto;display:flex;align-items:flex-end;gap:10px}
+.mob-btn{pointer-events:auto;touch-action:none;border-radius:10px;border:1px solid #84958788;background:#0d161cd8;color:#eef7e6;font:800 12px ui-monospace,monospace;letter-spacing:.05em;padding:10px 12px;min-width:58px;text-align:center;box-shadow:0 4px 14px #0008}
+.mob-btn:active,.mob-btn.active{transform:scale(.96);background:#253d47;border-color:#9eeefa;color:#9eeefa}
+.mob-btn-attack{width:82px;height:82px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#c84b31,#7c2114);border:2px solid #ff9e85;color:#fff;font-size:13px;display:grid;place-items:center;padding:0}
+.mob-btn-attack:active,.mob-btn-attack.active{background:radial-gradient(circle at 35% 30%,#ef6345,#9c2a19);border-color:#ffd0c2;color:#fff}
+.mob-btn-msl{width:70px;height:70px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#2c5368,#162a36);border:2px solid #8ed4e6;color:#dff7ff;font-size:11px;line-height:1.2;display:grid;place-items:center;padding:4px}
+.mob-btn-msl.armed{background:radial-gradient(circle at 35% 30%,#d48a24,#7a470c);border-color:#ffe08a;color:#fff7d6}
+.mob-btn-msl.locked{background:radial-gradient(circle at 35% 30%,#d93829,#7a150e);border-color:#ff9b92;color:#fff}
+.mob-utils{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;pointer-events:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.mob-btn-eject{background:#38161a;border-color:#ff7a7a88;color:#ffb4b4}
+.mob-btn-eject:active{background:#5c2026;border-color:#ff9e9e;color:#fff}
 .settings-group{background:#121b20b8;border:1px solid #84958744;border-radius:6px;padding:12px 14px;display:grid;gap:10px}
 .settings-group h3{margin:0;font:700 11px ui-monospace,monospace;letter-spacing:.18em;text-transform:uppercase;color:#9eeefa}
 .setting-row{display:flex;align-items:center;justify-content:space-between;gap:14px;font-size:13px;color:#dce6df}
@@ -151,7 +168,18 @@ main.menu-open header{display:none}header h1{font-size:clamp(15px,1.8vw,20px);op
             </div>
           </div>
           <div class="settings-group">
+            <h3>Mobile Touch Controls</h3>
+            <div class="controls-list">
+              <div class="control-item"><span>Steer Plane</span><span class="control-key">Drag Screen</span></div>
+              <div class="control-item"><span>Fire Guns</span><span class="control-key">Hold ATTACK</span></div>
+              <div class="control-item"><span>Select / Shoot Missile</span><span class="control-key">Tap MISSILE ×2</span></div>
+              <div class="control-item"><span>Throttle &amp; WEP</span><span class="control-key">Left Slider (0–WEP)</span></div>
+              <div class="control-item"><span>Gear / Flaps / Eject / Pause</span><span class="control-key">Touch Buttons</span></div>
+            </div>
+          </div>
+          <div class="settings-group">
             <h3>Tuning</h3>
+            <label class="setting-row"><span>Mobile Touch Controls</span><select id="setMobileControls"><option value="auto">Auto (Touch Devices)</option><option value="on">Always On</option><option value="off">Off</option></select></label>
             <label class="setting-row"><span>Mouse Sensitivity</span><span class="setting-ctrl"><input id="setSens" type="range" min="0.6" max="2.2" step="0.05" value="1.32"><span id="setSensVal" class="setting-val">1.32×</span></span></label>
             <label class="setting-row"><span>Invert Pitch (Y-Axis)</span><input id="setInvertY" type="checkbox"></label>
           </div>
@@ -168,6 +196,24 @@ main.menu-open header{display:none}header h1{font-size:clamp(15px,1.8vw,20px);op
       <div class="hangar-controls"><label for="livery">Livery</label><select id="livery"><option value="stock">Factory</option><option value="forest">Forest</option><option value="desert">Desert</option><option value="arctic">Arctic</option><option value="night">Night</option></select><label for="accent">Trim</label><input id="accent" type="color" value="#b8c4c3"><label for="stickerPreset">Stickers</label><select id="stickerPreset"><option value="none">None (Clean)</option><option value="default">Historical Squadron</option><option value="pixel">Su-57 Blue/White Checkered</option><option value="checkered">Checkered Nose</option><option value="shark">Shark Mouth</option><option value="lightning">Lightning Bolt</option><option value="invasion">Invasion Stripes</option><option value="ace">Ace Squadron</option><option value="tigers">Tiger Stripes</option></select><label for="stickerColor">Sticker Color</label><input id="stickerColor" type="color" value="#f5ce38"><button id="savePaint">Save paint</button><span id="saveStatus" role="status"></span></div>
       <div class="menu-actions"><button id="equip">Equip jet</button><button id="back">Back</button></div>
     </section>
+    <div id="mobileHud" aria-label="Mobile touch controls" hidden>
+      <div class="mob-throttle-wrap">
+        <span class="mob-throttle-lbl">WEP</span>
+        <input id="mobThrottle" type="range" min="0" max="105" step="1" value="65" aria-label="Throttle and WEP">
+        <span id="mobThrottleVal" class="mob-throttle-val">65%</span>
+      </div>
+      <div class="mob-utils">
+        <button id="mobGear" class="mob-btn" type="button">GEAR</button>
+        <button id="mobFlaps" class="mob-btn" type="button">FLAPS</button>
+        <button id="mobFlares" class="mob-btn" type="button">FLARES</button>
+        <button id="mobEject" class="mob-btn mob-btn-eject" type="button">EJECT</button>
+        <button id="mobPause" class="mob-btn" type="button">PAUSE</button>
+      </div>
+      <div class="mob-actions">
+        <button id="mobMissile" class="mob-btn mob-btn-msl" type="button">MISSILE</button>
+        <button id="mobAttack" class="mob-btn mob-btn-attack" type="button">ATTACK</button>
+      </div>
+    </div>
   </div>
   <footer><button id="fullscreenBtn" type="button">Fullscreen</button><button id="pause" type="button">Pause</button></footer>
 </main>
