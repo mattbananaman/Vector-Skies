@@ -2501,12 +2501,16 @@ function makeAirframe(name, detail, colors, profile) {
   // 1. Main fuselage loft (smoothly subdivided & 16-sided for rounded contours)
   const noseY = profile.droopNose ? 2.4 : 4;
   const midTall = profile.tallBody ?? (profile.flatBody ? 5.3 : profile.prop ? 6.4 : 6.9);
-  const noseR = profile.prop ? 4.4 : profile.wideNose ? 6.2 : (profile.noseIntake || profile.openNoseIntake) ? (profile.barrel ? 6.2 : 4.5) : 0.35;
+  const noseR = profile.prop ? 4.4 : profile.wideNose ? 6.2 : profile.chunkyFront ? 2.2 : (profile.noseIntake || profile.openNoseIntake) ? (profile.barrel ? 6.2 : 4.5) : 0.35;
   const rawBodySections = [
     [0, noseY, nose, noseR, noseR * (profile.prop ? 1.05 : 0.96)],
-    [0, noseY + 0.5, nose * 0.78, Math.max(noseR * 1.12, profile.prop ? 5.4 : 3.4), Math.max(noseR * 1.08, profile.prop ? 5.6 : 3.0)],
-    [0, 4.6, Math.min(26, nose * 0.52), Math.min(radius * 0.88, profile.barrel ? 10.2 : 7.8), profile.barrel ? 8.2 : 5.4],
-    [0, 4.8, 6, radius * (profile.flatBody ? 1.18 : 1.0), profile.barrel ? 9.2 : midTall],
+    [0, noseY + (profile.chunkyFront ? 0.6 : 0.5), nose * (profile.chunkyFront ? 0.80 : 0.78),
+      Math.max(noseR * 1.12, profile.chunkyFront ? 6.8 : profile.prop ? 5.4 : 3.4),
+      Math.max(noseR * 1.08, profile.chunkyFront ? 6.4 : profile.prop ? 5.6 : 3.0)],
+    [0, profile.chunkyFront ? 5.0 : 4.6, Math.min(26, nose * 0.52),
+      Math.min(radius * (profile.chunkyFront ? 1.02 : 0.88), profile.chunkyFront ? 11.6 : profile.barrel ? 10.2 : 7.8),
+      profile.chunkyFront ? 9.4 : profile.barrel ? 8.2 : 5.4],
+    [0, 4.8, 6, radius * (profile.flatBody ? 1.18 : profile.chunkyFront ? 1.08 : 1.0), profile.barrel ? 9.2 : midTall],
     [0, 4.6, -12, radius * (profile.flatBody ? 1.24 : 1.02), profile.barrel ? 8.4 : midTall * 0.94],
     [0, 4.1, -26, radius * (profile.flatBody ? 1.12 : 0.86), profile.barrel ? 6.8 : 5.2],
     [0, 3.6, tail, radius * (profile.prop ? 0.42 : 0.68), profile.prop ? 3.2 : 4.0],
@@ -2711,15 +2715,18 @@ function makeAirframe(name, detail, colors, profile) {
   // Realistic 3D Connected Air Intakes (closed 360-degree duct fairing merging smoothly into fuselage/nacelles)
   if (profile.intakeStyle && profile.intakeStyle !== 'nose') {
     const isChin = profile.intakeStyle === 'chin' || profile.intakeStyle === 'chinRect';
-    const positions = isChin ? [0] : model.engines.map(x => x * (profile.intakeSpread ?? 1));
+    const positions = isChin ? [0] : profile.intakeX ? [-profile.intakeX, profile.intakeX] : model.engines.map(x => x * (profile.intakeSpread ?? 1));
+    const iScale = profile.intakeScale ?? 1;
     for (const x of positions) {
       const start = model.mesh.length;
-      const openingY = isChin ? -2.2 : profile.intakeStyle === 'underslung' ? -0.4 : 2.5;
-      const iw = isChin ? (profile.intakeStyle === 'chinRect' ? 6.2 : 6.5) : profile.intakeStyle === 'sideBox' ? 6.2 : 5.5;
-      const ih = isChin ? 3.4 : profile.intakeStyle === 'sideBox' ? 4.8 : 3.9;
+      const openingY = isChin ? -2.2 : profile.intakeStyle === 'underslung' ? -0.4 : profile.chunkyFront ? 4.0 : 2.5;
+      const iw = (isChin ? (profile.intakeStyle === 'chinRect' ? 6.2 : 6.5) : profile.intakeStyle === 'sideBox' ? 6.2 : 5.5) * iScale;
+      const ih = (isChin ? 3.4 : profile.intakeStyle === 'sideBox' ? 4.8 : 3.9) * iScale;
       const z = profile.intake + 4;
       const lip = profile.intakeStyle === 'chin'
         ? [[-1, -0.45], [-0.6, -0.78], [0.6, -0.78], [1, -0.45], [0.95, 0.55], [-0.95, 0.55]]
+        : profile.chunkyFront
+        ? [[-0.95, -0.72], [0.95, -0.72], [1.05, 0.0], [0.92, 0.78], [0.25, 0.96], [-0.25, 0.96], [-0.92, 0.78], [-1.05, 0.0]]
         : [[-1, -0.68], [1, -0.68], [1, 0.68], [0.82, 0.82], [-0.82, 0.82], [-1, 0.68]];
       const n = lip.length;
       // Ring 0: outer front intake lip
@@ -2744,6 +2751,19 @@ function makeAirframe(name, detail, colors, profile) {
         const tint = i < 2 ? 2 : i < 4 ? 0 : 1;
         model.faces.push([[start + i, start + 2 * n + i, start + 2 * n + j, start + j], tint]);
         model.faces.push([[start + 2 * n + i, start + 3 * n + i, start + 3 * n + j, start + 2 * n + j], tint]);
+      }
+    }
+  }
+
+  // Sea Harrier 4-nozzle Pegasus side thrust-vectoring pods along lower chunky fuselage flanks
+  if (profile.vtolNozzles) {
+    for (const side of [-1, 1]) {
+      for (const nz of [3, -10]) {
+        addBody(model, [
+          [side * 11.4, 0.6, nz + 3.2, 2.0, 2.0],
+          [side * 12.2, 0.2, nz, 2.5, 2.4],
+          [side * 11.8, -0.6, nz - 4.0, 1.8, 1.7],
+        ], [4, 4, 4, 4, 4, 4, 4, 4], null, null, 8);
       }
     }
   }
@@ -3336,10 +3356,10 @@ const airframes = {
     vTail: { twin: false, x: 0, baseY: 7.0, topY: 32, leadZ: -16, tipLeadZ: -33, tipTrailZ: -44, trailZ: -44 },
     ventralFins: [0, 0.2, -5.2, -26, -43],
   }),
-  harrier: makeAirframe('Sea Harrier FRS.1', 'Royal Navy V/STOL jump jet · High drooping anhedral wings · Huge side intakes', ['#3c4752', '#5f6c78', '#252e36', '#324854'], {
-    body: [52, -41, 9.4], intake: 22, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.42, canopyZ: 24,
-    wing: { rootX: 8.0, rootY: 6.4, rootLeadZ: 14, rootTrailZ: -10, tipX: 43, tipY: 1.8, tipLeadZ: -9, tipTrailZ: -21 },
-    hTail: [4, 21, 5.2, 1.8, -31, -39, -44, -41],
+  harrier: makeAirframe('Sea Harrier FRS.1', 'Royal Navy V/STOL jump jet · Chunky twin-intake front · High drooping anhedral wings', ['#3c4752', '#5f6c78', '#252e36', '#324854'], {
+    body: [47, -41, 11.4], intake: 18, engines: [0], intakeStyle: 'sideBox', intakeX: 11.8, intakeScale: 1.38, barrel: true, chunkyFront: true, vtolNozzles: true, droopNose: true, canopyZ: 24,
+    wing: { rootX: 9.2, rootY: 7.4, rootLeadZ: 12, rootTrailZ: -11, tipX: 34, tipY: 2.0, tipLeadZ: -9, tipTrailZ: -21 },
+    hTail: [4, 18, 5.2, 1.8, -31, -39, -44, -41],
     vTail: { twin: false, x: 0, baseY: 5.5, topY: 27, leadZ: -18, tipLeadZ: -33, tipTrailZ: -42, trailZ: -41 },
   }),
   typhoonuk: makeAirframe('Typhoon FGR4', 'RAF pale barley-grey · Chin canards · Tall fin · Twin EJ200 engines', ['#8c959c', '#bac2c8', '#5c656c', '#334a57'], {
@@ -3368,7 +3388,7 @@ const spanRatios = { f4: 0.66, f16: 0.66, f14: 1.02, f15: 0.67, mig21: 0.58, mig
   f104: 0.44, f4f: 0.66, mig29g: 0.656,
   f22: 0.72, su57: 0.70, j20: 0.64, f35j: 0.68, fs2020: 0.65, f35g: 0.68,
   d520: 1.16, ouragan: 1.22, ngf: 0.72,
-  spitfire: 1.20, hunter: 0.74, lightning: 0.63, harrier: 0.54, typhoonuk: 0.69, f35b: 0.68 };
+  spitfire: 1.20, hunter: 0.74, lightning: 0.63, harrier: 0.78, typhoonuk: 0.69, f35b: 0.68 };
 const gearSpecs = {
   // Tier 1 · WWII Taildraggers (long forward main gear struts + small rear tailwheel)
   p51:   { drop: 12.2, mainX: 16, mainZ: 9,   noseZ: -35, taildragger: true, wheelR: 2.7, noseWheelR: 1.3 },

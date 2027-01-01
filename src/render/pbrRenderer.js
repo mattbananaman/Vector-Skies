@@ -554,6 +554,10 @@
 
     const render = (dt, jetId, model, paint) => {
       if (!ready || !renderer || !scene || !camera) return false;
+      // Only take over from the game's weathered hangar when a real Blender .glb model exists for this jet
+      if (glbChecked.get(jetId) === false) return false;
+      setAircraft(jetId, model, paint);
+      if (!glbChecked.get(jetId)) return false;
       try {
         animTime += dt;
         const rect = canvas.parentElement?.getBoundingClientRect?.() || canvas.getBoundingClientRect?.();
@@ -566,7 +570,6 @@
           }
         }
 
-        setAircraft(jetId, model, paint);
         if (isMainMenu) {
           aircraftRoot.rotation.y = Math.sin(animTime * 0.35) * 0.14;
         } else {
