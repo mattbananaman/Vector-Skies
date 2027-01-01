@@ -2,7 +2,7 @@
 
 Welcome to **Vector Skies** — a 3D airplane & fighter jet game you can play right in your web browser on **PC, Mac, Phone, or iPad**!
 
-Pick your favorite plane from **6 countries** and **5 tiers** — from classic World War II propeller planes to super-fast stealth jets — customize it with cool stickers in the Hangar, pick your difficulty (or **Flight Mode** to test planes freely), and take to the skies!
+Pick your favorite plane from **8 countries** and **5 tiers** (**59 playable aircraft**) — from classic World War II propeller planes to modern 5th-generation stealth fighters — customize it in the Hangar, pick your difficulty (or **Flight Mode** to test planes freely), and take to the skies!
 
 ---
 
@@ -52,16 +52,18 @@ Playing on a phone or iPad? Touch controls appear **automatically** when you sta
 | Key / Button | What It Does |
 | :--- | :--- |
 | **Mouse** (or **Arrow Keys**) | Steer your plane up, down, left, and right |
+| **Scroll Wheel** *(Middle Click to reset)* | Smoothly zoom the camera in or out *(in flight, Hangar, and Main Menu)* |
 | **Left Click** | Fire guns *(don't hold too long or they overheat!)* |
 | **Space** | Fire a homing missile *(wait for the box to flash red!)* |
 | **1** / **2** | Switch between **Guns (1)** and **Missiles (2)** |
 | **W** / **S** | Speed up (Afterburner!) / Slow down & Brake |
 | **A** / **D** | Roll left and right |
 | **X** | Pop **Flares & Chaff** to dodge incoming missiles |
-| **Z** | Zoom in for a closer look |
+| **Z** | Toggle zoom view |
 | **C** | Hold to look around your plane |
 | **F** | Toggle **Flaps** *(great for smooth landings)* |
 | **G** | Put **Landing Gear** up or down |
+| **H** | Toggle **VTOL Hover** on the **Sea Harrier FRS.1** *(vertical takeoff & landing up to 150 m AGL!)* |
 | **I** | Sweep the wings on the **F-14 Tomcat** *(3 stages!)* |
 | **N** | **Missile Cam** — watch your missile fly! |
 | **E** | **Eject!** Jump out with a parachute |
@@ -71,26 +73,33 @@ Playing on a phone or iPad? Touch controls appear **automatically** when you sta
 
 ## 🛩️ Cool Features
 
-- **45+ Playable Planes across 6 Nations:** Fly for the **USA, Soviet Union, China, Japan, Sweden, and Germany**!
-- **5 Tiers of Aircraft:**
-  - **Tier 1:** Classic WWII propeller planes (P-51 Mustang, F4U Corsair, Zero, Bf 109, and more!)
-  - **Tier 2:** Early jet fighters (F-86 Sabre, MiG-15, and more!)
-  - **Tier 3–4:** Supersonic missile jets (F-14 Tomcat, F-4 Phantom, MiG-21, Viggen, and more!)
-  - **Tier 5:** Modern stealth fighters (F-22 Raptor, Su-57 Felon, F-35, J-20, and more!)
-- **Live 3D Hangar Main Menu & Paint Shop:** See your equipped plane parked on its landing gear inside the hangar, and customize it with camo, trim colors, and stickers like **Shark Mouth**, **Lightning Bolt**, **Tiger Stripes**, **Invasion Stripes**, or **Su-57 Blue/White Checkered**!
-- **Random Maps & Weather:** Every match picks a random map (**Temperate, Desert, Tundra, or City**) and random weather (**Sunny, Sunset, Foggy, Rainy, or Thunderstorm**).
-- **Sonic Booms & Water Trails:** Break Mach 1 for a sonic boom cone, or skim over rivers to kick up water spray!
+- **59 Playable Aircraft across 8 Nations:** Fly for the **USA, Soviet Union, China, Japan, Sweden, Germany, France, and Great Britain**!
+- **5 Tiers of Real-World Aircraft:**
+  - **Tier 1 (WWII Props):** P-51 Mustang, F4U Corsair, P-38 Lightning, Yak-3, Yak-9T, Spitfire, Bf 109, Fw 190, A6M5 Zero, D.520, P-40, J 22
+  - **Tier 2 (Early Jets):** F-86 Sabre, F9F-5 Panther, MiG-15, Me 262, Hunter, Ouragan, J 29 Tunnan, CL-13, J-5
+  - **Tier 3 (Supersonic Fighters):** F-4 Phantom II, English Electric Lightning, Sea Harrier FRS.1 (VTOL), MiG-21, F-104, Mirage III, Draken, J-7, Mitsubishi F-1
+  - **Tier 4 (4th-Gen Jets):** F-14 Tomcat, F-16, MiG-29, Mirage 2000, Viggen, Tornado, J-10, F-4EJ Kai, F-4F
+  - **Tier 5 (Modern & Stealth):** F-15 Eagle, F-22 Raptor, Su-27 Flanker, Su-57 Felon, MiG-31, F-35, J-20, Rafale, Eurofighter Typhoon, Gripen E, F-2A
+- **Refined Military-Accurate 3D Models:** Individually proportioned airframes with detailed metallic afterburner nozzles, realistic intakes, fitted gull-wing Corsair flaps, overhanging Phantom tail booms, and accurate landing gear.
+- **Sea Harrier VTOL Mode:** Press **H** in the **Sea Harrier FRS.1** for turbine spool-up, ground dust rings, vertical takeoff & landing, and hover flight capped smoothly at **150 m AGL**.
+- **Realistic Runway Takeoff & Crash Physics:**
+  - Era-accurate runway acceleration with automatic liftoff at **450 km/h**.
+  - Head-on tree collisions send your intact aircraft skimming along the ground carving dirt tracks before coming to a stop (no instant fireball).
+  - Multi-shot airframe damage, wing-clip breaks, and sparking belly landings under **500 km/h**.
+- **Live 3D Hangar & Paint Shop:** Inspect your equipped plane with scroll-wheel zoom, customize camo, trim, and custom insignia, use **Reset Paint**, or fly the **Su-27** and **Su-57** in their exclusive factory camo patterns.
+- **Dynamic World, Weather & Visuals:** Random maps (**Temperate, Desert, Tundra, City**), random weather (**Sunny, Sunset, Foggy, Rainy, Thunderstorm**), volumetric clouds, atmospheric scattering, water waves, destructible landmarks, clear flat allied airbases, sonic booms, and water spray trails.
 - **Beat Your High Score:** Each plane saves your personal **BEST** score!
 
 ---
 
 ## 💡 Pro Pilot Tips
 
-1. **Wait for the Red Lock!** Missiles need a moment to lock onto enemy jets and work best from medium-to-long range.
-2. **Watch for "MISSILE INCOMING"!** Press **X** (or tap **FLARES** on mobile) and turn sharply to shake off enemy missiles.
-3. **Need Repairs?** Fly back to your **Allied Airbase** runway, put your gear down (**G**), slow down, and land to repair and reload!
-4. **Forgot Your Landing Gear?** Flying slower than **500 km/h** and staying level lets you pull off a sparking belly landing!
-5. **Want to Practice?** Pick **Flight Mode** when pressing Play to test takeoffs, landings, and new planes with no enemies.
+1. **Takeoff Speed:** Throttle up on the runway — your aircraft automatically rotates and lifts off once you pass **450 km/h** (or press **H** in the **Sea Harrier** for vertical VTOL takeoff!).
+2. **Wait for the Red Lock!** Missiles need a moment to lock onto enemy jets and work best from medium-to-long range.
+3. **Watch for "MISSILE INCOMING"!** Press **X** (or tap **FLARES** on mobile) and turn sharply to shake off enemy missiles.
+4. **Need Repairs?** Fly back to your **Allied Airbase** runway, put your gear down (**G**), slow down, and land to repair and reload!
+5. **Forgot Your Landing Gear?** Flying slower than **500 km/h** and staying level lets you pull off a sparking belly landing!
+6. **Want to Practice?** Pick **Flight Mode** when pressing Play to test takeoffs, VTOL hover, landings, and new planes with no enemies.
 
 ---
 
@@ -100,7 +109,7 @@ Vector Skies uses a modular, SOLID-oriented architecture that runs directly on *
 
 - `styles/` — Modular CSS (`base.css`, `menu.css`, `hangar.css`, `mobile.css`)
 - `src/config/` — Data-driven difficulty, map, weather, and settings modules
-- `src/render/` — Hardware WebGL depth & weathering renderer (`depthRenderer.js`)
+- `src/render/` — Hardware WebGL depth & weathering renderer (`depthRenderer.js`) and Three.js PBR showcase renderer (`pbrRenderer.js`)
 - `src/audio/` — Procedural Web Audio engine, SFX & menu soundtrack (`soundEngine.js`)
 - `src/input/` — Dedicated mobile/iPad touch controller (`mobileControls.js`)
 - `src/services/` — Hybrid high-score service (`localStorage` on GitHub Pages, auto-syncs with `/api/scores` when self-hosted)
