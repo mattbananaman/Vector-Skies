@@ -1,6 +1,6 @@
 'use strict';
 
-// Single Responsibility & Dependency Inversion: Dedicated mobile touch input & HUD controller.
+// Single Responsibility & Dependency Inversion: War Thunder Mobile-style touch input & HUD controller.
 (function (root) {
   const VS = (root.VectorSkies = root.VectorSkies || {});
   const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
@@ -11,10 +11,13 @@
     getSettings,
     getPlayer,
     getLockState,
+    isZoomed,
     ensureAudio,
     aim,
+    setSteering,
     clearSteering,
     fireMissile,
+    toggleZoom,
     toggleGear,
     cycleFlaps,
     deployFlares,
@@ -25,6 +28,7 @@
     let detectedTouch = false;
     let firing = false;
     let steerTouchId = null;
+    let stickTouchId = null;
     let throttleTouchId = null;
     let throttleTarget = null;
     let wepActive = false;
@@ -39,6 +43,11 @@
     const isEnabled = () => {
       const pref = getSettings().mobileControls;
       return pref === 'on' || (pref === 'auto' && isTouchDevice());
+    };
+
+    const resetStickVisual = () => {
+      ui.mobStick?.classList.remove('active');
+      if (ui.mobStickKnob) ui.mobStickKnob.style.transform = 'translate(0px, 0px)';
     };
 
     const syncHud = () => {
@@ -63,6 +72,7 @@
       }
       if (ui.mobGear) ui.mobGear.classList.toggle('active', player.gearDown || player.gearDeploy > 0.05);
       if (ui.mobFlaps) ui.mobFlaps.classList.toggle('active', player.flapIndex > 0);
+      if (ui.mobZoom) ui.mobZoom.classList.toggle('active', Boolean(isZoomed?.()));
       if (ui.mobAttack) ui.mobAttack.classList.toggle('active', firing);
       if (ui.mobMissile) {
         const { lockedTarget, lockProgress } = getLockState();
@@ -72,14 +82,18 @@
         ui.mobMissile.classList.toggle('locked', locked);
         ui.mobMissile.textContent = !player.maxMissiles
           ? 'NO MSL'
-          : armed ? `FIRE\nMSL (${player.missiles})` : `MSL\n(${player.missiles})`;
+          : locked ? `LOCK!\n(${player.missiles})`
+          : armed ? `FIRE\nMSL (${player.missiles})`
+          : `MSL\n(${player.missiles})`;
       }
     };
 
     const resetTransient = () => {
       firing = false;
       steerTouchId = null;
+      stickTouchId = null;
       throttleTouchId = null;
+      resetStickVisual();
     };
 
     const clearThrottleOverride = () => {
@@ -99,6 +113,28 @@
       syncHud();
     };
 
+    const updateStickFromPoint = (clientX, clientY) => {
+      if (!ui.mobStick) return;
+      const rect = ui.mobStick.getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
+      const maxR = Math.max(18, rect.width * 0.36);
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      if (ui.mobStickKnob) {
+        ui.mobStickKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+      }
+      const nx = clamp(dx / maxR, -1, 1);
+      const rawY = clamp(-dy / maxR, -1, 1);
+      const ny = getSettings().invertY ? -rawY : rawY;
+      setSteering?.(nx, ny);
+    };
+
     const bindEvents = () => {
       root.document.addEventListener('touchstart', () => {
         if (!detectedTouch) { detectedTouch = true; syncHud(); }
@@ -108,6 +144,32 @@
       if (ui.flight) {
         ui.flight.addEventListener('touchstart', e => { if (getMode() === 'playing') e.preventDefault(); }, { passive: false });
         ui.flight.addEventListener('touchmove', e => { if (getMode() === 'playing') e.preventDefault(); }, { passive: false });
+      }
+
+      if (ui.mobStick) {
+        ui.mobStick.addEventListener('pointerdown', e => {
+          e.preventDefault(); e.stopPropagation();
+          ensureAudio();
+          if (getMode() !== 'playing') return;
+          stickTouchId = e.pointerId;
+          ui.mobStick.classList.add('active');
+          try { ui.mobStick.setPointerCapture(e.pointerId); } catch { /* iOS Safari fallback */ }
+          updateStickFromPoint(e.clientX, e.clientY);
+        });
+        ui.mobStick.addEventListener('pointermove', e => {
+          if (e.pointerId !== stickTouchId) return;
+          e.preventDefault(); e.stopPropagation();
+          updateStickFromPoint(e.clientX, e.clientY);
+        });
+        const releaseStick = e => {
+          if (e.pointerId !== stickTouchId) return;
+          stickTouchId = null;
+          resetStickVisual();
+          clearSteering();
+        };
+        for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+          ui.mobStick.addEventListener(ev, releaseStick);
+        }
       }
 
       if (ui.mobThrottle) {
@@ -174,6 +236,14 @@
         });
       }
 
+      if (ui.mobZoom) {
+        ui.mobZoom.addEventListener('pointerdown', e => {
+          e.preventDefault(); e.stopPropagation();
+          ensureAudio();
+          if (getMode() === 'playing') toggleZoom?.();
+          syncHud();
+        });
+      }
       if (ui.mobGear) {
         ui.mobGear.addEventListener('pointerdown', e => {
           e.preventDefault(); e.stopPropagation();
@@ -211,7 +281,7 @@
     const handleFlightPointerDown = event => {
       if (event.pointerType === 'touch') { detectedTouch = true; syncHud(); }
       if (event.pointerType !== 'touch' && !isEnabled()) return false;
-      if (steerTouchId !== null) return true;
+      if (stickTouchId !== null || steerTouchId !== null) return true;
       steerTouchId = event.pointerId;
       try { ui.flight.setPointerCapture(event.pointerId); } catch { /* ignore */ }
       aim(event);

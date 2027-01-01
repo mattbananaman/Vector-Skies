@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="styles/base.css?v=8">
   <link rel="stylesheet" href="styles/menu.css?v=8">
   <link rel="stylesheet" href="styles/hangar.css?v=8">
-  <link rel="stylesheet" href="styles/mobile.css?v=8">
+  <link rel="stylesheet" href="styles/mobile.css?v=9">
 </head>
 <body>
   <main id="main">
@@ -125,13 +125,14 @@
               </div>
             </div>
             <div class="settings-group">
-              <h3>Mobile Touch Controls</h3>
+              <h3>Mobile Touch Controls (War Thunder Style)</h3>
               <div class="controls-list">
-                <div class="control-item"><span>Steer Plane</span><span class="control-key">Drag Screen</span></div>
+                <div class="control-item"><span>Steer Plane</span><span class="control-key">Left Flight Stick / Drag</span></div>
+                <div class="control-item"><span>Throttle &amp; WEP</span><span class="control-key">Far-Left Slider (0–WEP)</span></div>
                 <div class="control-item"><span>Fire Guns</span><span class="control-key">Hold ATTACK</span></div>
-                <div class="control-item"><span>Select / Shoot Missile</span><span class="control-key">Tap MISSILE ×2</span></div>
-                <div class="control-item"><span>Throttle &amp; WEP</span><span class="control-key">Left Slider (0–WEP)</span></div>
-                <div class="control-item"><span>Gear / Flaps / Eject / Pause</span><span class="control-key">Touch Buttons</span></div>
+                <div class="control-item"><span>Select / Shoot Missile</span><span class="control-key">Tap MSL ×2</span></div>
+                <div class="control-item"><span>Flares &amp; Zoom</span><span class="control-key">Right Arc Buttons</span></div>
+                <div class="control-item"><span>Gear / Flaps / Eject / Pause</span><span class="control-key">Top Bar Buttons</span></div>
               </div>
             </div>
             <div class="settings-group">
@@ -206,23 +207,30 @@
       </section>
 
       <div id="mobileHud" aria-label="Mobile touch controls" hidden>
-        <div class="mob-throttle-wrap">
-          <span class="mob-throttle-lbl">WEP</span>
-          <div id="mobThrottle" class="mob-throttle-track" role="slider" aria-label="Throttle and WEP" aria-valuemin="0" aria-valuemax="105" aria-valuenow="65">
-            <div id="mobThrottleFill" class="mob-throttle-fill"></div>
-            <div id="mobThrottleKnob" class="mob-throttle-knob"></div>
+        <div class="mob-left-cluster">
+          <div class="mob-throttle-wrap">
+            <span class="mob-throttle-lbl">WEP</span>
+            <div id="mobThrottle" class="mob-throttle-track" role="slider" aria-label="Throttle and WEP" aria-valuemin="0" aria-valuemax="105" aria-valuenow="65">
+              <div id="mobThrottleFill" class="mob-throttle-fill"></div>
+              <div id="mobThrottleKnob" class="mob-throttle-knob"></div>
+            </div>
+            <span id="mobThrottleVal" class="mob-throttle-val">65%</span>
           </div>
-          <span id="mobThrottleVal" class="mob-throttle-val">65%</span>
+          <div id="mobStick" class="mob-stick-pad" aria-label="Flight joystick">
+            <div class="mob-stick-cross"></div>
+            <div id="mobStickKnob" class="mob-stick-knob"></div>
+          </div>
         </div>
         <div class="mob-utils">
           <button id="mobGear" class="mob-btn" type="button">GEAR</button>
           <button id="mobFlaps" class="mob-btn" type="button">FLAPS</button>
-          <button id="mobFlares" class="mob-btn" type="button">FLARES</button>
           <button id="mobEject" class="mob-btn mob-btn-eject" type="button">EJECT</button>
           <button id="mobPause" class="mob-btn" type="button">PAUSE</button>
         </div>
         <div class="mob-actions">
-          <button id="mobMissile" class="mob-btn mob-btn-msl" type="button">MISSILE</button>
+          <button id="mobZoom" class="mob-btn mob-btn-sub mob-btn-zoom" type="button">ZOOM</button>
+          <button id="mobFlares" class="mob-btn mob-btn-sub mob-btn-flares" type="button">FLARES</button>
+          <button id="mobMissile" class="mob-btn mob-btn-msl" type="button">MSL</button>
           <button id="mobAttack" class="mob-btn mob-btn-attack" type="button">ATTACK</button>
         </div>
       </div>
@@ -242,7 +250,7 @@
   <script src="src/render/depthRenderer.js?v=10"></script>
   <script src="src/render/pbrRenderer.js?v=13"></script>
   <script src="src/audio/soundEngine.js?v=8"></script>
-  <script src="src/input/mobileControls.js?v=8"></script>
-  <script src="game.js?v=20"></script>
+  <script src="src/input/mobileControls.js?v=9"></script>
+  <script src="game.js?v=21"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-/* Mobile Touch Controls HUD & Vertical Throttle/WEP Bar */
+/* War Thunder Mobile Style Touch Controls HUD */
 #mobileHud {
   position: fixed;
   inset: 0;
@@ -17,42 +17,52 @@ main.mobile-active footer {
   display: none;
 }
 
-.mob-throttle-wrap {
+/* Left Cluster: Vertical Throttle/WEP Slider + Virtual Flight Stick */
+.mob-left-cluster {
   position: fixed;
-  left: max(12px, env(safe-area-inset-left));
-  bottom: max(20px, env(safe-area-inset-bottom));
+  left: max(10px, env(safe-area-inset-left));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  pointer-events: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  touch-action: none;
+}
+
+.mob-throttle-wrap {
   pointer-events: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  background: #0d161cd8;
-  border: 1px solid #84958777;
+  gap: 5px;
+  background: rgba(13, 22, 28, 0.78);
+  border: 1px solid rgba(154, 178, 166, 0.45);
   border-radius: 12px;
-  padding: 10px;
+  padding: 8px 7px;
   touch-action: none;
+  backdrop-filter: blur(4px);
 }
 
 .mob-throttle-lbl {
-  font: 800 11px ui-monospace, monospace;
+  font: 800 10px ui-monospace, monospace;
   color: #ffae6e;
   letter-spacing: 0.08em;
 }
 
 .mob-throttle-val {
-  font: 800 11px ui-monospace, monospace;
+  font: 800 10px ui-monospace, monospace;
   color: #ffe694;
-  min-width: 36px;
+  min-width: 34px;
   text-align: center;
 }
 
 .mob-throttle-track {
   position: relative;
-  width: 36px;
-  height: 150px;
-  border-radius: 18px;
-  background: #162229;
-  border: 1px solid #84958788;
+  width: 32px;
+  height: 146px;
+  border-radius: 16px;
+  background: #142026;
+  border: 1px solid rgba(154, 178, 166, 0.5);
   overflow: hidden;
   touch-action: none;
   cursor: pointer;
@@ -85,14 +95,72 @@ main.mobile-active footer {
   pointer-events: none;
 }
 
+/* Virtual Flight Joystick (War Thunder Mobile style) */
+.mob-stick-pad {
+  position: relative;
+  width: 136px;
+  height: 136px;
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none;
+  background: radial-gradient(circle at 50% 50%, rgba(20, 36, 44, 0.42), rgba(10, 18, 24, 0.72));
+  border: 2px solid rgba(164, 210, 218, 0.48);
+  box-shadow: inset 0 0 18px rgba(158, 238, 250, 0.12), 0 6px 20px rgba(0, 0, 0, 0.45);
+  display: grid;
+  place-items: center;
+  backdrop-filter: blur(3px);
+}
+
+.mob-stick-pad.active {
+  border-color: rgba(158, 238, 250, 0.88);
+  box-shadow: inset 0 0 22px rgba(158, 238, 250, 0.22), 0 6px 22px rgba(0, 0, 0, 0.55);
+}
+
+.mob-stick-cross {
+  position: absolute;
+  inset: 18px;
+  border-radius: 50%;
+  border: 1px dashed rgba(180, 214, 220, 0.28);
+  pointer-events: none;
+}
+
+.mob-stick-cross::before,
+.mob-stick-cross::after {
+  content: '';
+  position: absolute;
+  background: rgba(180, 214, 220, 0.24);
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.mob-stick-cross::before { width: 100%; height: 1px; }
+.mob-stick-cross::after { width: 1px; height: 100%; }
+
+.mob-stick-knob {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(214, 244, 250, 0.92), rgba(112, 162, 178, 0.85));
+  border: 2px solid #e9fbff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  transform: translate(0px, 0px);
+  transition: transform 0.08s ease-out;
+}
+
+.mob-stick-pad.active .mob-stick-knob {
+  transition: none;
+}
+
+/* Right Cluster: War Thunder Mobile Radial Combat Arc */
 .mob-actions {
   position: fixed;
   right: max(14px, env(safe-area-inset-right));
-  bottom: max(20px, env(safe-area-inset-bottom));
-  pointer-events: auto;
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  width: 176px;
+  height: 168px;
+  pointer-events: none;
   touch-action: none;
 }
 
@@ -100,32 +168,35 @@ main.mobile-active footer {
   pointer-events: auto;
   touch-action: none;
   border-radius: 10px;
-  border: 1px solid #84958788;
-  background: #0d161ce0;
+  border: 1px solid rgba(154, 178, 166, 0.55);
+  background: rgba(13, 22, 28, 0.84);
   color: #eef7e6;
-  font: 800 12px ui-monospace, monospace;
+  font: 800 11px ui-monospace, monospace;
   letter-spacing: 0.05em;
-  padding: 9px 11px;
-  min-width: 54px;
+  padding: 8px 10px;
+  min-width: 52px;
   text-align: center;
-  box-shadow: 0 4px 14px #0008;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
   -webkit-tap-highlight-color: transparent;
 }
 
 .mob-btn:active,
 .mob-btn.active {
-  transform: scale(0.95);
+  transform: scale(0.94);
   background: #253d47;
   border-color: #9eeefa;
   color: #9eeefa;
 }
 
 .mob-btn-attack {
+  position: absolute;
+  right: 0;
+  bottom: 0;
   width: 84px;
   height: 84px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #c84b31, #7c2114);
-  border: 2px solid #ff9e85;
+  background: radial-gradient(circle at 35% 30%, #cf4c32, #7a1f12);
+  border: 2px solid #ffa087;
   color: #fff;
   font-size: 13px;
   display: grid;
@@ -135,16 +206,19 @@ main.mobile-active footer {
 
 .mob-btn-attack:active,
 .mob-btn-attack.active {
-  background: radial-gradient(circle at 35% 30%, #ef6345, #9c2a19);
-  border-color: #ffd0c2;
+  background: radial-gradient(circle at 35% 30%, #f06546, #9e2918);
+  border-color: #ffd3c4;
   color: #fff;
 }
 
 .mob-btn-msl {
-  width: 70px;
-  height: 70px;
+  position: absolute;
+  left: 16px;
+  top: 12px;
+  width: 68px;
+  height: 68px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #2c5368, #162a36);
+  background: radial-gradient(circle at 35% 30%, #2c556a, #162b38);
   border: 2px solid #8ed4e6;
   color: #dff7ff;
   font-size: 11px;
@@ -165,8 +239,34 @@ main.mobile-active footer {
   background: radial-gradient(circle at 35% 30%, #d93829, #7a150e);
   border-color: #ff9b92;
   color: #fff;
+  box-shadow: 0 0 18px rgba(255, 68, 56, 0.72);
 }
 
+.mob-btn-sub {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  min-width: 0;
+  border-radius: 50%;
+  padding: 0;
+  font-size: 10px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 35% 30%, rgba(34, 54, 64, 0.9), rgba(14, 24, 30, 0.92));
+  border: 1.5px solid rgba(160, 206, 214, 0.6);
+}
+
+.mob-btn-zoom {
+  right: 10px;
+  top: 0;
+}
+
+.mob-btn-flares {
+  left: 0;
+  bottom: 6px;
+}
+
+/* Top-center flight utility bar */
 .mob-utils {
   position: fixed;
   left: 50%;
@@ -177,12 +277,12 @@ main.mobile-active footer {
   gap: 6px;
   flex-wrap: wrap;
   justify-content: center;
-  max-width: 62vw;
+  max-width: 52vw;
 }
 
 .mob-btn-eject {
-  background: #38161a;
-  border-color: #ff7a7a88;
+  background: rgba(56, 22, 26, 0.88);
+  border-color: rgba(255, 122, 122, 0.58);
   color: #ffb4b4;
 }
 
@@ -192,10 +292,17 @@ main.mobile-active footer {
   color: #fff;
 }
 
-@media (max-width: 640px), (max-height: 500px) {
-  .mob-throttle-track { width: 32px; height: 118px; }
-  .mob-btn { padding: 7px 8px; min-width: 46px; font-size: 10px; }
+@media (max-width: 680px), (max-height: 500px) {
+  .mob-left-cluster { gap: 10px; bottom: max(12px, env(safe-area-inset-bottom)); }
+  .mob-throttle-track { width: 28px; height: 112px; }
+  .mob-stick-pad { width: 114px; height: 114px; }
+  .mob-stick-knob { width: 42px; height: 42px; }
+  .mob-actions { width: 152px; height: 146px; right: max(10px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); }
+  .mob-btn { padding: 6px 8px; min-width: 44px; font-size: 10px; }
   .mob-btn-attack { width: 72px; height: 72px; font-size: 12px; }
-  .mob-btn-msl { width: 60px; height: 60px; font-size: 10px; }
-  .mob-utils { max-width: 74vw; gap: 5px; }
+  .mob-btn-msl { width: 58px; height: 58px; font-size: 10px; left: 12px; top: 10px; }
+  .mob-btn-sub { width: 46px; height: 46px; font-size: 9px; }
+  .mob-btn-zoom { right: 8px; top: 0; }
+  .mob-btn-flares { left: 0; bottom: 4px; }
+  .mob-utils { max-width: 58vw; gap: 5px; }
 }

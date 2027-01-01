@@ -1,6 +1,6 @@
 'use strict';
 
-const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'mainMenuBtn', 'map', 'score', 'best', 'wave', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'menuHangarCanvas', 'menuPbrCanvas', 'menuPlaneName', 'menuPlaneSub', 'difficultyPanel', 'diffEasy', 'diffNormal', 'diffHard', 'diffInsane', 'diffFlight', 'diffBack', 'hangar', 'hangarPanel', 'airframe', 'preview', 'hangarPbrCanvas', 'equip', 'back', 'nation', 'nationTabs', 'techTree', 'livery', 'accent', 'stickerPreset', 'stickerColor', 'savePaint', 'resetPaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'settingsTabGeneral', 'settingsTabControls', 'settingsGeneralPane', 'settingsControlsPane', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setMobileControls', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack', 'mobileHud', 'mobThrottle', 'mobThrottleFill', 'mobThrottleKnob', 'mobThrottleVal', 'mobGear', 'mobFlaps', 'mobFlares', 'mobEject', 'mobPause', 'mobMissile', 'mobAttack'].map(id => [id, document.getElementById(id)]));
+const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'mainMenuBtn', 'map', 'score', 'best', 'wave', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'menuHangarCanvas', 'menuPbrCanvas', 'menuPlaneName', 'menuPlaneSub', 'difficultyPanel', 'diffEasy', 'diffNormal', 'diffHard', 'diffInsane', 'diffFlight', 'diffBack', 'hangar', 'hangarPanel', 'airframe', 'preview', 'hangarPbrCanvas', 'equip', 'back', 'nation', 'nationTabs', 'techTree', 'livery', 'accent', 'stickerPreset', 'stickerColor', 'savePaint', 'resetPaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'settingsTabGeneral', 'settingsTabControls', 'settingsGeneralPane', 'settingsControlsPane', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setMobileControls', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack', 'mobileHud', 'mobThrottle', 'mobThrottleFill', 'mobThrottleKnob', 'mobThrottleVal', 'mobStick', 'mobStickKnob', 'mobZoom', 'mobGear', 'mobFlaps', 'mobFlares', 'mobEject', 'mobPause', 'mobMissile', 'mobAttack'].map(id => [id, document.getElementById(id)]));
 const ctx = ui.flight.getContext('2d');
 const preview = ui.preview.getContext('2d');
 const menuHangarCtx = ui.menuHangarCanvas?.getContext('2d');
@@ -8415,19 +8415,25 @@ function drawFlightHud() {
   }
   if (dmgText) rows.push({ text: dmgText, color: '#ff9c7e' });
 
-  const boxW = 310, lineH = 18, padX = 12, padY = 9;
+  const mobileActive = Boolean(mobileCtrl?.isEnabled());
+  const boxW = mobileActive ? 276 : 310;
+  const lineH = mobileActive ? 15 : 18;
+  const padX = mobileActive ? 10 : 12;
+  const padY = mobileActive ? 7 : 9;
   const boxH = rows.length * lineH + padY * 2;
-  const bx = width - boxW - 14, by = height - boxH - 14;
+  // On mobile, dock the flight info chart at top-left so it never overlaps the bottom-right combat controls.
+  const bx = mobileActive ? 12 : width - boxW - 14;
+  const by = mobileActive ? 12 : height - boxH - 14;
   ctx.fillStyle = 'rgba(16, 26, 28, 0.72)';
   ctx.fillRect(bx, by, boxW, boxH);
   ctx.strokeStyle = 'rgba(182, 206, 194, 0.45)';
   ctx.lineWidth = 1;
   ctx.strokeRect(bx, by, boxW, boxH);
-  ctx.font = 'bold 12px ui-monospace, monospace';
-  ctx.textAlign = 'right';
+  ctx.font = `bold ${mobileActive ? 11 : 12}px ui-monospace, monospace`;
+  ctx.textAlign = mobileActive ? 'left' : 'right';
   rows.forEach((row, idx) => {
     ctx.fillStyle = row.color;
-    ctx.fillText(row.text, bx + boxW - padX, by + padY + 13 + idx * lineH);
+    ctx.fillText(row.text, mobileActive ? bx + padX : bx + boxW - padX, by + padY + (mobileActive ? 11 : 13) + idx * lineH);
   });
   ctx.textAlign = 'start';
 }
@@ -9060,10 +9066,13 @@ mobileCtrl = VS.createMobileController({
   getSettings: () => settings,
   getPlayer: () => player,
   getLockState: () => ({ lockedTarget, lockProgress }),
+  isZoomed: () => zoomed,
   ensureAudio,
   aim,
+  setSteering: (x, y) => { steeringTarget = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) }; },
   clearSteering: () => { steeringTarget = null; },
   fireMissile,
+  toggleZoom: () => { zoomed = !zoomed; },
   toggleGear,
   cycleFlaps,
   deployFlares: () => deployCountermeasures(player, true),
