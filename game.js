@@ -1,0 +1,6993 @@
+'use strict';
+
+const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'map', 'score', 'best', 'wave', 'hull', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'hangar', 'hangarPanel', 'airframe', 'preview', 'equip', 'back', 'nation', 'techTree', 'livery', 'accent', 'stickerPreset', 'stickerColor', 'savePaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack'].map(id => [id, document.getElementById(id)]));
+const ctx = ui.flight.getContext('2d');
+const preview = ui.preview.getContext('2d');
+let width = ui.flight.width, height = ui.flight.height;
+const keys = new Set();
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const range = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
+const wepCapacity = 60;
+const wepRecovery = 30;
+const enemyLimit = 2;
+const maxEnemies = () => (aircraftInfo[selectedJet]?.tier === 1 ? Math.min(5, 3 + Math.floor(wave / 2)) : enemyLimit);
+const radarRange = 5200;
+const partNames = { leftWing: 'Left wing', rightWing: 'Right wing', engine: 'Engine', propeller: 'Propeller', rudder: 'Rudder', flaps: 'Flaps' };
+const wingSweepModes = [
+  { name: 'STRAIGHT', sweep: 0.0, desc: 'FULLY STRAIGHT (20° · MAX TURN)' },
+  { name: 'SLIGHT SWEEP', sweep: 0.48, desc: 'SLIGHT SWEEP (42° · BALANCED)' },
+  { name: 'FULL SWEEP', sweep: 1.0, desc: 'FULL SWEEP (68° · MAX SPEED)' },
+];
+const flapModes = [
+  { name: 'RAISED', deploy: 0, drag: 0, lift: 0, stallDrop: 0 },
+  { name: 'COMBAT', deploy: 0.3, drag: 7, lift: 0.14, stallDrop: 8 },
+  { name: 'TAKEOFF', deploy: 0.62, drag: 16, lift: 0.28, stallDrop: 16 },
+  { name: 'LANDING', deploy: 1, drag: 30, lift: 0.42, stallDrop: 24 },
+];
+const maps = {
+  temperate: {
+    id: 'temperate', name: 'TEMPERATE',
+    fields: ['#687b51', '#888e63', '#a29869', '#788b59', '#526e4a', '#879465'],
+    horizon: [204, 222, 237], zenith: [47, 91, 157], backdrop: '#a3aa93', highBackdrop: '#a5b7bb',
+    ridge: '#879b97', water: '#648995', shore: '#b0a78a', shadow: '#2d372b',
+    treeTrunk: '#554a36', treeCanopy: ['#3e5941', '#526d4c'], grass: ['#4c6d38', '#628244', '#72914e'], treeMod: 5, hillScale: 1.0,
+    wall: '#bbb198', roofA: '#a1624a', roofB: '#89756a',
+  },
+  desert: {
+    id: 'desert', name: 'DESERT',
+    fields: ['#c9ab78', '#d4b884', '#bc9a67', '#cfb17e', '#b38f5e', '#d9be8d'],
+    horizon: [242, 224, 194], zenith: [64, 114, 168], backdrop: '#cbb38a', highBackdrop: '#c4b8a1',
+    ridge: '#b59973', water: '#7c8c78', shore: '#b39567', shadow: '#6b563c',
+    treeTrunk: '#6e583b', treeCanopy: ['#5f6e3f', '#737f4b'], grass: ['#8a8052', '#9b8d5b', '#756e48'], treeMod: 1, hillScale: 1.15,
+    wall: '#d9c6a3', roofA: '#b88f63', roofB: '#a89376',
+  },
+  tundra: {
+    id: 'tundra', name: 'TUNDRA',
+    fields: ['#cfd9de', '#c0ccd3', '#d9e1e4', '#b4c2cb', '#c6d1d6', '#e0e7ea'],
+    horizon: [214, 227, 238], zenith: [54, 86, 134], backdrop: '#c4cfd6', highBackdrop: '#b9c6d0',
+    ridge: '#94a7b5', water: '#82a7bd', shore: '#b8c7d1', shadow: '#6a7a88',
+    treeTrunk: '#4d4741', treeCanopy: ['#455e57', '#6c8480'], grass: ['#788c86', '#8d9e98', '#627570'], treeMod: 3, hillScale: 0.92,
+    wall: '#c2c8cc', roofA: '#687985', roofB: '#7a8a94',
+  },
+  city: {
+    id: 'city', name: 'CITY',
+    fields: ['#696f73', '#5f666b', '#74797a', '#646b6e', '#5a6362', '#6e7375'],
+    horizon: [195, 212, 228], zenith: [44, 78, 132], backdrop: '#7f878c', highBackdrop: '#99a5ad',
+    ridge: '#6f7b85', water: '#4e7385', shore: '#84888a', shadow: '#2d3236',
+    treeTrunk: '#544a3c', treeCanopy: ['#456343', '#587850'], grass: ['#4f6e3f', '#617f4d', '#547343'], treeMod: 2, hillScale: 0.22,
+    wall: '#9aa3ab', roofA: '#6b747d', roofB: '#7d868f',
+  },
+};
+const mapIds = Object.keys(maps);
+const weathers = {
+  sunny: {
+    id: 'sunny', name: 'SUNNY',
+    horizon: [152, 206, 250], zenith: [24, 92, 198],
+    cloudColor: 'rgba(252,254,255,0.82)', cloudShade: 'rgba(196,214,232,0.55)',
+    fogMult: 1.0, rain: 0, thunder: false,
+  },
+  sunset: {
+    id: 'sunset', name: 'SUNSET',
+    horizon: [248, 152, 92], zenith: [34, 52, 124],
+    cloudColor: 'rgba(255,198,148,0.82)', cloudShade: 'rgba(164,96,108,0.55)',
+    fogMult: 1.05, rain: 0, thunder: false,
+  },
+  foggy: {
+    id: 'foggy', name: 'FOGGY',
+    horizon: [192, 208, 222], zenith: [112, 146, 178],
+    cloudColor: 'rgba(224,234,242,0.75)', cloudShade: 'rgba(176,190,204,0.55)',
+    fogMult: 2.1, rain: 0, thunder: false,
+  },
+  rainy: {
+    id: 'rainy', name: 'RAINY',
+    horizon: [134, 156, 176], zenith: [54, 78, 108],
+    cloudColor: 'rgba(162,174,186,0.82)', cloudShade: 'rgba(98,112,126,0.65)',
+    fogMult: 1.45, rain: 75, thunder: false,
+  },
+  thunder: {
+    id: 'thunder', name: 'THUNDERSTORM',
+    horizon: [92, 106, 126], zenith: [30, 42, 64],
+    cloudColor: 'rgba(112,120,134,0.88)', cloudShade: 'rgba(62,70,84,0.72)',
+    fogMult: 1.65, rain: 125, thunder: true,
+  },
+};
+const weatherIds = Object.keys(weathers);
+let currentWeather = weathers.sunny;
+let lightningTimer = 5, lightningFlash = 0, lightningBolt = null;
+
+let currentMap = maps.temperate;
+let lastMapId = null;
+let mapSeed = 101;
+let homeBase = null;
+let destroyedObjects = new Set();
+let objectHealth = new Map();
+let destroyedBases = new Set();
+let buildingDebris = [];
+let groundTargets = [];
+let groundTargetSpawn = 0;
+let hillCache = new Map();
+let siteSectorCache = new Map();
+let structureCache = new Map();
+
+const gearClearance = 4.7;
+let mode = 'menu', player, enemies, shots, missiles, flares, sparks, wingTrails = [], waterWakes = [], elapsed, score, wave, spawn, cooldown, missileCooldown, shield, crashTime;
+let audioCtx = null, noiseBuf = null;
+let engineNodes = null, musicTimer = 0, musicStep = 0, rwrTimer = 0, lockToneTimer = 0;
+
+function ensureAudio() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!audioCtx) {
+      audioCtx = new AC();
+      const len = Math.floor(audioCtx.sampleRate * 1.5);
+      noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  } catch { return null; }
+}
+
+function playSonicBoom() {
+  if (!settings.sfx) return;
+  const ac = ensureAudio();
+  if (!ac) return;
+  try {
+    const t = ac.currentTime;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(115, t);
+    osc.frequency.exponentialRampToValueAtTime(24, t + 0.42);
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(0.55, t + 0.018);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+    osc.connect(gain); gain.connect(ac.destination);
+    osc.start(t); osc.stop(t + 0.58);
+
+    const noise = ac.createBufferSource();
+    noise.buffer = noiseBuf;
+    const filter = ac.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(950, t);
+    filter.frequency.exponentialRampToValueAtTime(120, t + 0.30);
+    const nGain = ac.createGain();
+    nGain.gain.setValueAtTime(0.45, t);
+    nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+    noise.connect(filter); filter.connect(nGain); nGain.connect(ac.destination);
+    noise.start(t); noise.stop(t + 0.34);
+  } catch { /* ignore */ }
+}
+
+function playGunshot(gun) {
+  if (!settings.sfx) return;
+  const ac = ensureAudio();
+  if (!ac || !noiseBuf) return;
+  try {
+    const t = ac.currentTime;
+    const heavy = (gun?.damage ?? 1) >= 3;
+    const mid = (gun?.damage ?? 1) === 2;
+    const dur = heavy ? 0.14 : mid ? 0.095 : 0.055;
+    const noise = ac.createBufferSource();
+    noise.buffer = noiseBuf;
+    const filter = ac.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(heavy ? 480 : mid ? 820 : 1250, t);
+    filter.Q.value = 1.2;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(heavy ? 0.24 : mid ? 0.18 : 0.13, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    noise.connect(filter); filter.connect(g); g.connect(ac.destination);
+    noise.start(t, Math.random() * 0.5, dur + 0.01);
+
+    const osc = ac.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(heavy ? 150 : mid ? 220 : 320, t);
+    osc.frequency.exponentialRampToValueAtTime(52, t + dur);
+    const og = ac.createGain();
+    og.gain.setValueAtTime(heavy ? 0.22 : 0.11, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(og); og.connect(ac.destination);
+    osc.start(t); osc.stop(t + dur + 0.01);
+  } catch { /* ignore */ }
+}
+
+function playMissileLaunch() {
+  if (!settings.sfx) return;
+  const ac = ensureAudio();
+  if (!ac || !noiseBuf) return;
+  try {
+    const t = ac.currentTime;
+    const noise = ac.createBufferSource();
+    noise.buffer = noiseBuf;
+    const filter = ac.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(340, t);
+    filter.frequency.exponentialRampToValueAtTime(1600, t + 0.22);
+    filter.frequency.exponentialRampToValueAtTime(420, t + 0.72);
+    filter.Q.value = 1.5;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.01, t);
+    g.gain.linearRampToValueAtTime(0.32, t + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.74);
+    noise.connect(filter); filter.connect(g); g.connect(ac.destination);
+    noise.start(t, 0, 0.76);
+  } catch { /* ignore */ }
+}
+
+function playFlarePop() {
+  if (!settings.sfx) return;
+  const ac = ensureAudio();
+  if (!ac || !noiseBuf) return;
+  try {
+    const t = ac.currentTime;
+    const noise = ac.createBufferSource();
+    noise.buffer = noiseBuf;
+    const filter = ac.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(1400, t);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.22, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    noise.connect(filter); filter.connect(g); g.connect(ac.destination);
+    noise.start(t, Math.random() * 0.4, 0.18);
+  } catch { /* ignore */ }
+}
+
+function playWaterSplash() {
+  if (!settings.sfx) return;
+  const ac = ensureAudio();
+  if (!ac || !noiseBuf) return;
+  try {
+    const t = ac.currentTime;
+    const noise = ac.createBufferSource();
+    noise.buffer = noiseBuf;
+    const filter = ac.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1100, t);
+    filter.frequency.exponentialRampToValueAtTime(240, t + 0.95);
+    filter.Q.value = 0.7;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.01, t);
+    g.gain.linearRampToValueAtTime(0.42, t + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1.0);
+    noise.connect(filter); filter.connect(g); g.connect(ac.destination);
+    noise.start(t, 0, 1.05);
+  } catch { /* ignore */ }
+}
+
+function playExplosion(big = true) {
+  if (!settings.sfx) return;
+  const ac = ensureAudio();
+  if (!ac || !noiseBuf) return;
+  try {
+    const t = ac.currentTime;
+    const dur = big ? 0.72 : 0.34;
+    const noise = ac.createBufferSource();
+    noise.buffer = noiseBuf;
+    const filter = ac.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(big ? 580 : 900, t);
+    filter.frequency.exponentialRampToValueAtTime(75, t + dur);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(big ? 0.42 : 0.22, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    noise.connect(filter); filter.connect(g); g.connect(ac.destination);
+    noise.start(t, Math.random() * 0.2, dur + 0.02);
+
+    const sub = ac.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(big ? 92 : 130, t);
+    sub.frequency.exponentialRampToValueAtTime(24, t + dur * 0.85);
+    const sg = ac.createGain();
+    sg.gain.setValueAtTime(big ? 0.38 : 0.18, t);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.85);
+    sub.connect(sg); sg.connect(ac.destination);
+    sub.start(t); sub.stop(t + dur);
+  } catch { /* ignore */ }
+}
+
+function playHit(isPlayer = false) {
+  if (!settings.sfx) return;
+  const ac = ensureAudio();
+  if (!ac) return;
+  try {
+    const t = ac.currentTime;
+    const osc = ac.createOscillator();
+    osc.type = isPlayer ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(isPlayer ? 170 : 620, t);
+    osc.frequency.exponentialRampToValueAtTime(isPlayer ? 55 : 280, t + 0.085);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(isPlayer ? 0.22 : 0.12, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    osc.connect(g); g.connect(ac.destination);
+    osc.start(t); osc.stop(t + 0.095);
+  } catch { /* ignore */ }
+}
+
+function playOverheat() {
+  if (!settings.sfx) return;
+  const ac = ensureAudio();
+  if (!ac || !noiseBuf) return;
+  try {
+    const t = ac.currentTime;
+    const noise = ac.createBufferSource();
+    noise.buffer = noiseBuf;
+    const filter = ac.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(2400, t);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.18, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+    noise.connect(filter); filter.connect(g); g.connect(ac.destination);
+    noise.start(t, 0, 0.4);
+  } catch { /* ignore */ }
+}
+
+function playUiBeep(freq = 880, dur = 0.08, vol = 0.10, type = 'sine') {
+  if (!settings.sfx) return;
+  const ac = ensureAudio();
+  if (!ac) return;
+  try {
+    const t = ac.currentTime;
+    const osc = ac.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(g); g.connect(ac.destination);
+    osc.start(t); osc.stop(t + dur + 0.01);
+  } catch { /* ignore */ }
+}
+
+function ensureEngineNodes() {
+  const ac = audioCtx;
+  if (!ac || ac.state !== 'running' || !noiseBuf || engineNodes) return engineNodes;
+  try {
+    const master = ac.createGain();
+    master.gain.value = 0;
+    master.connect(ac.destination);
+
+    // Broadband jet-wash / airflow noise
+    const noise = ac.createBufferSource();
+    noise.buffer = noiseBuf;
+    noise.loop = true;
+    const nFilter = ac.createBiquadFilter();
+    nFilter.type = 'bandpass';
+    nFilter.frequency.value = 320;
+    nFilter.Q.value = 0.9;
+    const nGain = ac.createGain();
+    nGain.gain.value = 0;
+    noise.connect(nFilter); nFilter.connect(nGain); nGain.connect(master);
+    noise.start();
+
+    // Primary engine oscillator (jet turbine whine or prop piston rumble)
+    const osc = ac.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 95;
+    const oFilter = ac.createBiquadFilter();
+    oFilter.type = 'lowpass';
+    oFilter.frequency.value = 260;
+    const oGain = ac.createGain();
+    oGain.gain.value = 0;
+    osc.connect(oFilter); oFilter.connect(oGain); oGain.connect(master);
+    osc.start();
+
+    engineNodes = { master, nFilter, nGain, osc, oFilter, oGain };
+  } catch { /* ignore */ }
+  return engineNodes;
+}
+
+function updateAudio(dt) {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  const t = audioCtx.currentTime;
+
+  // 1. Continuous Aircraft Engine Audio (WWII Prop rumble vs Jet turbine + afterburner)
+  const nodes = ensureEngineNodes();
+  if (nodes) {
+    const flying = mode === 'playing' && settings.sfx && player && player.hp > 0 && !broken(player, 'propeller');
+    if (flying) {
+      const isProp = Boolean(airframes[selectedJet]?.prop);
+      const thr = clamp(player.throttle, 0, 1);
+      const wep = player.wep ? 1 : 0;
+      nodes.master.gain.setTargetAtTime(0.16, t, 0.08);
+      if (isProp) {
+        nodes.osc.type = 'sawtooth';
+        const rpmFreq = 36 + thr * 42 + wep * 12 + Math.sin(elapsed * 22) * 1.5;
+        nodes.osc.frequency.setTargetAtTime(rpmFreq, t, 0.06);
+        nodes.oFilter.frequency.setTargetAtTime(140 + thr * 190, t, 0.06);
+        nodes.oGain.gain.setTargetAtTime(0.42 + thr * 0.28, t, 0.06);
+        nodes.nFilter.frequency.setTargetAtTime(180 + thr * 220, t, 0.06);
+        nodes.nGain.gain.setTargetAtTime(0.16 + thr * 0.14, t, 0.06);
+      } else {
+        nodes.osc.type = 'triangle';
+        nodes.osc.frequency.setTargetAtTime(145 + thr * 240 + wep * 75, t, 0.07);
+        nodes.oFilter.frequency.setTargetAtTime(520 + thr * 680, t, 0.07);
+        nodes.oGain.gain.setTargetAtTime(0.14 + thr * 0.12, t, 0.07);
+        nodes.nFilter.frequency.setTargetAtTime(240 + thr * 520 + wep * 420, t, 0.07);
+        nodes.nGain.gain.setTargetAtTime(0.28 + thr * 0.36 + wep * 0.34, t, 0.06);
+      }
+    } else {
+      nodes.master.gain.setTargetAtTime(0, t, 0.08);
+    }
+  }
+
+  // 2. Cockpit Missile Lock Tone & Incoming Missile RWR Warning Chirp
+  if (mode === 'playing' && settings.sfx && player && player.hp > 0) {
+    const incoming = missiles.some(m => !m.friendly && m.target?.ref === player);
+    if (incoming) {
+      rwrTimer -= dt;
+      if (rwrTimer <= 0) {
+        playUiBeep(1480, 0.065, 0.12, 'square');
+        rwrTimer = 0.24;
+      }
+    } else rwrTimer = 0;
+
+    if (lockedTarget && player.missiles > 0 && lockProgress > 0.12) {
+      lockToneTimer -= dt;
+      if (lockToneTimer <= 0) {
+        if (lockProgress >= 1) {
+          playUiBeep(1040, 0.09, 0.08, 'sine');
+          lockToneTimer = 0.13;
+        } else {
+          playUiBeep(420 + lockProgress * 260, 0.06, 0.055, 'triangle');
+          lockToneTimer = 0.26;
+        }
+      }
+    } else lockToneTimer = 0;
+  }
+
+  // 3. Heroic Main Menu & Hangar Synth Soundtrack
+  const inMenu = (mode === 'menu' || mode === 'hangar' || mode === 'settings') && settings.music;
+  if (inMenu) {
+    musicTimer -= dt;
+    if (musicTimer <= 0) {
+      musicTimer = 0.34; // ~88 BPM eighth-note pulse
+      const chords = [
+        [220.00, 261.63, 329.63], // Am
+        [174.61, 220.00, 261.63], // F
+        [196.00, 246.94, 293.66], // G
+        [164.81, 207.65, 246.94], // E / Em heroic turnaround
+      ];
+      const melody = [
+        440, 0, 523.25, 659.25, 587.33, 523.25, 493.88, 0,
+        349.23, 0, 440, 523.25, 659.25, 0, 587.33, 523.25,
+        392, 0, 493.88, 587.33, 659.25, 587.33, 523.25, 493.88,
+        329.63, 0, 440, 493.88, 523.25, 0, 493.88, 0,
+      ];
+      const step = musicStep % 32;
+      const chord = chords[Math.floor(step / 8)];
+      try {
+        // Warm brassy synth pad on each bar downbeat
+        if (step % 8 === 0) {
+          for (const freq of chord) {
+            const osc = audioCtx.createOscillator();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, t);
+            const flt = audioCtx.createBiquadFilter();
+            flt.type = 'lowpass';
+            flt.frequency.setValueAtTime(620, t);
+            flt.frequency.linearRampToValueAtTime(980, t + 1.2);
+            flt.frequency.linearRampToValueAtTime(480, t + 2.65);
+            const g = audioCtx.createGain();
+            g.gain.setValueAtTime(0.001, t);
+            g.gain.linearRampToValueAtTime(0.028, t + 0.35);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 2.68);
+            osc.connect(flt); flt.connect(g); g.connect(audioCtx.destination);
+            osc.start(t); osc.stop(t + 2.72);
+          }
+        }
+        // Deep pulsing synth bass
+        if (step % 2 === 0) {
+          const bass = audioCtx.createOscillator();
+          bass.type = 'triangle';
+          bass.frequency.setValueAtTime(chord[0] * 0.5, t);
+          const bg = audioCtx.createGain();
+          bg.gain.setValueAtTime(0.065, t);
+          bg.gain.exponentialRampToValueAtTime(0.001, t + 0.30);
+          bass.connect(bg); bg.connect(audioCtx.destination);
+          bass.start(t); bass.stop(t + 0.32);
+        }
+        // Soaring aviation lead melody
+        const note = melody[step];
+        if (note > 0) {
+          const lead = audioCtx.createOscillator();
+          lead.type = 'triangle';
+          lead.frequency.setValueAtTime(note, t);
+          const lg = audioCtx.createGain();
+          lg.gain.setValueAtTime(0.001, t);
+          lg.gain.linearRampToValueAtTime(0.048, t + 0.03);
+          lg.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+          lead.connect(lg); lg.connect(audioCtx.destination);
+          lead.start(t); lead.stop(t + 0.34);
+        }
+      } catch { /* ignore */ }
+      musicStep++;
+    }
+  } else {
+    musicTimer = 0.05;
+  }
+}
+let zoomed = false, zoomLevel = 0, lockedTarget = null, lockProgress = 0, currentLockDuration = 1.6;
+let missileCam = false;
+const missileLockTime = 1.6;
+let wreck, ejection, hitNotice, killNotice, systemNotice, contactTime;
+let groundFire, alliedFire, siteLaunches;
+let steeringTarget, lookTarget, firePointer;
+let selectedJet = 'f16', previewJet = 'f16', hangarFrom = 'menu', settingsFrom = 'menu', previewAngle = 0.55;
+let liveries = Object.create(null), draftLivery;
+let highScores = Object.create(null);
+const highScoreKey = 'vector-skies.highscores.v1';
+
+function loadHighScores() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(highScoreKey));
+    if (saved && typeof saved === 'object') {
+      for (const [id, val] of Object.entries(saved)) {
+        if (Number.isFinite(val) && val > 0) highScores[id] = Math.floor(val);
+      }
+    }
+  } catch { /* ignore storage errors */ }
+}
+
+function saveHighScores() {
+  try { localStorage.setItem(highScoreKey, JSON.stringify(highScores)); } catch { /* ignore */ }
+}
+
+function planeBest(id = selectedJet) {
+  return highScores[id] ?? 0;
+}
+
+function recordHighScore(id = selectedJet, value = score) {
+  if (value > (highScores[id] ?? 0)) {
+    highScores[id] = value;
+    saveHighScores();
+    return true;
+  }
+  return false;
+}
+const defaultSettings = { quality: 'high', fov: 92, shadows: true, weatherFx: true, sensitivity: 1.32, invertY: false, sfx: true, music: true };
+let settings = { ...defaultSettings };
+const settingsKey = 'vector-skies.settings.v1';
+
+function applySettings() {
+  baseFocal = (width / 2) / Math.tan((clamp(settings.fov, 75, 105) * Math.PI / 180) / 2);
+  zoomFocal = baseFocal * 2.2;
+  focal = baseFocal + (zoomFocal - baseFocal) * zoomLevel;
+  mouseSensitivity = clamp(settings.sensitivity, 0.6, 2.2);
+  if (ui.setQuality) ui.setQuality.value = settings.quality;
+  if (ui.setFov) ui.setFov.value = String(settings.fov);
+  if (ui.setFovVal) ui.setFovVal.textContent = `${settings.fov}°`;
+  if (ui.setShadows) ui.setShadows.checked = Boolean(settings.shadows);
+  if (ui.setWeatherFx) ui.setWeatherFx.checked = Boolean(settings.weatherFx);
+  if (ui.setSens) ui.setSens.value = String(settings.sensitivity);
+  if (ui.setSensVal) ui.setSensVal.textContent = `${Number(settings.sensitivity).toFixed(2)}×`;
+  if (ui.setInvertY) ui.setInvertY.checked = Boolean(settings.invertY);
+  if (ui.setSfx) ui.setSfx.checked = Boolean(settings.sfx);
+  if (ui.setMusic) ui.setMusic.checked = Boolean(settings.music);
+}
+
+function loadSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(settingsKey));
+    if (saved && typeof saved === 'object') {
+      if (['low', 'medium', 'high'].includes(saved.quality)) settings.quality = saved.quality;
+      if (Number.isFinite(saved.fov)) settings.fov = clamp(Math.round(saved.fov), 75, 105);
+      if (typeof saved.shadows === 'boolean') settings.shadows = saved.shadows;
+      if (typeof saved.weatherFx === 'boolean') settings.weatherFx = saved.weatherFx;
+      if (Number.isFinite(saved.sensitivity)) settings.sensitivity = clamp(Number(saved.sensitivity), 0.6, 2.2);
+      if (typeof saved.invertY === 'boolean') settings.invertY = saved.invertY;
+      if (typeof saved.sfx === 'boolean') settings.sfx = saved.sfx;
+      if (typeof saved.music === 'boolean') settings.music = saved.music;
+    }
+  } catch { /* ignore storage errors */ }
+  applySettings();
+}
+
+function saveSettings() {
+  try { localStorage.setItem(settingsKey, JSON.stringify(settings)); } catch { /* ignore */ }
+}
+
+function showNotice(text, duration = 2.4, color = '#d8f3ff') {
+  systemNotice = { text, until: elapsed + duration, color };
+}
+
+function pickRandomMap() {
+  const choices = mapIds.filter(id => id !== lastMapId);
+  const chosen = choices[Math.floor(Math.random() * choices.length)];
+  lastMapId = chosen;
+  currentMap = maps[chosen];
+  mapSeed = Math.floor(Math.random() * 89000) + 1000;
+  currentWeather = weathers[weatherIds[Math.floor(Math.random() * weatherIds.length)]];
+  lightningTimer = 3 + Math.random() * 6;
+  lightningFlash = 0;
+  lightningBolt = null;
+}
+
+function reset(changeMap = false) {
+  if (changeMap || !lastMapId) pickRandomMap();
+  destroyedObjects = new Set();
+  objectHealth = new Map();
+  destroyedBases = new Set();
+  buildingDebris = [];
+  groundTargets = [];
+  groundTargetSpawn = 0;
+  hillCache = new Map();
+  siteSectorCache = new Map();
+  structureCache = new Map();
+  const spawnX = (Math.random() - 0.5) * 9000;
+  const spawnZ = (Math.random() - 0.5) * 9000;
+  const spawnYaw = (Math.random() - 0.5) * Math.PI * 2;
+  // Place a guaranteed Allied Airbase ahead in a randomized direction & distance
+  const baseAngle = spawnYaw + (Math.random() - 0.5) * 0.7;
+  const baseDist = 4400 + Math.random() * 1800;
+  const baseX = Math.round(spawnX + Math.sin(baseAngle) * baseDist);
+  const baseZ = Math.round(spawnZ + Math.cos(baseAngle) * baseDist);
+  homeBase = { x: baseX, z: baseZ, base: true, allied: true, seed: mapSeed + 77, name: 'ALLIED AIRBASE', home: true };
+  const stats = statsFor(selectedJet);
+  const spawnGround = terrainHeight(spawnX, spawnZ);
+  player = { x: spawnX, y: spawnGround + 1000, z: spawnZ, yaw: spawnYaw, pitch: 0, hp: stats.hull, maxHp: stats.hull, stats, throttle: 0.65, bank: 0,
+    speed: (airframes[selectedJet]?.prop ? 72 : 135) + (stats.speed - (airframes[selectedJet]?.prop ? 72 : 135)) * 0.65, stalled: false,
+    ammo: stats.ammo, maxAmmo: stats.ammo, gunReload: 0, gunHeat: 0, gunOverheated: false,
+    missiles: stats.missiles, maxMissiles: stats.missiles, missileReload: 0, weapon: 'gun', missileSide: 1,
+    flares: stats.flares, maxFlares: stats.flares, flareCooldown: 0, flareReload: 0,
+    gForce: 1, gStrain: 0,
+    mach: 0, supersonic: false, sonicBoomTime: 0, vaporCone: 0, wingVapor: 0,
+    wep: false, wepRemaining: stats.wepCap, wepCooldown: 0, damage: {}, upset: null,
+    flapIndex: 0, flapDeploy: 0, wingSweepIndex: 0, wingSweep: 0, ctrlYaw: 0, ctrlPitch: 0, ctrlRoll: 0, gearDown: false, gearDeploy: 0, gearCompression: 0, gearVel: 0, grounded: false, landed: false, bellyLanded: false, abandonTimer: 0, treeCooldown: 0, repairProgress: 0 };
+  ejection = null;
+  wingTrails = [];
+  waterWakes = [];
+  enemies = []; shots = []; missiles = []; flares = []; sparks = [];
+  elapsed = score = cooldown = missileCooldown = shield = crashTime = 0;
+  lockedTarget = null; lockProgress = 0;
+  wave = 1; spawn = 0.55; contactTime = 0; hitNotice = null; killNotice = null; systemNotice = null; wreck = null;
+  groundFire = 0; alliedFire = 0; siteLaunches = 0;
+  zoomed = false; zoomLevel = 0; focal = baseFocal;
+  missileCam = false;
+  for (let i = 0; i < 2; i++) spawnGroundTarget();
+  // Start WWII prop tier with an active dogfight nearby right away!
+  if (aircraftInfo[selectedJet]?.tier === 1) {
+    spawnEnemy();
+    spawnEnemy();
+    spawn = 2.5;
+  }
+  if (ui.map) ui.map.textContent = `MAP ${currentMap.name} · ${currentWeather.name}`;
+  if (changeMap) showNotice(`MAP: ${currentMap.name} · ${currentWeather.name}`, 2.8, '#d8f3ff');
+  updateThrottleDisplay();
+  updateFlightSystemsDisplay();
+  updateAltitude();
+  hud();
+}
+
+function updateFlightSystemsDisplay() {
+  const flapText = broken(player, 'flaps') ? 'FLAPS DAMAGED' : `FLAPS ${flapModes[player.flapIndex].name}`;
+  if (ui.flaps.textContent !== flapText) ui.flaps.textContent = flapText;
+  ui.flaps.classList.toggle('active', player.flapIndex > 0 && !broken(player, 'flaps'));
+  const gearText = player.gearDeploy >= 0.95 ? 'GEAR DOWN'
+    : player.gearDeploy <= 0.05 ? 'GEAR UP'
+    : player.gearDown ? 'GEAR EXTENDING' : 'GEAR RETRACTING';
+  if (ui.gear.textContent !== gearText) ui.gear.textContent = gearText;
+  ui.gear.classList.toggle('active', player.gearDown || player.gearDeploy > 0.05);
+}
+
+function cycleFlaps() {
+  if (mode !== 'playing') return;
+  if (broken(player, 'flaps')) {
+    showNotice('FLAPS DAMAGED', 2, '#ffb696');
+    updateFlightSystemsDisplay();
+    return;
+  }
+  player.flapIndex = (player.flapIndex + 1) % flapModes.length;
+  showNotice(`FLAPS: ${flapModes[player.flapIndex].name}`, 2.3, '#c8f0ff');
+  updateFlightSystemsDisplay();
+}
+
+function toggleGear() {
+  if (mode !== 'playing') return;
+  if (player.grounded) {
+    showNotice('GEAR LOCKED ON GROUND', 2, '#ffd6a0');
+    return;
+  }
+  player.gearDown = !player.gearDown;
+  showNotice(player.gearDown ? 'LANDING GEAR: EXTENDING' : 'LANDING GEAR: RETRACTING', 2.3, '#c8f0ff');
+  updateFlightSystemsDisplay();
+}
+
+function toggleWingSweep() {
+  if (mode !== 'playing') return;
+  if (selectedJet !== 'f14') {
+    showNotice('VARIABLE SWEEP WINGS: F-14 TOMCAT ONLY', 1.8, '#ffd27a');
+    return;
+  }
+  player.wingSweepIndex = ((player.wingSweepIndex ?? 0) + 1) % wingSweepModes.length;
+  const wm = wingSweepModes[player.wingSweepIndex];
+  playUiBeep(520 + player.wingSweepIndex * 140, 0.09, 0.09, 'triangle');
+  showNotice(`F-14 WINGS: ${wm.desc}`, 2.2, '#9eeefa');
+}
+
+function updateFlightSystems(dt) {
+  const targetFlap = broken(player, 'flaps') ? 0 : flapModes[player.flapIndex].deploy;
+  const prevFlap = player.flapDeploy;
+  const flapRate = 0.85 * dt;
+  if (player.flapDeploy < targetFlap) player.flapDeploy = Math.min(targetFlap, player.flapDeploy + flapRate);
+  else if (player.flapDeploy > targetFlap) player.flapDeploy = Math.max(targetFlap, player.flapDeploy - flapRate);
+  if (prevFlap !== targetFlap && player.flapDeploy === targetFlap && !broken(player, 'flaps')) {
+    showNotice(`FLAPS: ${flapModes[player.flapIndex].name}`, 1.6, '#a7f0be');
+  }
+  const targetSweep = selectedJet === 'f14' ? wingSweepModes[player.wingSweepIndex ?? 0].sweep : 0;
+  player.wingSweep += (targetSweep - player.wingSweep) * (1 - Math.exp(-3.8 * dt));
+  const targetGear = player.gearDown ? 1 : 0;
+  const previousGear = player.gearDeploy;
+  if (player.gearDeploy < targetGear) player.gearDeploy = Math.min(1, player.gearDeploy + 0.85 * dt);
+  else if (player.gearDeploy > targetGear) player.gearDeploy = Math.max(0, player.gearDeploy - 0.85 * dt);
+  if (previousGear < 1 && player.gearDeploy === 1) showNotice('LANDING GEAR: DOWN', 1.8, '#a7f0be');
+  else if (previousGear > 0 && player.gearDeploy === 0) showNotice('LANDING GEAR: UP', 1.8, '#c8f0ff');
+  updateFlightSystemsDisplay();
+}
+
+function updateAltitude() {
+  const agl = Math.round(Math.max(0, player.y - terrainHeight(player.x, player.z) - (player.grounded ? planeGearClearance() : 0)));
+  const text = player.grounded ? 'ALT 0 m · ON GROUND' : `ALT ${agl} m AGL`;
+  if (ui.altitude.textContent !== text) ui.altitude.textContent = text;
+  const machTag = player.mach >= 0.75 ? ` · M${player.mach.toFixed(2)}` : '';
+  const speed = `${Math.round(player.speed * 3.6)} km/h${machTag}${player.stalled ? ' · STALL' : ''}`;
+  if (ui.airspeed.textContent !== speed) ui.airspeed.textContent = speed;
+  ui.airspeed.classList.toggle('stall', player.stalled);
+}
+
+function updateThrottleDisplay() {
+  if (broken(player, 'propeller')) {
+    const label = 'PROP BROKEN · GLIDING';
+    if (ui.throttle.textContent !== label) ui.throttle.textContent = label;
+    return;
+  }
+  const throttle = player.grounded && player.throttle === 0 && keys.has('s') ? 'BRAKING' : `THROTTLE ${Math.round(player.throttle * 100)}%`;
+  if (!player.stats.hasAfterburner && !airframes[selectedJet].prop) {
+    if (ui.throttle.textContent !== throttle) ui.throttle.textContent = throttle;
+    return;
+  }
+  const boost = player.wepCooldown > 0 ? `WEP COOLING ${Math.ceil(player.wepCooldown)}s`
+    : `WEP ${Math.ceil(player.wepRemaining)}s`;
+  const label = player.wep ? boost : `${throttle} · ${boost}`;
+  if (ui.throttle.textContent !== label) ui.throttle.textContent = label;
+}
+
+function updateThrottle(dt) {
+  const input = Number(keys.has('w')) - Number(keys.has('s'));
+  player.throttle = clamp(player.throttle + input * 0.55 * dt, 0, 1);
+  player.wep = false;
+  if (broken(player, 'propeller')) {
+    updateThrottleDisplay();
+    return;
+  }
+  const canWep = player.stats.hasAfterburner || airframes[selectedJet].prop;
+  if (canWep) {
+    if (player.wepCooldown > 0) {
+      player.wepCooldown = Math.max(0, player.wepCooldown - dt);
+      if (player.wepCooldown === 0) player.wepRemaining = player.stats.wepCap;
+    } else if (input > 0 && player.throttle === 1 && !broken(player, 'engine')) {
+      player.wepRemaining = Math.max(0, player.wepRemaining - dt);
+      player.wep = player.wepRemaining > 0;
+      if (!player.wep) player.wepCooldown = player.stats.wepCool;
+    }
+  }
+  updateThrottleDisplay();
+}
+
+function hud() {
+  recordHighScore(selectedJet, score);
+  ui.score.textContent = `SCORE ${score}`;
+  if (ui.best) ui.best.textContent = `BEST ${planeBest(selectedJet)}`;
+  ui.wave.textContent = `WAVE ${wave}`;
+  ui.hull.textContent = `HULL ${player.hp}/${player.maxHp}`;
+  const parts = Object.keys(partNames).filter(part => broken(player, part));
+  const upset = player.upset?.kind === 'spin' ? 'FLAT SPIN' : player.upset ? 'NOSE DIVE' : '';
+  ui.damage.textContent = [upset, ...parts.map(part => `${partNames[part]} damaged`)].filter(Boolean).join(' · ');
+}
+
+function changeMode(next) {
+  mode = next;
+  keys.clear(); steeringTarget = null; lookTarget = null; firePointer = null;
+  ui.main?.classList?.toggle('playing', next === 'playing');
+  ui.panel.hidden = next === 'playing' || next === 'hangar' || next === 'settings' || next === 'crashing' || next === 'ejecting';
+  ui.hangarPanel.hidden = next !== 'hangar';
+  if (ui.settingsPanel) ui.settingsPanel.hidden = next !== 'settings';
+  ui.hangar.hidden = next === 'paused' || next === 'crashing' || next === 'ejecting';
+  if (ui.settingsBtn) ui.settingsBtn.hidden = next === 'crashing' || next === 'ejecting';
+  ui.pause.disabled = next === 'hangar' || next === 'settings' || next === 'crashing' || next === 'ejecting';
+  ui.pause.textContent = next === 'paused' ? 'Resume' : 'Pause';
+  if (next === 'paused' || next === 'over' || next === 'crashed') {
+    if (next !== 'paused') recordHighScore(selectedJet, score);
+    const best = planeBest(selectedJet);
+    const endTitle = wreck?.title ?? ejection?.title ?? 'Flight ended';
+    ui.heading.textContent = next === 'paused' ? 'Flight paused' : next === 'crashed' ? endTitle : 'Flight ended';
+    ui.message.textContent = next === 'paused' ? 'Resume when you’re ready.'
+      : `Score ${score} · Best (${airframes[selectedJet].name}) ${best} · Wave ${wave}`;
+    ui.action.textContent = next === 'paused' ? 'Resume' : 'Restart';
+    ui.action.focus();
+  } else if (next === 'playing') ui.action.blur();
+  else if (next === 'menu') {
+    const best = planeBest(selectedJet);
+    ui.heading.textContent = 'Vector Skies';
+    ui.message.textContent = `${airframes[selectedJet].name} equipped · Best score: ${best}. Follow the radar to find enemies, then line up your gunsight.`;
+    ui.action.textContent = 'Launch';
+    if (ui.best) ui.best.textContent = `BEST ${best}`;
+  }
+}
+
+function togglePause() {
+  if (mode === 'playing') changeMode('paused');
+  else if (mode === 'paused') changeMode('playing');
+}
+
+function heading(yaw, pitch) {
+  const horizontal = Math.cos(pitch);
+  return { x: Math.sin(yaw) * horizontal, y: Math.sin(pitch), z: Math.cos(yaw) * horizontal };
+}
+
+function offset(origin, direction, distance) {
+  return { x: origin.x + direction.x * distance, y: origin.y + direction.y * distance, z: origin.z + direction.z * distance };
+}
+
+function fly(actor, speed, dt) {
+  Object.assign(actor, offset(actor, heading(actor.yaw, actor.pitch), speed * dt));
+  if (actor !== player) actor.y = Math.max(actor.y, terrainHeight(actor.x, actor.z) + (actor.maneuver === 'takeoff' ? 3 : 85));
+}
+
+function burst(actor, color, count, impact = false) {
+  for (let i = 0; i < count; i++) {
+    const smoke = impact && i % 3 === 0;
+    const life = smoke ? 1.1 + Math.random() * 0.65 : 0.24 + Math.random() * (impact ? 0.8 : 0.4);
+    const spread = smoke ? 90 : impact ? 420 : 250;
+    sparks.push({ x: actor.x, y: actor.y, z: actor.z, vx: (Math.random() - 0.5) * spread,
+      vy: impact ? 35 + Math.random() * (smoke ? 105 : 220) : (Math.random() - 0.5) * 250,
+      vz: (Math.random() - 0.5) * spread, life, duration: life, smoke, color, size: smoke ? 12 : impact ? 5 : 2.5 });
+  }
+}
+
+function beginWaterCrash(pose, impact) {
+  Object.assign(player, pose);
+  player.y = 2.4;
+  player.pitch = clamp(player.pitch * 0.2, -0.18, 0.18);
+  player.bank = clamp(player.bank * 0.25, -0.25, 0.25);
+  player.hp = 0;
+  player.wep = false;
+  player.grounded = true;
+  missileCam = false;
+  wreck = {
+    title: 'Ditched in river',
+    impact, ground: true, water: true,
+    pieces: [], focus: player,
+    vx: Math.sin(player.yaw) * Math.min(48, player.speed * 0.35),
+    vz: Math.cos(player.yaw) * Math.min(48, player.speed * 0.35),
+    orbitAngle: (Math.random() - 0.5) * 1.2,
+    orbitDir: Math.random() < 0.5 ? -1 : 1,
+  };
+  crashTime = 0;
+  // Huge water splash plume flying out (zero fire/explosion!)
+  for (let i = 0; i < 65; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const out = 22 + Math.random() * 110;
+    const isMist = i % 3 === 0;
+    const life = isMist ? (1.0 + Math.random() * 0.65) : (0.65 + Math.random() * 0.55);
+    sparks.push({
+      x: impact.x + Math.cos(ang) * (4 + Math.random() * 14),
+      y: 2.6 + Math.random() * 3,
+      z: impact.z + Math.sin(ang) * (4 + Math.random() * 14),
+      vx: Math.cos(ang) * out,
+      vy: (isMist ? 36 : 52) + Math.random() * (isMist ? 55 : 95),
+      vz: Math.sin(ang) * out,
+      life, duration: life,
+      smoke: isMist, water: true,
+      color: isMist ? '#eef8ff' : '#bde8ff',
+      size: isMist ? (9 + Math.random() * 8) : (3.2 + Math.random() * 3.5),
+    });
+  }
+  waterWakes.push({ x: impact.x, y: 2.45, z: impact.z, yaw: player.yaw, halfW: 16, life: 5.0, duration: 5.0 });
+  playWaterSplash();
+  hud(); updateThrottleDisplay();
+  changeMode('crashing');
+}
+
+function crash(contact, title = 'You crashed') {
+  Object.assign(player, contact.pose);
+  const { x, z } = contact.point;
+  if (isOverRiver(x, z)) {
+    beginWaterCrash(contact.pose, { x, y: 2.4, z });
+    return;
+  }
+  beginWreck(title, { x, y: terrainHeight(x, z) + 2, z }, true);
+}
+
+function beginWreck(title, impact, ground = false) {
+  const speed = flightSpeed();
+  const pieces = makeDebris(player, airframes[selectedJet], speed, ground);
+  const sorted = [...pieces].sort((a, b) => b.faces.length - a.faces.length);
+  const topPool = sorted.slice(0, Math.min(2, sorted.length));
+  const focus = topPool[Math.floor(Math.random() * topPool.length)] ?? pieces[0];
+  wreck = { title, impact, ground, pieces, focus, orbitAngle: (Math.random() - 0.5) * 1.4, orbitDir: Math.random() < 0.5 ? -1 : 1 };
+  player.hp = 0;
+  player.wep = false;
+  crashTime = 0;
+  burst(impact, '#ff9c49', ground ? 48 : 95, true);
+  playExplosion(true);
+  hud(); updateThrottleDisplay();
+  changeMode('crashing');
+}
+
+function beginEject(title = 'Ejected safely') {
+  if (mode !== 'playing') return;
+  const fwd = heading(player.yaw, player.pitch);
+  const up = heading(player.yaw + Math.PI, Math.PI / 2 - player.pitch);
+  const launchSpd = player.grounded ? 42 : 68;
+  const origin = offset(player, up, 5);
+  ejection = {
+    title,
+    x: origin.x, y: origin.y, z: origin.z,
+    vx: fwd.x * player.speed * 0.42 + up.x * launchSpd,
+    vy: Math.max(36, fwd.y * player.speed * 0.35 + up.y * launchSpd),
+    vz: fwd.z * player.speed * 0.42 + up.z * launchSpd,
+    time: 0, chuteOpen: 0, landed: false,
+    orbitAngle: (Math.random() - 0.5) * 1.1,
+    planeAlive: true,
+  };
+  player.wep = false;
+  missileCam = false;
+  burst(origin, '#f0f4f7', 16, false);
+  playMissileLaunch();
+  showNotice(title === 'Ejected safely' ? 'EJECTING! PARACHUTE DEPLOYING...' : 'LEAVING AIRCRAFT!', 3.2, '#9eeefa');
+  changeMode('ejecting');
+}
+
+function updateEjection(dt) {
+  if (!ejection) return;
+  ejection.time += dt;
+  // Rocket-seat smoke trail for the first 0.5s
+  if (ejection.time < 0.5 && Math.random() < dt * 36) {
+    sparks.push({ x: ejection.x, y: ejection.y - 2, z: ejection.z, vx: (Math.random() - 0.5) * 10, vy: -8, vz: (Math.random() - 0.5) * 10, life: 0.75, duration: 0.75, smoke: true, color: '#e6eaed', size: 5.5 });
+  }
+  // Open parachute at 0.55s
+  if (ejection.time >= 0.55) {
+    ejection.chuteOpen = Math.min(1, ejection.chuteOpen + dt * 2.4);
+  }
+  const floor = terrainHeight(ejection.x, ejection.z) + 2.2;
+  if (!ejection.landed) {
+    const drag = Math.exp(-dt * (ejection.chuteOpen > 0.2 ? 2.4 : 0.45));
+    ejection.vx *= drag; ejection.vz *= drag;
+    if (ejection.chuteOpen > 0.2) {
+      ejection.vy += (-13 - ejection.vy) * (1 - Math.exp(-4.2 * dt));
+    } else {
+      ejection.vy -= 55 * dt;
+    }
+    ejection.x += ejection.vx * dt;
+    ejection.y += ejection.vy * dt;
+    ejection.z += ejection.vz * dt;
+    if (ejection.y <= floor) {
+      ejection.y = floor;
+      ejection.vx = ejection.vy = ejection.vz = 0;
+      ejection.landed = true;
+    }
+  }
+  // Unmanned aircraft continues flying/gliding off and explodes if it impacts terrain
+  if (ejection.planeAlive && !player.grounded) {
+    player.pitch += (-0.42 - player.pitch) * (1 - Math.exp(-1.2 * dt));
+    player.bank = wrapAngle(player.bank + 0.55 * dt);
+    fly(player, Math.max(60, player.speed * 0.92), dt);
+    if (player.y <= terrainHeight(player.x, player.z) + 3) {
+      ejection.planeAlive = false;
+      player.hp = 0;
+      burst(player, '#ff9c49', 55, true);
+      playExplosion(true);
+    }
+  }
+  updateBuildingDebris(dt);
+  updateSparks(dt);
+  if (mode === 'ejecting' && ejection.time >= 4.2) changeMode('crashed');
+}
+
+function updateWreck(dt) {
+  crashTime += dt;
+  if (wreck.water) {
+    // Gently float & bob in the flowing river while slowing down
+    wreck.vx *= Math.exp(-2.4 * dt);
+    wreck.vz *= Math.exp(-2.4 * dt);
+    player.x += wreck.vx * dt;
+    player.z += (wreck.vz + 14) * dt;
+    player.y = 2.0 + Math.sin(crashTime * 3.1) * 0.45;
+    player.bank = Math.sin(crashTime * 2.1) * 0.14;
+    player.pitch = Math.cos(crashTime * 1.7) * 0.08;
+    if (crashTime < 2.2 && Math.random() < dt * 14) {
+      sparks.push({
+        x: player.x + (Math.random() - 0.5) * 16, y: 2.6, z: player.z + (Math.random() - 0.5) * 16,
+        vx: (Math.random() - 0.5) * 26, vy: 12 + Math.random() * 18, vz: (Math.random() - 0.5) * 26,
+        life: 0.75, duration: 0.75, smoke: true, water: true, color: '#e8f6ff', size: 7,
+      });
+    }
+    updateWaterWakes(dt);
+    updateSparks(dt);
+    if (mode === 'crashing' && crashTime >= 3.2) changeMode('crashed');
+    return;
+  }
+  for (const piece of wreck.pieces) moveDebris(piece, dt);
+  if (wreck.focus && crashTime < 4.5 && Math.random() < dt * 16) {
+    sparks.push({ x: wreck.focus.x, y: wreck.focus.y + 2, z: wreck.focus.z, vx: (Math.random() - 0.5) * 18, vy: 22 + Math.random() * 24, vz: (Math.random() - 0.5) * 18,
+      life: 1.1, duration: 1.1, smoke: true, color: Math.random() < 0.3 ? '#ff7c32' : '#2d2d2b', size: 9 });
+  }
+  updateBuildingDebris(dt);
+  updateSparks(dt);
+  if (mode === 'crashing' && crashTime >= (wreck.ground ? 5.0 : 3.0)) changeMode('crashed');
+}
+
+function spawnBuildingDebris(x, y, z, color, count, big = false) {
+  for (let i = 0; i < count; i++) {
+    const spread = big ? 130 : 85;
+    const sz = big ? (2.6 + Math.random() * 3.8) : (1.4 + Math.random() * 2.2);
+    buildingDebris.push({
+      x: x + (Math.random() - 0.5) * 14,
+      y: y + Math.random() * 8,
+      z: z + (Math.random() - 0.5) * 14,
+      vx: (Math.random() - 0.5) * spread,
+      vy: (big ? 28 : 16) + Math.random() * (big ? 62 : 38),
+      vz: (Math.random() - 0.5) * spread,
+      yaw: Math.random() * Math.PI * 2,
+      spin: (Math.random() - 0.5) * 8,
+      size: sz,
+      color: i % 3 === 0 ? '#2b2926' : color,
+      life: 4.5 + Math.random() * 2.5,
+      bounced: false,
+    });
+  }
+  if (buildingDebris.length > 140) buildingDebris.splice(0, buildingDebris.length - 140);
+}
+
+function updateBuildingDebris(dt) {
+  for (const p of buildingDebris) {
+    p.x += p.vx * dt;
+    p.z += p.vz * dt;
+    p.y += p.vy * dt;
+    p.vy -= 145 * dt;
+    p.yaw += p.spin * dt;
+    p.life -= dt;
+    const floor = terrainHeight(p.x, p.z) + p.size * 0.6;
+    if (p.y <= floor) {
+      p.y = floor;
+      if (p.vy < -18) {
+        p.vy = -p.vy * 0.28;
+        if (!p.bounced) {
+          p.bounced = true;
+          burst({ x: p.x, y: floor + 1, z: p.z }, '#8f8578', 3, true);
+        }
+      } else p.vy = 0;
+      const drag = Math.exp(-dt * 6.5);
+      p.vx *= drag; p.vz *= drag; p.spin *= drag;
+    }
+  }
+  buildingDebris = buildingDebris.filter(p => p.life > 0);
+}
+
+function makeDebris(actor, model, speed, ground) {
+  const pose = aircraftPose(actor), headingVector = heading(actor.yaw, actor.pitch);
+  const groups = new Map();
+  model.faces.forEach(([indices, tint, wing, detail], index) => {
+    if (wing && (broken(actor, wing) || (!detail && broken(actor, 'flaps')))) return;
+    const local = indices.map(i => damagedVertex(actor, model.mesh[i], i, model));
+    const avg = axis => local.reduce((sum, vertex) => sum + vertex[axis], 0) / local.length;
+    const x = avg(0), y = avg(1), z = avg(2);
+    const key = x < -15 ? 'left' : x > 15 ? 'right' : y > 15 ? 'tail' : z > 23 ? 'nose' : z < -17 ? 'rear' : 'body';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({ points: local.map(pose), color: liveryPalettes[liveries[selectedJet]?.preset]?.[tint] ?? model.faceColors[index] });
+  });
+  return [...groups.entries()].map(([part, faces]) => {
+    const vertices = faces.flatMap(face => face.points);
+    const mean = axis => vertices.reduce((sum, point) => sum + point[axis], 0) / vertices.length;
+    const x = mean('x'), y = mean('y'), z = mean('z');
+    const fling = part === 'body' ? 55 : 115 + 85 * Math.random();
+    const angle = Math.random() * Math.PI * 2;
+    return { x, y, z, yaw: 0, bank: 0, spin: (Math.random() - 0.5) * (part === 'body' ? 4.5 : 13),
+      vx: headingVector.x * speed * 0.44 + Math.cos(angle) * fling,
+      vy: (ground ? 42 + Math.random() * 58 : headingVector.y * speed * 0.35 + 25 + Math.random() * 55),
+      vz: headingVector.z * speed * 0.44 + Math.sin(angle) * fling,
+      size: part === 'body' ? 4 : 2, dust: 0, faces: faces.map(face => ({ color: face.color,
+        points: face.points.map(point => ({ x: point.x - x, y: point.y - y, z: point.z - z })) })) };
+  });
+}
+
+function moveDebris(piece, dt) {
+  piece.x += piece.vx * dt; piece.z += piece.vz * dt;
+  piece.y += piece.vy * dt; piece.vy -= 140 * dt;
+  piece.yaw += piece.spin * dt; piece.bank += piece.spin * 0.72 * dt;
+  const floor = terrainHeight(piece.x, piece.z);
+  const sine = Math.sin(piece.bank), cosine = Math.cos(piece.bank);
+  let lowest = 0;
+  for (const face of piece.faces) for (const point of face.points) lowest = Math.min(lowest, point.y * cosine - point.x * sine);
+  const surface = floor - lowest;
+  if (piece.y > surface) return;
+  piece.y = surface;
+  if (piece.vy < -18) {
+    piece.vy = -piece.vy * 0.38;
+    burst({ x: piece.x, y: floor + 2, z: piece.z }, '#ff9e52', 6, true);
+  } else piece.vy = 0;
+  const drag = Math.exp(-dt * 2.6);
+  piece.vx *= drag; piece.vz *= drag; piece.spin *= Math.exp(-dt * 2.1);
+  if (Math.hypot(piece.vx, piece.vz) > 10 && crashTime >= piece.dust) {
+    burst({ x: piece.x, y: floor + 2, z: piece.z }, '#bfa285', 4, true);
+    piece.dust = crashTime + 0.11;
+  }
+}
+
+function updateSparks(dt) {
+  for (const spark of sparks) {
+    spark.x += spark.vx * dt;
+    spark.z += spark.vz * dt;
+    spark.y = Math.max(1, spark.y + spark.vy * dt);
+    if (!spark.smoke) spark.vy -= 190 * dt;
+    spark.life -= dt;
+  }
+  sparks = sparks.filter(spark => spark.life > 0);
+}
+
+function broken(actor, part) {
+  return (actor.damage[part] ?? 0) >= 2;
+}
+
+function damagePart(actor, part, amount = 1) {
+  if (!partNames[part] || broken(actor, part)) return false;
+  actor.damage[part] = (actor.damage[part] ?? 0) + amount;
+  return broken(actor, part);
+}
+
+function hitPlayer(part, damage = 1) {
+  if (shield > 0 || mode !== 'playing') return;
+  shield = 0.16;
+  const isPropPlane = Boolean(airframes[selectedJet]?.prop);
+  const propWasBroken = broken(player, 'propeller');
+  if (part === 'propeller' && isPropPlane) {
+    damagePart(player, 'propeller', 2);
+  } else if (damagePart(player, part, Math.min(2, damage)) && (part === 'leftWing' || part === 'rightWing')) {
+    const chance = Math.random();
+    if (chance < 0.58) player.upset = { kind: chance < 0.33 ? 'dive' : 'spin',
+      direction: part === 'leftWing' ? -1 : 1, time: 1.7 };
+  }
+  if (!propWasBroken && broken(player, 'propeller')) {
+    player.wep = false;
+    const pose = aircraftPose(player);
+    if (airframes[selectedJet].propPoint) burst(pose(airframes[selectedJet].propPoint), '#3c4044', 18, true);
+    showNotice('PROPELLER DESTROYED — ENGINE DEAD! GLIDE TO ALLIED AIRBASE', 4.5, '#ff7e66');
+  }
+  player.hp = Math.max(0, player.hp - damage);
+  burst(player, '#e0c5a2', 10);
+  playHit(true);
+  hud();
+  if (!player.hp) beginWreck('Shot down', { x: player.x, y: player.y, z: player.z }, false);
+}
+
+function steer(dt) {
+  const horizontal = Number(keys.has('arrowright')) - Number(keys.has('arrowleft'));
+  const vertical = (Number(keys.has('arrowup')) - Number(keys.has('arrowdown'))) * (settings.invertY ? -1 : 1);
+  const roll = Number(keys.has('d')) - Number(keys.has('a'));
+  const looking = keys.has('c');
+  const deadZone = value => Math.sign(value) * Math.max(0, Math.abs(value) - 0.035) / 0.965;
+  const turn = looking ? 0 : horizontal || deadZone(steeringTarget?.x ?? 0);
+  const climb = looking ? 0 : vertical || deadZone(steeringTarget?.y ?? 0);
+  const smoothCtrl = 1 - Math.exp(-11 * dt);
+  player.ctrlYaw = (player.ctrlYaw ?? 0) + (clamp(turn, -1, 1) - (player.ctrlYaw ?? 0)) * smoothCtrl;
+  player.ctrlPitch = (player.ctrlPitch ?? 0) + (clamp(climb, -1, 1) - (player.ctrlPitch ?? 0)) * smoothCtrl;
+  player.ctrlRoll = (player.ctrlRoll ?? 0) + (clamp(roll || turn * 0.75, -1, 1) - (player.ctrlRoll ?? 0)) * smoothCtrl;
+  if (player.grounded) {
+    const steerInput = roll || turn;
+    if (player.speed > 2) player.yaw = wrapAngle(player.yaw + steerInput * clamp(player.speed / 60, 0.2, 1) * 0.65 * dt);
+    player.bank *= Math.exp(-5.5 * dt);
+    const flapMode = broken(player, 'flaps') ? flapModes[0] : flapModes[player.flapIndex];
+    const takeoffSpeed = (airframes[selectedJet]?.prop ? 58 : 82) - flapMode.stallDrop;
+    const noseAuthority = clamp((player.speed - takeoffSpeed * 0.55) / (takeoffSpeed * 0.45), 0, 1);
+    const targetPitch = climb > 0.04 ? clamp(climb * 0.20 * noseAuthority, 0, 0.18) : 0;
+    player.pitch += (targetPitch - player.pitch) * (1 - Math.exp(-3.2 * dt));
+    if (player.speed >= takeoffSpeed && player.pitch >= 0.055) {
+      player.grounded = false;
+      player.landed = false;
+      player.gearCompression *= 0.4;
+      player.gearVel = 0;
+      showNotice('AIRBORNE', 1.8, '#c8f0ff');
+    }
+    return;
+  }
+  const dmg = damageEffects(player);
+  const rollPower = dmg.rollMult;
+  const wingTilt = ((player.damage.rightWing ?? 0) - (player.damage.leftWing ?? 0)) * 0.21;
+  const flapMode = broken(player, 'flaps') ? flapModes[0] : flapModes[player.flapIndex];
+  const flapPitchBoost = 1 + flapMode.lift * 0.45;
+  const gControl = player.gStrain > 0.72 ? clamp(1 - (player.gStrain - 0.72) * 2.2, 0.28, 1) : 1;
+  // F-14 variable wing sweep strongly trades turn rate vs top speed (1.28x straight -> 1.05x slight -> 0.76x full sweep)
+  const sweepTurn = selectedJet === 'f14' ? (1.28 - player.wingSweep * 0.52) : 1;
+  if (!looking) {
+    const inverted = Math.cos(player.pitch) < 0 ? -1 : 1;
+    player.yaw = wrapAngle(player.yaw + turn * player.stats.agility * 1.2 * gControl * dmg.turnMult * sweepTurn * inverted * dt);
+    player.pitch = wrapAngle(player.pitch + climb * player.stats.agility * 1.2 * gControl * 0.85 * flapPitchBoost * dmg.pitchMult * sweepTurn * dt);
+  }
+  if (roll || !looking) player.bank = wrapAngle(player.bank + (roll ? roll * 3.15 * rollPower * dt :
+    wrapAngle(turn * 0.85 * rollPower + wingTilt - player.bank) * (1 - Math.exp(-6.2 * dt))));
+  if (player.upset) {
+    const { direction, kind } = player.upset;
+    const counterRoll = roll === -direction;
+    const force = Math.min(1, player.upset.time * 2);
+    player.upset.time -= dt * (counterRoll || climb > 0.55 ? 2.2 : 1);
+    player.bank = wrapAngle(player.bank + direction * force * (counterRoll ? 0.3 : 1.65) * dt);
+    if (kind === 'spin') player.yaw = wrapAngle(player.yaw + direction * 2.5 * force * dt);
+    const fallAngle = kind === 'dive' ? -0.79 : -0.28;
+    player.pitch = wrapAngle(player.pitch + wrapAngle(fallAngle - player.pitch) * (1 - Math.exp(-6 * force * dt)));
+    if (player.upset.time <= 0) { player.upset = null; hud(); }
+  }
+}
+
+function wingPower(actor) {
+  return 1 - 0.16 * (actor.damage.leftWing ?? 0) - 0.16 * (actor.damage.rightWing ?? 0);
+}
+
+function damageEffects(actor) {
+  const maxHp = actor.maxHp ?? actor.stats.hull;
+  const hullRatio = clamp((actor.hp ?? maxHp) / Math.max(1, maxHp), 0.2, 1);
+  const hullPenalty = 1 - hullRatio;
+  const eng = actor.damage.engine ?? 0;
+  const rud = actor.damage.rudder ?? 0;
+  const flp = actor.damage.flaps ?? 0;
+  const wings = (actor.damage.leftWing ?? 0) + (actor.damage.rightWing ?? 0);
+  return {
+    speedMult: (eng >= 2 ? 0.52 : eng === 1 ? 0.78 : 1) * (1 - hullPenalty * 0.18) * (1 - wings * 0.05),
+    turnMult: (rud >= 2 ? 0.42 : rud === 1 ? 0.72 : 1) * (1 - hullPenalty * 0.22) * (1 - wings * 0.08),
+    pitchMult: (flp >= 2 ? 0.46 : flp === 1 ? 0.76 : 1) * (1 - hullPenalty * 0.18) * (1 - wings * 0.06),
+    rollMult: Math.max(0.32, wingPower(actor) * (1 - hullPenalty * 0.15)),
+    stallAdd: wings * 8 + hullPenalty * 14,
+  };
+}
+
+function spawnEnemy() {
+  if (enemies.length >= maxEnemies()) return;
+  const opponents = opponentPool(selectedJet);
+  const jetId = opponents[Math.floor(Math.random() * opponents.length)];
+  const stats = statsFor(jetId);
+  const isWW2 = aircraftInfo[jetId]?.tier === 1;
+  const base = !isWW2 && siteLaunches++ % 3 === 1 ? nearestBase(player, 10500, false) : null;
+  const bearing = player.yaw + (enemies.length ? Math.random() * Math.PI * 2 - Math.PI : (Math.random() - 0.5) * 1.1);
+  const spawnDist = isWW2 ? (1850 + Math.random() * 950) : (5400 + Math.random() * 1400);
+  const position = base ? { x: base.x, y: terrainHeight(base.x, base.z) + 6, z: base.z - 250 }
+    : offset(player, heading(bearing, 0), spawnDist);
+  const heavy = wave >= 2 && Math.random() < 0.32;
+  const tier = aircraftInfo[jetId]?.tier ?? 3;
+  const extraMsl = stats.missiles > 0 ? (tier >= 5 ? 4 : tier >= 4 ? 2 : 0) : 0;
+  enemies.push({ ...position, y: base ? position.y : clamp(player.y + (Math.random() - 0.5) * 130, 180, 3100),
+    yaw: base ? 0 : wrapAngle(bearing + (Math.random() < 0.5 ? -1 : 1) * 2.1), pitch: 0, bank: 0,
+    hp: stats.hull + (heavy ? 1 : 0), stats, heavy, jetId, tier, damage: {}, fire: 0.7 + Math.random(),
+    missiles: stats.missiles > 0 ? stats.missiles + extraMsl : 0,
+    missileFire: Math.max(1.8, 5.2 - tier * 0.65) + Math.random() * 2.2,
+    flares: Math.min(36, stats.flares), flareCooldown: 0,
+    speed: base ? 105 : stats.speed * 1.12, boostTime: 0, boostCooldown: 0,
+    flank: Math.random() < 0.5 ? -1 : 1, maneuver: base ? 'takeoff' : 'pursue', maneuverTime: base ? 2.4 : 4 + Math.random() * 3 });
+}
+
+function flightSpeed() {
+  return player.speed;
+}
+
+function updateAirspeed(before, dt) {
+  if (dt <= 0) return;
+  const flapMode = broken(player, 'flaps') ? flapModes[0] : flapModes[player.flapIndex];
+  const gearDrag = player.gearDeploy * 22;
+  const propDead = broken(player, 'propeller');
+  const accelRate = player.stats.accel ?? 0.44;
+  if (player.grounded) {
+    const thrust = propDead ? 0
+      : (player.throttle * (player.stats.speed * 0.78) + (player.wep ? (player.stats.wepBoost ?? 80) : 0)) * (broken(player, 'engine') ? 0.45 : 1);
+    const braking = keys.has('s') || player.throttle === 0 || propDead;
+    const rollingDrag = braking ? 58 + player.speed * 0.55 : 12 + player.speed * 0.10;
+    const acceleration = thrust * (0.42 + accelRate * 0.45) - rollingDrag - flapMode.drag * 0.45;
+    player.speed = Math.max(0, player.speed + acceleration * dt);
+    if (braking && player.speed < 2.2) player.speed = 0;
+    player.stalled = false;
+    return;
+  }
+  const current = heading(player.yaw, player.pitch), previous = heading(before.yaw, before.pitch);
+  const turn = Math.acos(clamp(current.x * previous.x + current.y * previous.y + current.z * previous.z, -1, 1)) / dt;
+  const dmg = damageEffects(player);
+  const turnDrag = Math.min(88, turn * turn * (player.speed / 240) * 25);
+  if (propDead) {
+    // Unpowered gliding physics: zero thrust, gravity accelerates in a dive, gentle drag bleeds speed in level/climb
+    const glideDrag = 4.2 + (player.speed / 125) ** 2 * 6.5;
+    const acceleration = -current.y * 92 - glideDrag - turnDrag - flapMode.drag * 0.52 - gearDrag * 0.48;
+    player.speed = clamp(player.speed + acceleration * dt, 34, player.stats.maxSpeed);
+    const stallSpeed = Math.max(44, 68 - flapMode.stallDrop + dmg.stallAdd);
+    player.stalled = player.speed < stallSpeed || (player.stalled && player.speed < stallSpeed + 12);
+    // Natural glide sink when pitching up without engine power
+    if (current.y > -0.06 && player.speed < stallSpeed + 28) {
+      player.pitch = wrapAngle(player.pitch + wrapAngle(-0.14 - player.pitch) * (1 - Math.exp(-0.9 * dt)));
+    }
+    if (player.stalled && current.y > -0.18) {
+      const recover = Math.cos(player.pitch) >= 0 ? -0.24 : -Math.PI + 0.24;
+      player.pitch = wrapAngle(player.pitch + wrapAngle(recover - player.pitch) * (1 - Math.exp(-1.4 * dt)));
+    }
+    return;
+  }
+  const sweepSpeed = selectedJet === 'f14' ? (1 + player.wingSweep * 0.18) : 1;
+  const isProp = Boolean(airframes[selectedJet]?.prop);
+  const baseMin = Math.max(36, (isProp ? 50 : 88) - flapMode.stallDrop - player.gearDeploy * 10);
+  const wepAdd = player.wep ? (player.stats.wepBoost ?? 100) : 0;
+  const power = (baseMin + player.throttle * (player.stats.speed * sweepSpeed - baseMin) + wepAdd) * dmg.speedMult;
+  // Realistic per-plane acceleration (props & early jets spool/accelerate noticeably slower than modern fighters)
+  const effectiveAccel = power > player.speed ? accelRate : Math.max(0.32, accelRate * 0.85);
+  const engineAcceleration = (power - player.speed) * effectiveAccel;
+  // Progressive aerodynamic drag near the aircraft's max structural/top speed (so dives can't break Mach 1 on props/subsonic jets)
+  const speedRatio = player.speed / player.stats.maxSpeed;
+  const capDrag = speedRatio > 0.82 ? Math.pow((speedRatio - 0.82) / 0.18, 2) * 115 : 0;
+  const acceleration = engineAcceleration - current.y * 90 - turnDrag - capDrag - flapMode.drag * 0.55 - gearDrag * 0.5;
+  player.speed = clamp(player.speed + acceleration * dt, isProp ? 34 : 42, player.stats.maxSpeed);
+  const stallSpeed = Math.max(36, (isProp ? 46 : 76) - flapMode.stallDrop + dmg.stallAdd);
+  player.stalled = player.speed < stallSpeed || (player.stalled && player.speed < stallSpeed + 14);
+  if (player.stalled && current.y > -0.18) {
+    const recover = Math.cos(player.pitch) >= 0 ? -0.24 : -Math.PI + 0.24;
+    player.pitch = wrapAngle(player.pitch + wrapAngle(recover - player.pitch) * (1 - Math.exp(-1.4 * dt)));
+  }
+}
+
+function updateAeroEffects(before, dt) {
+  if (dt <= 0) return;
+  const mach = (player.speed * 3.6) / 1225;
+  player.mach = mach;
+  if (!player.supersonic && mach >= 1.0 && !player.grounded) {
+    player.supersonic = true;
+    player.sonicBoomTime = 1.35;
+    playSonicBoom();
+    showNotice(`MACH ${mach.toFixed(2)} — SONIC BOOM!`, 2.6, '#b8f0ff');
+  } else if (player.supersonic && mach < 0.94) {
+    player.supersonic = false;
+  }
+  player.sonicBoomTime = Math.max(0, (player.sonicBoomTime ?? 0) - dt);
+  // Prandtl-Glauert vapor cone intensity peaks right through Mach 0.95–1.08
+  const transonicTarget = !player.grounded && mach >= 0.94 && mach <= 1.12
+    ? clamp(1 - Math.abs(mach - 1.00) / 0.11, 0, 1)
+    : 0;
+  const boomBoost = player.sonicBoomTime > 0.7 ? (player.sonicBoomTime - 0.7) / 0.65 : 0;
+  const targetCone = Math.max(transonicTarget, boomBoost);
+  player.vaporCone += (targetCone - (player.vaporCone ?? 0)) * (1 - Math.exp(-9 * dt));
+
+  // Wing airflow condensation & wingtip vortex trails when pulling up, banking hard, or pulling G
+  const dp = Math.abs(wrapAngle(player.pitch - before.pitch)) / dt;
+  const dy = Math.abs(wrapAngle(player.yaw - before.yaw)) / dt;
+  const pullIntensity = (!player.grounded && player.speed > 88)
+    ? clamp(((Math.abs(player.gForce) - 1.65) * 0.28) + dp * 0.52 + dy * 0.25, 0, 1) * clamp((player.speed - 85) / 115, 0, 1)
+    : 0;
+  player.wingVapor += (pullIntensity - (player.wingVapor ?? 0)) * (1 - Math.exp(-8 * dt));
+
+  // Emit left & right wingtip vortex contrail segments
+  if (player.hp > 0 && !player.grounded && (player.wingVapor > 0.14 || mach > 0.92)) {
+    const model = airframes[selectedJet];
+    const pose = aircraftPose(player);
+    const leftTip = broken(player, 'leftWing') ? null : pose(damagedVertex(player, model.mesh[4], 4, model));
+    const rightTip = broken(player, 'rightWing') ? null : pose(damagedVertex(player, model.mesh[5], 5, model));
+    const strength = Math.max(player.wingVapor, mach > 0.92 ? 0.35 : 0);
+    wingTrails.push({
+      left: leftTip, right: rightTip,
+      alpha: clamp(strength * 0.65, 0.12, 0.65),
+      life: 0.75, duration: 0.75,
+    });
+    if (wingTrails.length > 48) wingTrails.shift();
+  } else if (wingTrails.length && wingTrails[wingTrails.length - 1] !== null) {
+    wingTrails.push(null); // break ribbon cleanly between maneuvers
+  }
+  for (const seg of wingTrails) {
+    if (seg) seg.life -= dt;
+  }
+  while (wingTrails.length && (!wingTrails[0] || wingTrails[0].life <= 0)) wingTrails.shift();
+}
+
+function updateGForce(before, dt) {
+  if (dt <= 0 || player.grounded) {
+    player.gForce += (1 - player.gForce) * (1 - Math.exp(-8 * dt));
+    player.gStrain *= Math.exp(-1.5 * dt);
+    return;
+  }
+  const dp = wrapAngle(player.pitch - before.pitch) / dt;
+  const dy = wrapAngle(player.yaw - before.yaw) / dt;
+  const pitchSign = dp < -0.22 ? -1 : 1;
+  const turnMag = Math.hypot(dp, dy * 0.85);
+  const rawG = Math.cos(player.pitch) * Math.cos(player.bank) + pitchSign * turnMag * (player.speed / 58);
+  player.gForce += (clamp(rawG, -6.5, 13.5) - player.gForce) * (1 - Math.exp(-7 * dt));
+  if (player.gForce > 5.5) {
+    player.gStrain = Math.min(1, player.gStrain + (player.gForce - 5.5) * 0.14 * dt);
+  } else if (player.gForce < -2.2) {
+    player.gStrain = Math.max(-1, player.gStrain + (player.gForce + 2.2) * 0.22 * dt);
+  } else {
+    player.gStrain *= Math.exp(-0.95 * dt);
+    if (Math.abs(player.gStrain) < 0.01) player.gStrain = 0;
+  }
+}
+
+function updateReloads(dt) {
+  player.flareCooldown = Math.max(0, player.flareCooldown - dt);
+  // Gun barrel cooling (faster airflow at higher airspeed!)
+  if (player.gunHeat > 0) {
+    const firingGun = firePointer !== null && player.weapon === 'gun' && !player.gunOverheated && player.ammo > 0;
+    const coolMult = firingGun ? 0.15 : (1 + clamp(player.speed / 360, 0, 0.55));
+    player.gunHeat = Math.max(0, player.gunHeat - player.stats.coolRate * coolMult * dt);
+    if (player.gunOverheated && player.gunHeat <= 0.22) {
+      player.gunOverheated = false;
+      showNotice('GUN COOLED — READY', 1.4, '#a7f0be');
+    }
+  }
+  // Automatic gun reload when empty
+  if (player.ammo === 0) {
+    if (player.gunReload <= 0) player.gunReload = player.stats.gunReload;
+    else {
+      player.gunReload = Math.max(0, player.gunReload - dt);
+      if (player.gunReload === 0) {
+        player.ammo = player.maxAmmo;
+        showNotice(`GUN RELOADED (${player.ammo} RDS)`, 1.8, '#a7f0be');
+      }
+    }
+  } else player.gunReload = 0;
+  // Automatic missile reload when below capacity
+  if (player.missiles < player.maxMissiles) {
+    if (player.missileReload <= 0) player.missileReload = player.stats.missileReload;
+    else {
+      player.missileReload = Math.max(0, player.missileReload - dt);
+      if (player.missileReload === 0) {
+        player.missiles++;
+        showNotice(`${player.stats.missile.name} RELOADED (${player.missiles}/${player.maxMissiles})`, 1.8, '#9eeefa');
+        if (player.missiles < player.maxMissiles) player.missileReload = player.stats.missileReload;
+      }
+    }
+  } else player.missileReload = 0;
+  // Automatic flares & chaff reload when below capacity
+  if (player.flares < player.maxFlares) {
+    if (player.flareReload <= 0) player.flareReload = 10;
+    else {
+      player.flareReload = Math.max(0, player.flareReload - dt);
+      if (player.flareReload === 0) {
+        const refill = Math.min(player.maxFlares - player.flares, 6);
+        player.flares += refill;
+        if (player.flares === player.maxFlares) showNotice('FLARES & CHAFF RELOADED', 1.6, '#d8f3ff');
+        else player.flareReload = 10;
+      }
+    }
+  } else player.flareReload = 0;
+}
+
+function deployCountermeasures(actor, friendly) {
+  if (actor.flares <= 0 || actor.flareCooldown > 0) {
+    if (friendly && actor.flares <= 0) showNotice(`NO FLARES/CHAFF — RELOADING (${Math.ceil(actor.flareReload)}s)`, 1.8, '#ffb696');
+    return;
+  }
+  actor.flares--;
+  actor.flareCooldown = friendly ? 0.42 : 1.7;
+  const forward = heading(actor.yaw, actor.pitch);
+  const right = { x: Math.cos(actor.yaw), y: 0, z: -Math.sin(actor.yaw) };
+  const tail = offset(actor, forward, -18);
+  let decoyFlare = null;
+  for (const side of [-1, 1]) {
+    // Hot burning flare
+    const f = {
+      x: tail.x + right.x * side * 6, y: tail.y - 2, z: tail.z + right.z * side * 6,
+      vx: forward.x * actor.speed * 0.35 + right.x * side * 38 + (Math.random() - 0.5) * 14,
+      vy: -16 - Math.random() * 14,
+      vz: forward.z * actor.speed * 0.35 + right.z * side * 38 + (Math.random() - 0.5) * 14,
+      life: 3.0, duration: 3.0, kind: 'flare', friendly, nextSmoke: 0,
+    };
+    flares.push(f);
+    decoyFlare = f;
+    // Metallic chaff cloud burst released together with flares
+    for (let c = 0; c < 3; c++) {
+      flares.push({
+        x: tail.x + (Math.random() - 0.5) * 12, y: tail.y + (Math.random() - 0.5) * 8, z: tail.z + (Math.random() - 0.5) * 12,
+        vx: forward.x * actor.speed * 0.12 + (Math.random() - 0.5) * 44,
+        vy: (Math.random() - 0.5) * 22,
+        vz: forward.z * actor.speed * 0.12 + (Math.random() - 0.5) * 44,
+        life: 2.2 + Math.random() * 0.7, duration: 2.8, kind: 'chaff', friendly,
+      });
+    }
+  }
+  // Check once per burst if any incoming hostile missile is decoyed onto this flare/chaff
+  let anyIncoming = false, anyDecoyed = false;
+  const actorTier = friendly ? 3 : (aircraftInfo[actor.jetId]?.tier ?? 3);
+  for (const m of missiles) {
+    if (m.friendly === friendly || !m.target || m.target.ref !== actor) continue;
+    const maxDecoyDist = friendly ? 1150 : (750 + actorTier * 110);
+    const decoyChance = friendly ? 0.46 : (0.18 + actorTier * 0.065);
+    if (range(m, actor) < maxDecoyDist) {
+      anyIncoming = true;
+      if (Math.random() < decoyChance) {
+        anyDecoyed = true;
+        m.target = { ref: decoyFlare, type: 'flare', x: decoyFlare.x, y: decoyFlare.y, z: decoyFlare.z };
+        if (friendly) showNotice('MISSILE DECOYED BY FLARES & CHAFF!', 1.8, '#7cff9b');
+        else hitNotice = { text: 'Enemy flared your missile!', until: elapsed + 1.8 };
+      }
+    }
+  }
+  if (friendly) {
+    playFlarePop();
+    if (anyIncoming && !anyDecoyed) showNotice('FLARES IGNORED — EVADE MISSILE!', 1.8, '#ff7d6b');
+    else if (!anyDecoyed) showNotice(`FLARES & CHAFF (${actor.flares}/${actor.maxFlares})`, 1.2, '#ffe89e');
+  }
+}
+
+function updateCountermeasures(dt) {
+  for (const f of flares) {
+    f.x += f.vx * dt; f.y = Math.max(terrainHeight(f.x, f.z) + 1, f.y + f.vy * dt); f.z += f.vz * dt;
+    const drag = Math.exp(-dt * (f.kind === 'chaff' ? 2.4 : 0.85));
+    f.vx *= drag; f.vz *= drag;
+    if (f.kind === 'flare') {
+      f.vy -= 22 * dt;
+      if (elapsed >= f.nextSmoke) {
+        sparks.push({ x: f.x, y: f.y, z: f.z, vx: 0, vy: 5, vz: 0, life: 0.65, duration: 0.65, smoke: true, color: '#e6e4dc', size: 3.8 });
+        f.nextSmoke = elapsed + 0.05;
+      }
+    }
+    f.life -= dt;
+  }
+  flares = flares.filter(f => f.life > 0);
+}
+
+function fire(actor, friendly) {
+  if (actor === player) {
+    if (player.gunOverheated) {
+      if (!systemNotice || elapsed >= systemNotice.until) showNotice('GUN OVERHEATED — COOLING', 1.5, '#ff8e72');
+      return;
+    }
+    if (player.ammo <= 0) {
+      if (!systemNotice || elapsed >= systemNotice.until) showNotice(`GUN RELOADING (${Math.ceil(player.gunReload)}s)`, 1.6, '#ffd27a');
+      return;
+    }
+    player.ammo = Math.max(0, player.ammo - 1);
+    playGunshot(actor.stats.gun);
+    player.gunHeat = Math.min(1, player.gunHeat + player.stats.heatPerShot);
+    if (player.gunHeat >= 1) {
+      player.gunOverheated = true;
+      playOverheat();
+      showNotice('GUN OVERHEATED!', 2.0, '#ff6e54');
+    }
+  }
+  const gun = actor.stats.gun;
+  const direction = heading(actor.yaw, actor.pitch);
+  const jetId = actor === player ? selectedJet : actor.jetId;
+  const model = airframes[jetId];
+  const ports = model?.gunPorts?.length ? model.gunPorts : [[0, 2, 30]];
+  const pose = aircraftPose(actor);
+  const salvo = Math.min(ports.length, gun.salvo ?? 1);
+  actor.portIndex = ((actor.portIndex ?? 0) + salvo) % ports.length;
+  for (let s = 0; s < salvo; s++) {
+    const port = ports[(actor.portIndex + s) % ports.length];
+    const muzzle = pose([port[0], port[1], port[2] + 3]);
+    // Slight per-plane ballistic spread for authentic multi-gun patterns
+    const sp = gun.spread ?? 0.004;
+    const dir = heading(actor.yaw + (Math.random() - 0.5) * sp, actor.pitch + (Math.random() - 0.5) * sp);
+    shots.push({
+      ...muzzle, direction: dir, speed: gun.speed + (friendly ? 130 : 0),
+      life: 1.8, friendly, gun,
+      tracerOuter: gun.tracerOuter, tracerCore: gun.tracerCore,
+    });
+    if (friendly) {
+      sparks.push({ x: muzzle.x, y: muzzle.y, z: muzzle.z, vx: direction.x * 40, vy: direction.y * 40, vz: direction.z * 40,
+        life: 0.055, duration: 0.055, smoke: false, color: gun.tracerCore ?? '#fff4c6', size: 2.2 * gun.weight });
+    }
+  }
+}
+
+function flyEnemy(enemy, dt) {
+  if (enemy.falling) {
+    const before = { ...enemy };
+    enemy.wep = false;
+    enemy.pitch += (-1.05 - enemy.pitch) * (1 - Math.exp(-2.3 * dt));
+    enemy.bank = wrapAngle(enemy.bank + enemy.falling * 1.9 * dt);
+    enemy.speed = Math.min(460, enemy.speed + 85 * dt);
+    Object.assign(enemy, offset(enemy, heading(enemy.yaw, enemy.pitch), enemy.speed * dt));
+    if (enemy.y - terrainHeight(enemy.x, enemy.z) < 72) {
+      const contact = sweptGroundContact(before, enemy, airframes[enemy.jetId], 0.68);
+      if (contact) {
+        Object.assign(enemy, contact.pose);
+        burst(contact.point, '#d19768', 28, true);
+        destroyEnemy(enemy, false);
+      }
+    }
+    return;
+  }
+  if (enemy.maneuver === 'takeoff') {
+    enemy.maneuverTime -= dt;
+    enemy.speed = Math.min(enemy.stats.speed * 0.8, enemy.speed + 88 * dt);
+    enemy.pitch += ((enemy.speed > 145 ? 0.34 : 0) - enemy.pitch) * (1 - Math.exp(-2.7 * dt));
+    fly(enemy, enemy.speed, dt);
+    if (enemy.maneuverTime <= 0) { enemy.maneuver = 'pursue'; enemy.maneuverTime = 4; }
+    return;
+  }
+  const enemyIsProp = Boolean(airframes[enemy.jetId]?.prop);
+  const tier = enemy.tier ?? aircraftInfo[enemy.jetId]?.tier ?? 3;
+  const skill = 0.78 + tier * 0.095; // Tier 1: 0.88x -> Tier 5 Ace: 1.26x!
+  enemy.flareCooldown = Math.max(0, (enemy.flareCooldown ?? 0) - dt);
+  enemy.missileFire = Math.max(0, (enemy.missileFire ?? 4) - dt);
+  const incomingMissile = missiles.find(m => m.friendly && m.target?.ref === enemy && range(m, enemy) < (900 + tier * 160));
+  if (incomingMissile) {
+    if (enemy.flares > 0 && enemy.flareCooldown <= 0) deployCountermeasures(enemy, false);
+    if (!broken(enemy, 'engine') && enemy.boostTime <= 0) { enemy.boostTime = 2.4 + tier * 0.3; enemy.boostCooldown = Math.max(3.8, 7.2 - tier * 0.6); }
+    if (enemy.maneuver !== 'evade') {
+      enemy.maneuver = 'evade';
+      enemy.flank *= -1;
+      enemy.routeYaw = wrapAngle(enemy.yaw + enemy.flank * (1.25 + tier * 0.1));
+      enemy.maneuverTime = 1.35 + tier * 0.12;
+    }
+  }
+  const distance = range(enemy, player);
+  const bearing = Math.atan2(player.x - enemy.x, player.z - enemy.z);
+  const rearAngle = Math.abs(wrapAngle(bearing - player.yaw));
+  const behind = rearAngle < (0.48 + tier * 0.04);
+  enemy.maneuverTime -= dt;
+  const underPressure = rearAngle > 2.25 && distance < (720 + tier * 90) && shots.some(shot => shot.friendly && range(shot, enemy) < 280);
+  if (enemy.maneuver === 'pursue' && (distance < (enemyIsProp ? 220 : 340) || underPressure || (enemy.maneuverTime <= 0 && distance < 1550 && !behind))) {
+    const choices = enemyIsProp ? ['circle', 'scissors', 'highYoYo'] : ['straight'];
+    if (enemy.y < 780) choices.push('climb');
+    if (enemy.y > 245) choices.push('dive');
+    // Tier 4–5 Aces & WWII prop dogfighters use active turning maneuvers!
+    if (tier >= 4) choices.push('scissors', 'highYoYo', 'circle');
+    if (tier >= 5 && enemy.y > 380) choices.push('splitS', 'scissors');
+    enemy.maneuver = choices[Math.floor(Math.random() * choices.length)];
+    enemy.routeYaw = enemy.yaw + enemy.flank * (distance < 350 || underPressure ? (1.15 + tier * 0.08) : 0.62);
+    if (underPressure || enemy.maneuver === 'scissors') enemy.flank *= -1;
+    enemy.maneuverTime = enemy.maneuver === 'circle' ? 2.6 : enemy.maneuver === 'scissors' ? 1.9 : (1.1 + Math.random() * 1.4);
+  } else if (enemy.maneuver !== 'pursue' && enemy.maneuverTime <= 0) {
+    enemy.maneuver = 'pursue';
+    enemy.maneuverTime = Math.max(1.6, 3.2 - tier * 0.25) + Math.random() * 2.2;
+  }
+  const pursuing = enemy.maneuver === 'pursue';
+  const trailDist = enemyIsProp ? 260 : Math.max(460, 860 - tier * 75);
+  const trail = offset(offset(player, heading(player.yaw, 0), -trailDist), heading(player.yaw + Math.PI / 2, 0),
+    enemy.flank * clamp((rearAngle - 0.52) * (240 + tier * 28), 0, enemyIsProp ? 360 : 660));
+  const trailBearing = Math.atan2(trail.x - enemy.x, trail.z - enemy.z);
+  // True ballistic lead-angle calculation so enemies actively lead & aim at you during turns and circles!
+  const leadTime = clamp(distance / Math.max(900, enemy.stats.gun.speed), 0.04, 0.92) * (0.72 + tier * 0.06);
+  const intercept = offset(player, heading(player.yaw, player.pitch), flightSpeed() * leadTime);
+  const aimBearing = Math.atan2(intercept.x - enemy.x, intercept.z - enemy.z);
+  const closeDogfight = distance < (enemyIsProp ? 1250 : 950);
+  let desired = pursuing ? ((behind || closeDogfight) ? aimBearing : trailBearing) : enemy.routeYaw;
+  if (enemy.maneuver === 'circle') {
+    // Tight WWII / BFM turning circle: cut inside player's turn arc to swing nose onto target
+    desired = wrapAngle(aimBearing + enemy.flank * clamp((distance - 240) / 900, -0.35, 0.55));
+  } else if (enemy.maneuver === 'scissors') {
+    desired = wrapAngle(aimBearing + Math.sin(elapsed * 4.2) * enemy.flank * 1.15);
+  } else if (enemy.maneuver === 'highYoYo') {
+    desired = wrapAngle(aimBearing + enemy.flank * 0.45);
+  } else if (enemy.maneuver === 'splitS') {
+    desired = wrapAngle(bearing + Math.PI * 0.85 * enemy.flank);
+  }
+  const turn = clamp(wrapAngle(desired - enemy.yaw), -1, 1);
+  const eDmg = damageEffects(enemy);
+  const evadeBoost = enemy.maneuver === 'evade' ? (1.28 + tier * 0.06) : enemy.maneuver === 'circle' ? 1.24 : (0.98 + tier * 0.05);
+  enemy.yaw = wrapAngle(enemy.yaw + turn * enemy.stats.agility * skill * evadeBoost * eDmg.turnMult * dt);
+  enemy.bank += (turn * clamp(0.86 + tier * 0.06, 0.85, 1.18) * eDmg.rollMult - enemy.bank) * (1 - Math.exp(-(5 + tier * 0.6) * dt));
+  const aimPitch = clamp(Math.atan2(intercept.y - enemy.y, Math.max(80, Math.hypot(intercept.x - enemy.x, intercept.z - enemy.z))), -0.68, 0.68);
+  const targetPitch = (pursuing || enemy.maneuver === 'circle') ? aimPitch
+    : enemy.maneuver === 'evade' ? (0.38 + tier * 0.04)
+    : enemy.maneuver === 'highYoYo' ? 0.56
+    : enemy.maneuver === 'splitS' ? -0.62
+    : enemy.maneuver === 'scissors' ? Math.sin(elapsed * 3.5) * 0.34
+    : enemy.maneuver === 'climb' ? 0.48 : enemy.maneuver === 'dive' ? -0.45 : 0;
+  enemy.pitch += (targetPitch * eDmg.pitchMult - enemy.pitch) * (1 - Math.exp(-(2.8 + tier * 0.45) * dt));
+  enemy.fire -= dt;
+  const cruise = enemy.stats.speed * (enemyIsProp ? 1.02 : 1.08) + Math.min(wave * (enemyIsProp ? 3 : 6), enemyIsProp ? 22 : 75);
+  const demand = pursuing
+    ? clamp(flightSpeed() + (distance - 600) * (0.38 + tier * 0.03), enemyIsProp ? 78 : 225, enemy.stats.speed * (enemyIsProp ? 1.16 : 1.28) + (enemyIsProp ? 24 : 145))
+    : cruise;
+  enemy.boostTime = Math.max(0, enemy.boostTime - dt);
+  enemy.boostCooldown = Math.max(0, enemy.boostCooldown - dt);
+  const damaged = broken(enemy, 'engine');
+  if (!damaged && !enemy.boostCooldown && (underPressure || enemy.hp <= 3 || (!behind && distance < 950) || distance > 1800)) {
+    enemy.boostTime = 2.6 + tier * 0.3;
+    enemy.boostCooldown = Math.max(3.8, 7.5 - tier * 0.65);
+  }
+  enemy.wep = !damaged && enemy.boostTime > 0 && (enemy.stats.hasAfterburner || enemyIsProp);
+  const commandedSpeed = Math.min(enemy.stats.maxSpeed, (demand + (enemy.wep ? (enemyIsProp ? 22 : 165) : 0)) * eDmg.speedMult);
+  enemy.speed = Math.min(enemy.stats.maxSpeed, enemy.speed + (commandedSpeed - enemy.speed) * (1 - Math.exp(-2.8 * dt)));
+  fly(enemy, enemy.speed, dt);
+  const gunRange = enemyIsProp ? 1220 : (1280 + tier * 110);
+  const aimCone = enemyIsProp ? 0.19 : (0.14 + tier * 0.015);
+  if ((pursuing || enemy.maneuver === 'circle' || enemy.maneuver === 'scissors') && distance < gunRange && enemy.fire <= 0
+      && Math.abs(wrapAngle(aimBearing - enemy.yaw)) < aimCone && Math.abs(aimPitch - enemy.pitch) < aimCone) {
+    fire(enemy, false);
+    const rateScale = enemyIsProp ? 1.65 : Math.max(1.25, 2.35 - tier * 0.22);
+    enemy.fire = enemy.stats.gun.interval * rateScale + Math.random() * 0.08;
+  }
+  // Enemy launches guided missile at player OR attacks nearby Allied Airbase structures (higher tiers launch further & more often!)
+  const alliedTargetBase = nearestBase(enemy, 2500, true);
+  const mslMaxRange = 2200 + tier * 520; // Tier 3: 3.76km, Tier 4: 4.28km, Tier 5: 4.8km!
+  const mslReloadMin = Math.max(2.4, 7.0 - tier * 0.9);
+  const mslReloadSpan = Math.max(1.6, 4.4 - tier * 0.5);
+  const mslCone = 0.24 + tier * 0.04;
+  if (enemy.stats.missile && alliedTargetBase && distance > 1050 && enemy.missiles > 0 && enemy.missileFire <= 0) {
+    const intact = siteStructures(alliedTargetBase).filter(s => s.critical && !destroyedObjects.has(s.id));
+    if (intact.length) {
+      const s = intact[Math.floor(Math.random() * intact.length)];
+      const sy = terrainHeight(s.x, s.z) + s.h * 0.5;
+      const bYaw = Math.atan2(s.x - enemy.x, s.z - enemy.z);
+      if (Math.abs(wrapAngle(bYaw - enemy.yaw)) < 0.75) {
+        enemy.missiles--;
+        enemy.missileFire = mslReloadMin + Math.random() * mslReloadSpan;
+        const mSpec = enemy.stats.missile;
+        const origin = offset(enemy, heading(enemy.yaw, enemy.pitch), 24);
+        missiles.push({
+          ...origin, yaw: bYaw, pitch: clamp(Math.atan2(sy - origin.y, Math.max(40, Math.hypot(s.x - origin.x, s.z - origin.z))), -0.9, 0.5),
+          speed: Math.max(enemy.speed + 110, 440), maxSpeed: mSpec.speed * 0.94,
+          turnRate: mSpec.turn * (0.75 + tier * 0.055), damage: 12, age: 0, life: 8.5, friendly: false,
+          target: { ref: { x: s.x, y: sy, z: s.z, hp: 1 }, type: 'structure', x: s.x, y: sy, z: s.z },
+          nextSmoke: 0,
+        });
+        burst(origin, '#ffbe82', 6, false);
+      }
+    }
+  } else if (enemy.stats.missile && pursuing && distance > 420 && distance < mslMaxRange && enemy.missiles > 0 && enemy.missileFire <= 0
+      && !player.grounded && Math.abs(wrapAngle(aimBearing - enemy.yaw)) < mslCone) {
+    enemy.missiles--;
+    enemy.missileFire = mslReloadMin + Math.random() * mslReloadSpan;
+    const mSpec = enemy.stats.missile;
+    const origin = offset(enemy, heading(enemy.yaw, enemy.pitch), 24);
+    missiles.push({
+      ...origin, yaw: enemy.yaw, pitch: enemy.pitch,
+      speed: Math.max(enemy.speed + 115, 450), maxSpeed: mSpec.speed * (0.88 + tier * 0.025),
+      turnRate: mSpec.turn * (0.76 + tier * 0.06), damage: 3, age: 0, life: 8.5, friendly: false,
+      target: { ref: player, type: 'player', x: player.x, y: player.y, z: player.z },
+      nextSmoke: 0,
+    });
+    burst(origin, '#ffbe82', 6, false);
+  }
+}
+
+function segmentBoxEntry(start, end, box) {
+  const dx = end.x - start.x, dy = end.y - start.y, dz = end.z - start.z;
+  let tMin = 0, tMax = 1;
+  for (const [s, d, minB, maxB] of [
+    [start.x, dx, box.minX, box.maxX],
+    [start.y, dy, box.minY, box.maxY],
+    [start.z, dz, box.minZ, box.maxZ],
+  ]) {
+    if (Math.abs(d) < 1e-6) {
+      if (s < minB || s > maxB) return Infinity;
+    } else {
+      let t1 = (minB - s) / d, t2 = (maxB - s) / d;
+      if (t1 > t2) [t1, t2] = [t2, t1];
+      tMin = Math.max(tMin, t1);
+      tMax = Math.min(tMax, t2);
+      if (tMin > tMax) return Infinity;
+    }
+  }
+  return tMin;
+}
+
+function segmentEntry(start, end, zone) {
+  const dx = end.x - start.x, dy = end.y - start.y, dz = end.z - start.z;
+  const x = start.x - zone.x, y = start.y - zone.y, z = start.z - zone.z;
+  const distance = dx * dx + dy * dy + dz * dz;
+  const dot = x * dx + y * dy + z * dz;
+  const gap = x * x + y * y + z * z - zone.radius ** 2;
+  if (gap <= 0) return 0;
+  const discriminant = dot * dot - distance * gap;
+  if (!distance || discriminant < 0) return Infinity;
+  const entry = (-dot - Math.sqrt(discriminant)) / distance;
+  return entry >= 0 && entry <= 1 ? entry : Infinity;
+}
+
+function firstHit(start, end, targets) {
+  let closest = Infinity, hit = null;
+  for (const { actor, zones } of targets) {
+    if (!actor.hp) continue;
+    for (const zone of zones) {
+      if (zone.wing && broken(actor, zone.wing)) continue;
+      const entry = segmentEntry(start, end, zone);
+      if (entry < closest) { closest = entry; hit = { actor, part: zone.part }; }
+    }
+  }
+  return hit;
+}
+
+function destroyEnemy(enemy, explode = true) {
+  if (enemy.killed) return;
+  enemy.killed = true;
+  enemy.hp = 0;
+  const points = enemy.heavy ? 250 : 100;
+  score += points;
+  killNotice = { text: 'ENEMY KILLED  +' + points, until: elapsed + 2.8 };
+  if (explode) { burst(enemy, '#ffa36f', 40, true); playExplosion(true); }
+  hud();
+}
+
+function checkCriticalDamage(enemy, part) {
+  if (enemy.falling) return;
+  const chances = { leftWing: 0.72, rightWing: 0.72, engine: 0.43, propeller: 0.85, rudder: 0.22, flaps: 0.14 };
+  if (Math.random() >= (chances[part] ?? 0)) return;
+  enemy.falling = part === 'leftWing' ? -1 : part === 'rightWing' ? 1 : enemy.flank;
+  hitNotice = { text: part === 'propeller' ? 'Enemy propeller destroyed!' : 'Enemy losing control', until: elapsed + 1.8 };
+}
+
+function collide(playerZones, enemy, enemyZones) {
+  const wingContacts = [];
+  for (const a of playerZones) {
+    for (const b of enemyZones) {
+      if (range(a, b) >= a.radius + b.radius) continue;
+      if (!a.wing && !b.wing) {
+        destroyEnemy(enemy);
+        beginWreck('Midair collision', { x: player.x, y: player.y, z: player.z });
+        return;
+      }
+      wingContacts.push([a, b]);
+    }
+  }
+  if (!wingContacts.length || contactTime > 0) return;
+  for (const [a, b] of wingContacts) {
+    if (a.wing && damagePart(player, a.wing, 2)) burst(a, '#f6c997', 12);
+    if (b.wing && damagePart(enemy, b.wing, 2)) { burst(b, '#f6c997', 12); checkCriticalDamage(enemy, b.wing); }
+  }
+  contactTime = 0.45;
+  hitNotice = { text: 'Wing collision', until: elapsed + 1.8 };
+  hud();
+}
+
+function trailDamage(actor) {
+  if ((!actor.falling && !broken(actor, 'engine') && !broken(actor, 'propeller')) || elapsed < (actor.nextSmoke ?? 0)) return;
+  const tail = offset(actor, heading(actor.yaw, actor.pitch), broken(actor, 'propeller') ? 10 : -22);
+  sparks.push({ ...tail, vx: 0, vy: 12, vz: 0, life: 0.95, duration: 0.95, smoke: true, color: '#343532', size: 5 });
+  actor.nextSmoke = elapsed + 0.07;
+}
+
+function checkLanding(before, dt) {
+  if (isOverRiver(player.x, player.z)) return false;
+  const ground = terrainHeight(player.x, player.z);
+  const base = airbaseAt(player);
+  const onAllied = Boolean(base?.allied);
+  const gliding = broken(player, 'propeller');
+  const sinkRate = (before.y - player.y) / Math.max(dt, 0.001);
+  // 1. Standard Gear-Down Landing
+  const gearHeight = planeGearClearance();
+  if (player.gearDeploy >= 0.78 && player.y <= ground + gearHeight + 2.2) {
+    const level = Math.cos(player.pitch) > (onAllied ? 0.48 : 0.6)
+      && player.pitch > (onAllied ? -0.55 : -0.45) && player.pitch < 0.55
+      && Math.abs(player.bank) < (onAllied ? 0.72 : 0.55);
+    const gentle = sinkRate < (onAllied ? (gliding ? 115 : 98) : 78) && player.speed < (onAllied ? 310 : 270);
+    if (!level || !gentle) return false;
+    player.grounded = true;
+    player.bellyLanded = false;
+    player.abandonTimer = 0;
+    player.gearCompression = clamp(sinkRate / 48, 0.12, 0.95);
+    player.gearVel = 0;
+    player.y = ground + gearHeight - player.gearCompression * 2.1;
+    player.upset = null;
+    player.stalled = false;
+    burst({ x: player.x, y: ground + 1.2, z: player.z }, '#d8dad4', 6, false);
+    showNotice(onAllied ? 'TOUCHDOWN — ALLIED AIRBASE · SLOW DOWN TO REPAIR & REARM'
+      : base ? 'TOUCHDOWN — ENEMY AIRBASE · HOLD S TO BRAKE'
+      : 'TOUCHDOWN — HOLD S TO BRAKE', 3.4, onAllied ? '#8fd8ff' : '#d6f5c8');
+    return true;
+  }
+  // 2. Belly Landing (no gear!): must be slower than 500 km/h (< 138.9 m/s) and NOT in a nose dive!
+  const bellyClearance = 1.9;
+  if (player.gearDeploy < 0.78 && player.y <= ground + bellyClearance + 2.4) {
+    const speedKmh = player.speed * 3.6;
+    const notNoseDive = Math.cos(player.pitch) > 0.55 && player.pitch > -0.35 && player.pitch < 0.5 && Math.abs(player.bank) < 0.68;
+    const safeBelly = speedKmh < 500 && sinkRate < 85 && notNoseDive;
+    if (!safeBelly) return false;
+    player.grounded = true;
+    player.bellyLanded = true;
+    player.abandonTimer = onAllied ? 0 : 3.0;
+    player.y = ground + bellyClearance;
+    player.pitch = 0;
+    player.bank *= 0.2;
+    player.upset = null;
+    player.stalled = false;
+    burst({ x: player.x, y: ground + 1.4, z: player.z }, '#ffb84d', 18, false);
+    playHit(true);
+    showNotice(
+      onAllied ? 'BELLY LANDING — ALLIED AIRBASE · SCRAPING TO STOP FOR REPAIR'
+        : 'BELLY LANDING! SPARKS FLYING — LEAVING AIRCRAFT IN 3s...',
+      3.4,
+      onAllied ? '#8fd8ff' : '#ffb84d'
+    );
+    return true;
+  }
+  return false;
+}
+
+function spawnGroundTarget() {
+  if (groundTargets.length >= 3) return;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const angle = (player?.yaw ?? 0) + (Math.random() - 0.5) * Math.PI * 1.7;
+    const dist = 1100 + Math.random() * 2200;
+    const x = (player?.x ?? 0) + Math.sin(angle) * dist;
+    const z = (player?.z ?? 0) + Math.cos(angle) * dist;
+    const base = airbaseAt({ x, z });
+    if (base?.allied) continue;
+    const isAA = Math.random() < 0.42;
+    const y = terrainHeight(x, z);
+    groundTargets.push({
+      x, y, z,
+      kind: isAA ? 'aaTruck' : 'tank',
+      name: isAA ? 'AA GUN' : 'TANK',
+      hp: isAA ? 7 : 10,
+      maxHp: isAA ? 7 : 10,
+      points: isAA ? 175 : 150,
+      hullYaw: Math.random() * Math.PI * 2,
+      turretYaw: Math.random() * Math.PI * 2,
+      fire: 1.4 + Math.random() * 1.8,
+      radius: 17,
+    });
+    return;
+  }
+}
+
+function updateGroundTargets(dt) {
+  groundTargetSpawn -= dt;
+  if (groundTargetSpawn <= 0 && groundTargets.length < 3) {
+    spawnGroundTarget();
+    groundTargetSpawn = 18;
+  }
+  for (const unit of groundTargets) {
+    if (unit.hp <= 0) continue;
+    const dist = range(unit, player);
+    if (dist > 6200) { unit.hp = 0; continue; }
+    const desiredYaw = Math.atan2(player.x - unit.x, player.z - unit.z);
+    unit.turretYaw = wrapAngle(unit.turretYaw + clamp(wrapAngle(desiredYaw - unit.turretYaw), -1.6 * dt, 1.6 * dt));
+    unit.fire -= dt;
+    const maxRange = unit.kind === 'aaTruck' ? 1550 : 1380;
+    if (dist < maxRange && unit.fire <= 0 && !player.grounded && !airbaseAt(player)?.allied) {
+      const origin = { x: unit.x, y: unit.y + 8, z: unit.z };
+      const lead = offset(player, heading(player.yaw, player.pitch), clamp(dist * 0.14, 0, 140));
+      const bearing = Math.atan2(lead.x - origin.x, lead.z - origin.z);
+      const pitch = Math.atan2(lead.y - origin.y, Math.max(40, Math.hypot(lead.x - origin.x, lead.z - origin.z)));
+      if (pitch > 0.02) {
+        shots.push({
+          ...origin,
+          direction: heading(bearing + (Math.random() - 0.5) * 0.04, pitch + (Math.random() - 0.5) * 0.03),
+          speed: unit.kind === 'aaTruck' ? 1280 : 1120,
+          life: 1.65, friendly: false, ground: true,
+          gun: unit.kind === 'aaTruck' ? guns.rapid : guns.cannon,
+        });
+      }
+      unit.fire = unit.kind === 'aaTruck' ? (0.45 + Math.random() * 0.35) : (2.3 + Math.random() * 0.9);
+    }
+  }
+  groundTargets = groundTargets.filter(u => u.hp > 0);
+}
+
+function damageGroundTarget(unit, damage, impactPoint) {
+  if (unit.hp <= 0) return;
+  unit.hp = Math.max(0, unit.hp - damage);
+  if (unit.hp > 0) {
+    burst(impactPoint, '#ffdbc2', 6, false);
+    hitNotice = { text: `${unit.name} HIT (${Math.ceil(unit.hp / unit.maxHp * 100)}%)`, until: elapsed + 1.4 };
+    return;
+  }
+  score += unit.points;
+  burst({ x: unit.x, y: unit.y + 5, z: unit.z }, '#ff9442', 34, true);
+  playExplosion(true);
+  spawnBuildingDebris(unit.x, unit.y + 6, unit.z, '#495246', 8, true);
+  killNotice = { text: `${unit.name} DESTROYED  +${unit.points}`, until: elapsed + 2.8 };
+  hud();
+}
+
+function findMissileTarget() {
+  const forward = heading(player.yaw, player.pitch);
+  let best = null, bestScore = Infinity;
+  const candidates = [
+    ...enemies.filter(e => e.hp > 0).map(e => ({ ref: e, type: 'enemy', x: e.x, y: e.y, z: e.z })),
+    ...groundTargets.filter(u => u.hp > 0).map(u => ({ ref: u, type: 'ground', x: u.x, y: u.y + 6, z: u.z })),
+  ];
+  for (const c of candidates) {
+    const dx = c.x - player.x, dy = c.y - player.y, dz = c.z - player.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist < 140 || dist > 6200) continue;
+    const dot = (dx * forward.x + dy * forward.y + dz * forward.z) / dist;
+    if (dot < 0.92) continue; // ~23 deg seeker cone
+    const scoreMetric = (1 - dot) * 3500 + dist * 0.25;
+    if (scoreMetric < bestScore) { bestScore = scoreMetric; best = c; }
+  }
+  return best;
+}
+
+function updateMissileLock(dt) {
+  if (!player.stats.missile || player.missiles <= 0) {
+    lockedTarget = null;
+    lockProgress = 0;
+    return;
+  }
+  const candidate = findMissileTarget();
+  if (candidate) {
+    if (lockedTarget && lockedTarget.ref === candidate.ref) {
+      const prev = lockProgress;
+      lockProgress = Math.min(1, lockProgress + dt / currentLockDuration);
+      lockedTarget = candidate;
+      if (prev < 1 && lockProgress === 1) showNotice(`${player.stats.missile.name} LOCKED`, 1.4, '#ff5c6c');
+    } else {
+      lockedTarget = candidate;
+      lockProgress = 0.05;
+      currentLockDuration = player.stats.missile.lockTime * (0.68 + Math.random() * 0.64);
+    }
+  } else {
+    lockProgress = Math.max(0, lockProgress - dt * 1.6);
+    if (lockProgress === 0) lockedTarget = null;
+  }
+}
+
+function fireMissile() {
+  if (mode !== 'playing' || missileCooldown > 0) return;
+  if (!player.stats.missile || player.maxMissiles === 0) {
+    showNotice('NO MISSILES ON THIS AIRCRAFT', 1.8, '#ffd27a');
+    return;
+  }
+  if (player.missiles <= 0) {
+    showNotice('NO MISSILES — LAND AT ALLIED BASE TO REARM', 2.2, '#ffb696');
+    return;
+  }
+  const mSpec = player.stats.missile;
+  player.missiles--;
+  missileCooldown = mSpec.reload;
+  const side = player.missileSide;
+  player.missileSide *= -1;
+  const forward = heading(player.yaw, player.pitch);
+  const right = { x: Math.cos(player.yaw), y: 0, z: -Math.sin(player.yaw) };
+  const origin = offset(offset(player, forward, 16), right, side * 14);
+  origin.y -= 3;
+  const target = (lockedTarget && lockProgress >= 1) ? lockedTarget : null;
+  if (target) lockProgress = 0;
+  const launchDist = target ? range(origin, { x: target.ref.x, y: target.ref.y, z: target.ref.z }) : Infinity;
+  const tooClose = Boolean(target && launchDist < 520);
+  missiles.push({
+    ...origin,
+    yaw: player.yaw,
+    pitch: player.pitch,
+    speed: Math.max(player.speed + 120, 420),
+    maxSpeed: mSpec.speed,
+    turnRate: mSpec.turn,
+    damage: mSpec.damage,
+    age: 0,
+    life: 9.5,
+    friendly: true,
+    target,
+    nextSmoke: 0,
+  });
+  burst(origin, '#ffe1a8', 8, false);
+  playMissileLaunch();
+  showNotice(
+    tooClose ? `TOO CLOSE (${Math.round(launchDist)}m) — MISSILE MAY OVERSHOOT! USE GUNS`
+      : target ? `FOX-2! ${mSpec.name} LAUNCHED (${player.missiles} LEFT)`
+      : `${mSpec.name} LAUNCHED — UNGUIDED (${player.missiles} LEFT)`,
+    1.9,
+    tooClose ? '#ff9d6e' : target ? '#7cff9b' : '#ffd27a'
+  );
+}
+
+function updateMissiles(dt, enemyTargets, liveGroundTargets, structureTargets, alliedStructures) {
+  for (const m of missiles) {
+    const before = { x: m.x, y: m.y, z: m.z };
+    m.age = (m.age ?? 0) + dt;
+    m.speed = Math.min(m.maxSpeed ?? 920, m.speed + 360 * dt);
+    if (m.target && (m.target.type === 'flare' ? m.target.ref.life > 0 : m.target.ref.hp > 0)) {
+      const tx = m.target.ref.x, ty = m.target.ref.y + (m.target.type === 'ground' ? 5 : 0), tz = m.target.ref.z;
+      const dist = Math.hypot(tx - m.x, ty - m.y, tz - m.z);
+      const mDir = heading(m.yaw, m.pitch);
+      const toTargetDot = dist > 1 ? ((tx - m.x) * mDir.x + (ty - m.y) * mDir.y + (tz - m.z) * mDir.z) / dist : 1;
+      // Seeker gimbal limit: if target passes behind/off-boresight (common at very close range!), missile loses lock
+      if (m.age > 0.35 && toTargetDot < 0.32) {
+        m.target = null;
+      } else {
+        // Post-launch boost/arming phase: missile flies mostly straight off the rail for ~0.38s before curving hard
+        const guidanceAuthority = m.age < 0.38 ? 0.10 : clamp((m.age - 0.38) / 0.30, 0.10, 1);
+        const lead = (m.target.type === 'enemy' || m.target.type === 'player')
+          ? offset(m.target.ref, heading(m.target.ref.yaw, m.target.ref.pitch), clamp(dist * 0.12, 0, 120))
+          : { x: tx, y: ty, z: tz };
+        const desiredYaw = Math.atan2(lead.x - m.x, lead.z - m.z);
+        const desiredPitch = clamp(Math.atan2(lead.y - m.y, Math.max(20, Math.hypot(lead.x - m.x, lead.z - m.z))), -1.35, 1.35);
+        const turn = (m.turnRate ?? 2.4) * guidanceAuthority * dt;
+        m.yaw = wrapAngle(m.yaw + clamp(wrapAngle(desiredYaw - m.yaw), -turn, turn));
+        m.pitch = wrapAngle(m.pitch + clamp(wrapAngle(desiredPitch - m.pitch), -turn, turn));
+      }
+    }
+    const dir = heading(m.yaw, m.pitch);
+    const next = offset(m, dir, m.speed * dt);
+    // White rocket smoke contrail
+    if (elapsed >= m.nextSmoke) {
+      sparks.push({ x: m.x, y: m.y, z: m.z, vx: 0, vy: 4, vz: 0, life: 0.75, duration: 0.75, smoke: true, color: m.friendly ? '#d8ded9' : '#f2c8bc', size: 4.5 });
+      m.nextSmoke = elapsed + 0.025;
+    }
+    let exploded = false;
+    const armed = m.age >= 0.32; // minimum arming delay after launch
+    const dmg = m.damage ?? 8;
+    if (!m.friendly) {
+      // Enemy missile hitting player
+      if (armed && player.hp > 0 && segmentEntry(before, next, { x: player.x, y: player.y, z: player.z, radius: 24 }) <= 1) {
+        burst(next, '#ff8838', 40, true);
+        playExplosion(true);
+        hitPlayer('hull', dmg);
+        exploded = true;
+      }
+      // Enemy missile hitting Allied Airbase structures
+      if (!exploded && armed && alliedStructures.length) {
+        const hitAllied = firstStructureHit(before, next, alliedStructures);
+        if (hitAllied) {
+          damageStructure(hitAllied, dmg + 6, next, false);
+          exploded = true;
+        }
+      }
+    } else if (armed) {
+      // Friendly missile hitting enemy aircraft
+      for (const { actor } of enemyTargets) {
+        if (actor.hp <= 0) continue;
+        if (segmentEntry(before, next, { x: actor.x, y: actor.y, z: actor.z, radius: 26 }) <= 1) {
+          actor.hp = Math.max(0, actor.hp - dmg);
+          burst(next, '#ff9c49', 44, true);
+          playExplosion(true);
+          if (actor.hp === 0) destroyEnemy(actor);
+          else hitNotice = { text: 'MISSILE HIT!', until: elapsed + 1.8 };
+          exploded = true;
+          break;
+        }
+      }
+      // Check ground targets
+      if (!exploded) {
+        for (const u of liveGroundTargets) {
+          if (u.hp <= 0) continue;
+          if (segmentEntry(before, next, { x: u.x, y: u.y + 5, z: u.z, radius: 24 }) <= 1) {
+            damageGroundTarget(u, dmg + 6, next);
+            exploded = true;
+            break;
+          }
+        }
+      }
+      // Check destructible buildings
+      if (!exploded && structureTargets.length) {
+        const hitObj = firstStructureHit(before, next, structureTargets);
+        if (hitObj) {
+          damageStructure(hitObj, dmg + 6, next);
+          exploded = true;
+        }
+      }
+    }
+    // Terrain impact
+    if (!exploded && next.y <= terrainHeight(next.x, next.z)) {
+      burst({ x: next.x, y: terrainHeight(next.x, next.z) + 2, z: next.z }, '#ff9c49', 28, true);
+      exploded = true;
+    }
+    Object.assign(m, next);
+    m.life = exploded ? 0 : m.life - dt;
+  }
+  missiles = missiles.filter(m => m.life > 0);
+}
+
+function tileTrees(tx, tz) {
+  const river = riverColumn(tz);
+  if (tx === river) return [];
+  const seed = Math.abs(tx * 23 + tz * 53 + tx * tz * 7 + mapSeed);
+  if (seed % 5 >= currentMap.treeMod) return [];
+  const treeCount = currentMap.id === 'temperate' ? 10 : 5;
+  const out = [];
+  for (let i = 0; i < treeCount; i++) {
+    const px = (tx + 0.05 + ((seed * 11 + i * 29) % 90) / 100) * terrainCell;
+    const pz = (tz + 0.05 + ((seed * 17 + i * 33) % 90) / 100) * terrainCell;
+    if (airbaseAt({ x: px, z: pz })) continue;
+    out.push({ x: px, z: pz, size: 28 + (seed + i * 11) % 28 });
+  }
+  return out;
+}
+
+function checkObstacleCollisions() {
+  if (player.grounded || player.hp <= 0) return false;
+  const jetHalf = 6.5;
+  // 1. Exact AABB check against intact buildings (hangars, towers, shops, skyscrapers)
+  for (const site of sitesAround(player)) {
+    if (Math.hypot(site.x - player.x, site.z - player.z) > 950) continue;
+    for (const s of siteStructures(site)) {
+      if (destroyedObjects.has(s.id)) continue;
+      const hp = objectHealth.get(s.id) ?? s.maxHp;
+      const frac = hp / s.maxHp;
+      const stageH = frac > 0.75 ? s.h : frac > 0.5 ? s.h * 0.78 : frac > 0.25 ? s.h * 0.52 : s.h * 0.28;
+      const ground = terrainHeight(s.x, s.z);
+      if (Math.abs(player.x - s.x) < s.w + jetHalf && Math.abs(player.z - s.z) < s.d + jetHalf && player.y < ground + stageH + 2.5) {
+        beginWreck(`Crashed into ${s.kind.toLowerCase()}`, { x: player.x, y: player.y, z: player.z }, false);
+        return true;
+      }
+    }
+  }
+  // 2. Accurate tree collision: wing-only clips break only that wing, and some hits are survivable!
+  if ((player.treeCooldown ?? 0) > 0) return false;
+  const agl = player.y - terrainHeight(player.x, player.z);
+  if (agl < 65 && !airbaseAt(player)) {
+    const tx = Math.floor(player.x / terrainCell), tz = Math.floor(player.z / terrainCell);
+    const right = { x: Math.cos(player.yaw), z: -Math.sin(player.yaw) };
+    const model = airframes[selectedJet];
+    const halfSpan = Math.abs(model.mesh[5][0]) * playerModelScale;
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        for (const tree of tileTrees(tx + dx, tz + dz)) {
+          const ty = terrainHeight(tree.x, tree.z);
+          if (player.y > ty + tree.size * 1.02) continue;
+          const relY = player.y - ty;
+          const treeR = relY < tree.size * 0.30
+            ? tree.size * 0.08
+            : tree.size * 0.27 * (1 - clamp((relY - tree.size * 0.30) / (tree.size * 0.75), 0, 0.85));
+          const dist = Math.hypot(player.x - tree.x, player.z - tree.z);
+          if (dist >= treeR + halfSpan) continue;
+          const sideOffset = (tree.x - player.x) * right.x + (tree.z - player.z) * right.z;
+          const centerHit = dist < treeR + 3.4;
+          // Wing-only clip: only break the wing that hit the tree!
+          if (!centerHit && Math.abs(sideOffset) > 3.6) {
+            const wingPart = sideOffset < 0 ? 'leftWing' : 'rightWing';
+            if (broken(player, wingPart)) continue;
+            damagePart(player, wingPart, 2);
+            player.hp = Math.max(1, player.hp - 1);
+            player.bank = wrapAngle(player.bank + (sideOffset < 0 ? 0.55 : -0.55));
+            player.treeCooldown = 0.75;
+            burst({ x: tree.x, y: player.y, z: tree.z }, '#6f9c56', 18, false);
+            burst({ x: tree.x, y: player.y, z: tree.z }, '#ffb86c', 10, false);
+            playHit(true);
+            hud();
+            showNotice(`${wingPart === 'leftWing' ? 'LEFT' : 'RIGHT'} WING CLIPPED TREE!`, 2.8, '#ffb67a');
+            return false;
+          }
+          if (centerHit) {
+            // Sometimes survive a tree hit (higher chance when skimming leafy canopy or slower!)
+            const canopySkim = relY > tree.size * 0.45;
+            const surviveChance = canopySkim ? 0.52 : 0.28;
+            if (player.hp > 1 && Math.random() < surviveChance) {
+              player.hp = Math.max(1, player.hp - (canopySkim ? 1 : 2));
+              const dmgPart = Math.random() < 0.5 ? 'flaps' : (sideOffset < 0 ? 'leftWing' : 'rightWing');
+              damagePart(player, dmgPart, 2);
+              player.y += 4.5;
+              player.speed *= 0.78;
+              player.treeCooldown = 0.9;
+              burst({ x: tree.x, y: player.y, z: tree.z }, '#5e8a48', 24, true);
+              playHit(true);
+              hud();
+              showNotice('TREE IMPACT — BARELY SURVIVED!', 2.8, '#ffd27a');
+              return false;
+            }
+            beginWreck('Crashed into trees', { x: player.x, y: player.y, z: player.z }, true);
+            return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function updateWeather(dt) {
+  if (!currentWeather.thunder) { lightningFlash = 0; lightningBolt = null; return; }
+  lightningFlash = Math.max(0, lightningFlash - dt * 2.8);
+  lightningTimer -= dt;
+  if (lightningTimer <= 0) {
+    lightningTimer = 4 + Math.random() * 8;
+    lightningFlash = 0.85;
+    const angle = player.yaw + (Math.random() - 0.5) * 1.4;
+    const dist = 1600 + Math.random() * 2800;
+    const bx = player.x + Math.sin(angle) * dist;
+    const bz = player.z + Math.cos(angle) * dist;
+    const base = terrainHeight(bx, bz);
+    const pts = [];
+    for (let i = 0; i <= 6; i++) {
+      const t = i / 6;
+      pts.push({ x: bx + (i === 0 || i === 6 ? 0 : (Math.random() - 0.5) * 140), y: base + t * 1250, z: bz + (i === 0 || i === 6 ? 0 : (Math.random() - 0.5) * 140) });
+    }
+    lightningBolt = { pts, until: elapsed + 0.28 };
+  }
+  if (lightningBolt && elapsed >= lightningBolt.until) lightningBolt = null;
+}
+
+function riverCenter(z) {
+  return Math.sin(z / (terrainCell * 4) + mapSeed * 0.13) * (terrainCell * 2.1) + terrainCell * 0.5;
+}
+
+function riverHalfWidth(z) {
+  return 46 + Math.sin(z / 720) * 13;
+}
+
+function isOverRiver(x, z) {
+  return Math.abs(x - riverCenter(z)) <= riverHalfWidth(z) + 5;
+}
+
+function emitGroundJetWash() {
+  if (!player.hp || elapsed < (player.nextWash ?? 0)) return;
+  const ground = terrainHeight(player.x, player.z);
+  const agl = player.y - ground;
+  const tail = offset(player, heading(player.yaw, 0), -24);
+  const overWater = isOverRiver(tail.x, tail.z) || isOverRiver(player.x, player.z);
+  const maxAlt = overWater ? 54 : 36;
+  const power = broken(player, 'engine') || broken(player, 'propeller')
+    ? clamp(player.speed / 180, 0.25, 0.8)
+    : (player.throttle + (player.wep ? 0.65 : 0));
+  if (agl > maxAlt || (!overWater && (broken(player, 'engine') || power < 0.12))) return;
+  const proximity = 1 - agl / maxAlt;
+  if (overWater) {
+    const wx = isOverRiver(tail.x, tail.z) ? tail.x : player.x;
+    const wz = isOverRiver(tail.x, tail.z) ? tail.z : player.z;
+    const wy = terrainHeight(wx, wz) + 2.25;
+    const right = { x: Math.cos(player.yaw), z: -Math.sin(player.yaw) };
+    // Leave a visible engine-wash track on the water surface that drifts and recovers back
+    waterWakes.push({
+      x: wx, y: wy, z: wz,
+      yaw: player.yaw,
+      halfW: 5.5 + proximity * 8.5 * clamp(power, 0.4, 1.5),
+      life: 4.5, duration: 4.5,
+    });
+    if (waterWakes.length > 72) waterWakes.shift();
+    // Rooster-tail water spray droplets & foamy mist shooting out from under the aircraft
+    const sprayCount = player.wep ? 7 : 5;
+    for (let i = 0; i < sprayCount; i++) {
+      const side = (i % 2 === 0 ? 1 : -1) * (0.4 + Math.random() * 0.9);
+      const isMist = i % 2 === 0;
+      const lateral = (18 + Math.random() * 34) * (0.55 + proximity * 0.85) * side;
+      sparks.push({
+        x: wx + right.x * side * (4 + Math.random() * 6),
+        y: wy + 0.8,
+        z: wz + right.z * side * (4 + Math.random() * 6),
+        vx: right.x * lateral + (Math.random() - 0.5) * 20,
+        vy: (isMist ? 18 : 28) + Math.random() * (isMist ? 28 : 42) * proximity * clamp(power, 0.5, 1.4),
+        vz: right.z * lateral + (Math.random() - 0.5) * 20,
+        life: isMist ? (0.65 + Math.random() * 0.35) : (0.48 + Math.random() * 0.28),
+        duration: isMist ? 1.0 : 0.76,
+        smoke: isMist,
+        water: true,
+        color: isMist ? '#e8f6ff' : '#c6ecff',
+        size: isMist ? (5.5 + proximity * 7.5) : (2.4 + proximity * 2.6),
+      });
+    }
+    player.nextWash = elapsed + 0.04;
+    return;
+  }
+  const onRunway = Boolean(airbaseAt(player));
+  const dirtColor = onRunway ? '#8d8b83'
+    : currentMap.id === 'desert' ? '#d4b884'
+    : currentMap.id === 'tundra' ? '#d9e4ec'
+    : '#9e8868';
+  const count = player.wep ? 3 : 2;
+  for (let i = 0; i < count; i++) {
+    sparks.push({
+      x: tail.x + (Math.random() - 0.5) * 16,
+      y: terrainHeight(tail.x, tail.z) + 1.5 + Math.random() * 3,
+      z: tail.z + (Math.random() - 0.5) * 16,
+      vx: (Math.random() - 0.5) * 65 * power,
+      vy: 14 + Math.random() * 26 * proximity * power,
+      vz: (Math.random() - 0.5) * 65 * power,
+      life: 0.7 + Math.random() * 0.45,
+      duration: 1.15,
+      smoke: true,
+      color: dirtColor,
+      size: 7 + proximity * 9 * power,
+    });
+  }
+  player.nextWash = elapsed + 0.045;
+}
+
+function updateWaterWakes(dt) {
+  for (const w of waterWakes) {
+    w.life -= dt;
+    w.z += 28 * dt; // gently drift downstream with the river current
+    w.halfW += 4.2 * dt; // wake ripples spread outward as the water recovers
+  }
+  waterWakes = waterWakes.filter(w => w.life > 0);
+}
+
+function update(dt) {
+  elapsed += dt;
+  const nextWave = 1 + Math.floor(elapsed / 25);
+  if (nextWave !== wave) { wave = nextWave; hud(); }
+  cooldown -= dt; missileCooldown -= dt; shield -= dt; spawn -= dt; contactTime -= dt;
+  player.treeCooldown = Math.max(0, (player.treeCooldown ?? 0) - dt);
+  updateThrottle(dt);
+  updateFlightSystems(dt);
+  zoomLevel += ((zoomed ? 1 : 0) - zoomLevel) * (1 - Math.exp(-11 * dt));
+  focal = baseFocal + (zoomFocal - baseFocal) * zoomLevel;
+  const positionBefore = { ...player };
+  steer(dt);
+  updateGForce(positionBefore, dt);
+  updateReloads(dt);
+  updateAirspeed(positionBefore, dt);
+  updateAeroEffects(positionBefore, dt);
+  if (player.grounded) {
+    const dir = heading(player.yaw, 0);
+    player.x += dir.x * player.speed * dt;
+    player.z += dir.z * player.speed * dt;
+    // Smooth spring-damper gear suspension on rollout
+    const springForce = -player.gearCompression * 26 - player.gearVel * 7.5;
+    player.gearVel += springForce * dt;
+    player.gearCompression = clamp(player.gearCompression + player.gearVel * dt, 0, 1);
+    // Belly landing: sit on belly, emit bright metal scraping sparks while sliding, and leave aircraft in 3s if off Allied Airbase
+    if (player.bellyLanded) {
+      player.y = terrainHeight(player.x, player.z) + 1.9;
+      player.speed = Math.max(0, player.speed - (42 + player.speed * 0.55) * dt);
+      if (player.speed > 8 && Math.random() < dt * 28) {
+        const sparkPos = offset(player, heading(player.yaw, 0), -6 + (Math.random() - 0.5) * 10);
+        sparks.push({
+          x: sparkPos.x + (Math.random() - 0.5) * 5, y: terrainHeight(sparkPos.x, sparkPos.z) + 1.2, z: sparkPos.z + (Math.random() - 0.5) * 5,
+          vx: (Math.random() - 0.5) * 45 - dir.x * player.speed * 0.25,
+          vy: 14 + Math.random() * 28,
+          vz: (Math.random() - 0.5) * 45 - dir.z * player.speed * 0.25,
+          life: 0.35 + Math.random() * 0.25, duration: 0.6, smoke: false,
+          color: Math.random() < 0.45 ? '#fff1a8' : '#ff9838', size: 2.6,
+        });
+      }
+      const bBase = airbaseAt(player);
+      if (!bBase?.allied) {
+        player.abandonTimer = Math.max(0, (player.abandonTimer ?? 3.0) - dt);
+        if (player.abandonTimer <= 0) {
+          beginEject('Left aircraft after belly landing');
+          return;
+        }
+      }
+    } else {
+      player.y = terrainHeight(player.x, player.z) + planeGearClearance() - player.gearCompression * 2.1;
+    }
+    player.bank *= Math.exp(-6.5 * dt);
+    if (player.pitch < 0) player.pitch *= Math.exp(-7 * dt);
+    const base = airbaseAt(player);
+    const needsService = player.hp < player.maxHp || Object.keys(player.damage).length > 0 || player.bellyLanded
+      || player.ammo < player.maxAmmo || player.missiles < player.maxMissiles
+      || player.flares < player.maxFlares || player.gunHeat > 0 || player.wepRemaining < player.stats.wepCap;
+    if (base?.allied && !isBaseDestroyed(base) && player.speed < 28 && needsService) {
+      player.repairProgress = Math.min(1, (player.repairProgress ?? 0) + dt / 2.2);
+      if (player.repairProgress >= 1) {
+        player.repairProgress = 0;
+        player.landed = true;
+        if (player.bellyLanded) {
+          player.bellyLanded = false;
+          player.gearDown = true;
+          player.gearDeploy = 1;
+        }
+        player.hp = player.maxHp;
+        player.ammo = player.maxAmmo;
+        player.gunHeat = 0; player.gunOverheated = false;
+        player.missiles = player.maxMissiles;
+        player.flares = player.maxFlares;
+        player.gunReload = 0; player.missileReload = 0; player.flareReload = 0;
+        player.damage = {};
+        player.wepRemaining = player.stats.wepCap;
+        player.wepCooldown = 0;
+        hud();
+        updateThrottleDisplay();
+        updateFlightSystemsDisplay();
+        playUiBeep(740, 0.12, 0.12, 'triangle');
+        showNotice('ALLIED AIRBASE: REPAIRED & REARMED — READY FOR TAKEOFF!', 4.8, '#7cff9b');
+      }
+    } else {
+      player.repairProgress = 0;
+      if (player.speed < 6 && !player.landed) {
+        player.landed = true;
+        if (base?.allied && isBaseDestroyed(base)) {
+          showNotice('ALLIED AIRBASE DESTROYED — UNABLE TO REPAIR OR REARM', 3.8, '#ffb696');
+        } else if (base?.allied) {
+          showNotice('LANDED AT ALLIED AIRBASE — ALL SYSTEMS 100%', 3.6, '#8fd8ff');
+        } else if (base) {
+          showNotice('LANDED AT ENEMY AIRBASE — HOLD W TO TAKE OFF', 3.8, '#ffd28a');
+        } else {
+          showNotice('LANDED SUCCESSFULLY — HOLD W TO TAKE OFF', 3.8, '#a7f0be');
+        }
+      }
+    }
+  } else {
+    // Gentle ground-effect cushion when flaring with gear down close to the ground
+    const aglBefore = player.y - terrainHeight(player.x, player.z);
+    if (player.gearDeploy > 0.7 && aglBefore < 36 && player.pitch < -0.05 && Math.cos(player.pitch) > 0.65) {
+      player.pitch += (-0.04 - player.pitch) * (1 - Math.exp(-2.8 * dt));
+    }
+    fly(player, flightSpeed(), dt);
+  }
+  updateAltitude();
+  updateGroundFire(dt);
+  updateGroundTargets(dt);
+  updateWeather(dt);
+  if (checkObstacleCollisions()) return;
+  if (!player.grounded) {
+    if (isOverRiver(player.x, player.z) && player.y <= 4.2) {
+      beginWaterCrash({ ...player }, { x: player.x, y: 2.4, z: player.z });
+      return;
+    }
+    const ground = terrainHeight(player.x, player.z);
+    if (Math.min(player.y, positionBefore.y) - ground < 75) {
+      if (!checkLanding(positionBefore, dt)) {
+        const contact = sweptGroundContact(positionBefore, player, airframes[selectedJet]);
+        if (contact) {
+          const onAllied = Boolean(airbaseAt(contact.point)?.allied);
+          if (onAllied && player.gearDeploy >= 0.7) {
+            // Own airbase cushion: gently settle onto gear instead of killing player
+            player.grounded = true;
+            player.gearCompression = 0.7;
+            player.y = terrainHeight(player.x, player.z) + planeGearClearance() - 1.4;
+            player.pitch = 0;
+            player.bank *= 0.25;
+            showNotice('TOUCHDOWN — ALLIED AIRBASE · SLOW DOWN TO REPAIR & REARM', 3.2, '#8fd8ff');
+          } else {
+            crash(contact, player.gearDeploy >= 0.85 ? 'Hard landing crash' : 'You crashed');
+            return;
+          }
+        }
+      }
+    }
+  }
+  updateMissileLock(dt);
+  if (firePointer !== null) {
+    if (player.weapon === 'missile') fireMissile();
+    else if (cooldown <= 0) { fire(player, true); cooldown = player.stats.gun.interval; }
+  }
+  if (keys.has(' ')) fireMissile();
+  if (spawn <= 0 && enemies.length < maxEnemies()) {
+    spawnEnemy();
+    spawn = aircraftInfo[selectedJet]?.tier === 1 ? Math.max(2.4, 4.4 - wave * 0.25) : Math.max(5, 8 - wave * 0.3);
+  }
+  const playerZones = aircraftZones(player, airframes[selectedJet]);
+  const enemyTargets = enemies.map(actor => {
+    flyEnemy(actor, dt);
+    return { actor, zones: aircraftZones(actor, airframes[actor.jetId]) };
+  }).filter(({ actor }) => actor.hp > 0);
+  for (const { actor, zones } of enemyTargets) {
+    if (range(player, actor) < 85) collide(playerZones, actor, zones);
+    if (mode === 'crashing') return;
+    trailDamage(actor);
+  }
+  trailDamage(player);
+  emitGroundJetWash();
+  updateWaterWakes(dt);
+  const structureTargets = nearbyDestructibles(player, false, true);
+  const alliedStructures = nearbyDestructibles(player, true, false);
+  const liveGroundTargets = groundTargets.filter(u => u.hp > 0);
+  for (const shot of shots) {
+    const next = offset(shot, shot.direction, shot.speed * dt);
+    const hit = firstHit(shot, next, shot.friendly ? enemyTargets : [{ actor: player, zones: playerZones }]);
+    let hitUnit = null;
+    if (!hit && shot.friendly && liveGroundTargets.length) {
+      let closestU = Infinity;
+      for (const u of liveGroundTargets) {
+        if (u.hp <= 0) continue;
+        const entry = segmentEntry(shot, next, { x: u.x, y: u.y + 5, z: u.z, radius: u.radius });
+        if (entry < closestU) { closestU = entry; hitUnit = u; }
+      }
+    }
+    let hitObj = null;
+    if (!hit && !hitUnit) {
+      if (shot.friendly && structureTargets.length) hitObj = firstStructureHit(shot, next, structureTargets);
+      else if (!shot.friendly && !shot.ground && alliedStructures.length) hitObj = firstStructureHit(shot, next, alliedStructures);
+    }
+    if (hit?.actor === player) hitPlayer(hit.part, shot.gun.damage);
+    else if (hit) {
+      const disabled = damagePart(hit.actor, hit.part, Math.min(2, shot.gun.damage));
+      hit.actor.hp = Math.max(0, hit.actor.hp - shot.gun.damage);
+      if (hit.actor.hp === 0) destroyEnemy(hit.actor);
+      else {
+        burst(next, '#ffdbc2', 5);
+        playHit(false);
+        hitNotice = { text: disabled ? `${partNames[hit.part]} disabled` : `${partNames[hit.part] ?? 'Airframe'} hit`, until: elapsed + 1.6 };
+        if (disabled) checkCriticalDamage(hit.actor, hit.part);
+      }
+    } else if (hitUnit) {
+      damageGroundTarget(hitUnit, shot.gun.damage, next);
+    } else if (hitObj) {
+      damageStructure(hitObj, shot.gun.damage, next, shot.friendly);
+    }
+    Object.assign(shot, next);
+    shot.life = (hit || hitUnit || hitObj) ? 0 : shot.life - dt;
+  }
+  updateMissiles(dt, enemyTargets, liveGroundTargets, structureTargets, alliedStructures);
+  updateCountermeasures(dt);
+  // Emit rising smoke from damaged & destroyed structures near the player
+  if (Math.random() < dt * 12) {
+    for (const site of sitesAround(player)) {
+      if (Math.hypot(site.x - player.x, site.z - player.z) > 2200) continue;
+      for (const s of siteStructures(site)) {
+        const hp = objectHealth.get(s.id);
+        if (hp === undefined || hp > s.maxHp * 0.75) continue;
+        if (Math.random() < 0.25) {
+          const y = terrainHeight(s.x, s.z) + (hp <= 0 ? 4 : s.h * (hp / s.maxHp));
+          sparks.push({ x: s.x + (Math.random() - 0.5) * s.w, y, z: s.z + (Math.random() - 0.5) * s.d,
+            vx: (Math.random() - 0.5) * 18, vy: 24 + Math.random() * 28, vz: (Math.random() - 0.5) * 18,
+            life: 1.4, duration: 1.4, smoke: true, color: '#2b2a28', size: 10 });
+        }
+      }
+    }
+  }
+  enemies = enemies.filter(enemy => enemy.hp > 0);
+  shots = shots.filter(shot => shot.life > 0);
+  updateBuildingDebris(dt);
+  updateSparks(dt);
+}
+
+let baseFocal = 435 * width / 900;
+let zoomFocal = 960 * width / 900;
+let focal = baseFocal;
+const nearPlane = 22;
+
+function activePlayerMissile() {
+  for (let i = missiles.length - 1; i >= 0; i--) {
+    if (missiles[i].friendly && missiles[i].life > 0) return missiles[i];
+  }
+  return null;
+}
+
+function chaseCamera() {
+  if ((mode === 'ejecting' || (mode === 'crashed' && !wreck)) && ejection) {
+    const camYaw = player.yaw + ejection.orbitAngle + ejection.time * 0.36;
+    const dist = 62 + Math.min(34, ejection.time * 8);
+    const position = {
+      x: ejection.x - Math.sin(camYaw) * dist,
+      y: Math.max(terrainHeight(ejection.x, ejection.z) + 12, ejection.y + 16),
+      z: ejection.z - Math.cos(camYaw) * dist,
+    };
+    const lookYaw = Math.atan2(ejection.x - position.x, ejection.z - position.z);
+    const lookPitch = Math.atan2(ejection.y + 6 - position.y, Math.max(12, Math.hypot(ejection.x - position.x, ejection.z - position.z)));
+    return { ...position, yaw: lookYaw, pitch: lookPitch };
+  }
+  if (mode === 'crashing' || mode === 'crashed') {
+    const target = wreck.focus ?? player;
+    const camYaw = player.yaw + wreck.orbitAngle + wreck.orbitDir * crashTime * 0.34;
+    const dist = 165 + Math.min(80, crashTime * 16);
+    const position = offset(target, heading(camYaw, 0), -dist);
+    position.y = Math.max(terrainHeight(position.x, position.z) + 38, target.y + 42);
+    const lookYaw = Math.atan2(target.x - position.x, target.z - position.z);
+    const lookPitch = Math.atan2(target.y + 4 - position.y, Math.max(20, Math.hypot(target.x - position.x, target.z - position.z)));
+    return { ...position, yaw: lookYaw, pitch: lookPitch };
+  }
+  if (missileCam) {
+    const m = activePlayerMissile();
+    if (m) {
+      const mPos = offset(m, heading(m.yaw, m.pitch), -34);
+      Object.assign(mPos, offset(mPos, heading(m.yaw + Math.PI, Math.PI / 2 - m.pitch), 7));
+      mPos.y = Math.max(terrainHeight(mPos.x, mPos.z) + 4, mPos.y);
+      return { ...mPos, yaw: m.yaw, pitch: m.pitch, isMissileCam: true, missile: m };
+    }
+    missileCam = false;
+  }
+  const yaw = player.yaw + (lookTarget?.x ?? 0) * Math.PI;
+  const pitch = wrapAngle(player.pitch + (lookTarget?.y ?? 0) * 0.9);
+  const position = offset(player, heading(yaw, pitch), -94);
+  Object.assign(position, offset(position, heading(yaw + Math.PI, Math.PI / 2 - pitch), 20));
+  // Subtle supersonic shockwave camera shake right at the Mach 1 boom
+  if ((player.sonicBoomTime ?? 0) > 0.95) {
+    const shake = (player.sonicBoomTime - 0.95) * 4.5;
+    position.x += Math.sin(elapsed * 95) * shake;
+    position.y += Math.cos(elapsed * 112) * shake;
+  }
+  // Look farther along the flight path so the jet sits below the aiming point.
+  return { ...position, yaw, pitch: pitch - 0.015 };
+}
+
+function cameraPoint(point, camera) {
+  const x = point.x - camera.x, y = point.y - camera.y, z = point.z - camera.z;
+  const sinYaw = Math.sin(camera.yaw), cosYaw = Math.cos(camera.yaw);
+  const sinPitch = Math.sin(camera.pitch), cosPitch = Math.cos(camera.pitch);
+  const forward = x * sinYaw + z * cosYaw;
+  return { x: x * cosYaw - z * sinYaw, y: y * cosPitch - forward * sinPitch, depth: forward * cosPitch + y * sinPitch };
+}
+
+function project(point) {
+  return { x: width / 2 + focal * point.x / point.depth, y: height / 2 - focal * point.y / point.depth, depth: point.depth, u: point.u, v: point.v };
+}
+
+function polygon(points, color, surface = ctx) {
+  surface.beginPath(); surface.moveTo(points[0].x, points[0].y);
+  for (const point of points.slice(1)) surface.lineTo(point.x, point.y);
+  surface.closePath(); surface.fillStyle = color; surface.fill();
+}
+
+const jetMesh = [
+  [0, 0, 46], [-8, 2, 5], [8, 2, 5], [0, 14, 5],
+  [-48, 3, -23], [48, 3, -23], [-9, 4, -34], [9, 4, -34],
+  [-16, 22, -29], [16, 22, -29], [-23, 4, -36], [23, 4, -36], [0, 9, 25],
+];
+
+function smoothSections(sections) {
+  if (sections.length < 3) return sections;
+  const out = [];
+  for (let i = 0; i < sections.length - 1; i++) {
+    const p0 = sections[Math.max(0, i - 1)];
+    const p1 = sections[i];
+    const p2 = sections[i + 1];
+    const p3 = sections[Math.min(sections.length - 1, i + 2)];
+    out.push(p1);
+    // Insert smooth Catmull-Rom midpoint for rounder nose, fuselage, and tail contours
+    const mid = p1.map((_, k) => {
+      const v = 0.5 * (p1[k] + p2[k]) + 0.0625 * ((p1[k] - p0[k]) + (p2[k] - p3[k]));
+      return (k >= 3) ? Math.max(0.18, v) : v;
+    });
+    out.push(mid);
+  }
+  out.push(sections[sections.length - 1]);
+  return out;
+}
+
+function addBody(model, sections, tints, wing = null, detail = null, sides = 16) {
+  const start = model.mesh.length;
+  for (const [x, y, z, wide, tall] of sections) {
+    for (let i = 0; i < sides; i++) {
+      const angle = (i + 0.5) * Math.PI * 2 / sides;
+      model.mesh.push([x + Math.cos(angle) * wide, y + Math.sin(angle) * tall, z]);
+    }
+  }
+  for (let ring = 0; ring < sections.length - 1; ring++) {
+    const base = start + ring * sides;
+    for (let i = 0; i < sides; i++) {
+      const next = (i + 1) % sides;
+      model.faces.push([[base + i, base + sides + i, base + sides + next, base + next], tints[Math.floor(i * tints.length / sides)], wing, detail, true]);
+    }
+  }
+  model.faces.push([Array.from({ length: sides }, (_, i) => model.mesh.length - 1 - i), 4, wing, detail, true]);
+  model.faces.push([Array.from({ length: sides }, (_, i) => start + i), tints[0], wing, detail, true]);
+}
+
+function addSlab(model, pts, thicks, tintTop, tintBottom, tintEdge, wing = null, detail = 'skin') {
+  const topStart = model.mesh.length;
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const [x, y, z] = pts[i], t = thicks[i] ?? 0.9;
+    model.mesh.push([x, y + t * 0.55, z]);
+  }
+  const botStart = model.mesh.length;
+  for (let i = 0; i < n; i++) {
+    const [x, y, z] = pts[i], t = thicks[i] ?? 0.9;
+    model.mesh.push([x, y - t * 0.45, z]);
+  }
+  const topIdx = Array.from({ length: n }, (_, i) => topStart + i);
+  const botIdx = Array.from({ length: n }, (_, i) => botStart + (n - 1 - i));
+  const faceIndex = model.faces.length;
+  model.faces.push([topIdx, tintTop, wing, detail]);
+  model.faces.push([botIdx, tintBottom, wing, detail]);
+  for (let i = 0; i < n; i++) {
+    const next = (i + 1) % n;
+    model.faces.push([[topStart + i, topStart + next, botStart + next, botStart + i], tintEdge, wing, detail]);
+  }
+  return { topStart, botStart, faceIndex };
+}
+
+function addFin3D(model, pts, thicks, tintA, tintB, wing = null, detail = 'skin') {
+  const leftStart = model.mesh.length;
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const [x, y, z] = pts[i], t = thicks[i] ?? 0.6;
+    model.mesh.push([x - t * 0.5, y, z]);
+  }
+  const rightStart = model.mesh.length;
+  for (let i = 0; i < n; i++) {
+    const [x, y, z] = pts[i], t = thicks[i] ?? 0.6;
+    model.mesh.push([x + t * 0.5, y, z]);
+  }
+  model.faces.push([Array.from({ length: n }, (_, i) => leftStart + i), tintA, wing, detail]);
+  model.faces.push([Array.from({ length: n }, (_, i) => rightStart + (n - 1 - i)), tintB, wing, detail]);
+  for (let i = 0; i < n; i++) {
+    const next = (i + 1) % n;
+    model.faces.push([[leftStart + i, leftStart + next, rightStart + next, rightStart + i], 2, wing, detail]);
+  }
+  return { leftStart, rightStart };
+}
+
+function addBox(model, cx, cy, cz, hx, hy, hz, tint, wing = null, detail = 'cockpit') {
+  const s = model.mesh.length;
+  for (const [dx, dy, dz] of [
+    [-hx, -hy, -hz], [hx, -hy, -hz], [hx, hy, -hz], [-hx, hy, -hz],
+    [-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz],
+  ]) model.mesh.push([cx + dx, cy + dy, cz + dz]);
+  for (const quad of [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0]]) {
+    model.faces.push([quad.map(i => s + i), tint, wing, detail]);
+  }
+}
+
+function makeAirframe(name, detail, colors, profile) {
+  const model = {
+    name, detail, colors: [...colors, '#2d3436', '#9eb6bf', '#d6d9cb', '#dd574d', '#5ecda4', '#deb732'],
+    mesh: jetMesh.map(v => [...v]),
+    faces: [],
+    engines: profile.engines,
+    nozzles: [],
+    flapVertices: [],
+    aileronLeft: [],
+    aileronRight: [],
+    rudderVertices: [],
+    elevLeft: [],
+    elevRight: [],
+    canardLeft: [],
+    canardRight: [],
+    canardPivotZ: 0,
+    wingDecals: [],
+    prop: Boolean(profile.prop),
+    propBlades: profile.propBlades ?? 3,
+    propPoint: profile.prop ? [0, profile.droopNose ? 2.8 : 4.0, profile.body[0] + 2.8] : null,
+    swingPivotX: profile.swingPivotX ?? 0,
+    swingPivotZ: profile.swingPivotZ ?? 0,
+    gear: profile.gear ?? { nose: [0, 0, 26], mainX: 13, mainZ: -10 },
+  };
+  const [nose, tail, radius] = profile.body;
+  const wing = profile.wing;
+  // Store wing anchors in legacy indices 1,2,4,5,6,7 for spanRatios, damage zones, and debris
+  model.mesh[0] = [0, 3, nose];
+  model.mesh[1] = [-wing.rootX, wing.rootY, wing.rootLeadZ];
+  model.mesh[2] = [wing.rootX, wing.rootY, wing.rootLeadZ];
+  model.mesh[4] = [-wing.tipX, wing.tipY, wing.tipLeadZ];
+  model.mesh[5] = [wing.tipX, wing.tipY, wing.tipLeadZ];
+  model.mesh[6] = [-wing.rootX, wing.rootY, wing.rootTrailZ];
+  model.mesh[7] = [wing.rootX, wing.rootY, wing.rootTrailZ];
+
+  // 1. Main fuselage loft (smoothly subdivided & 16-sided for rounded contours)
+  const noseY = profile.droopNose ? 2.4 : 4;
+  const midTall = profile.tallBody ?? (profile.flatBody ? 5.3 : profile.prop ? 6.4 : 6.9);
+  const noseR = profile.prop ? 4.4 : profile.wideNose ? 6.2 : (profile.noseIntake || profile.openNoseIntake) ? (profile.barrel ? 6.2 : 4.5) : 0.35;
+  const rawBodySections = [
+    [0, noseY, nose, noseR, noseR * (profile.prop ? 1.05 : 0.96)],
+    [0, noseY + 0.5, nose * 0.78, Math.max(noseR * 1.12, profile.prop ? 5.4 : 3.4), Math.max(noseR * 1.08, profile.prop ? 5.6 : 3.0)],
+    [0, 4.6, Math.min(26, nose * 0.52), Math.min(radius * 0.88, profile.barrel ? 10.2 : 7.8), profile.barrel ? 8.2 : 5.4],
+    [0, 4.8, 6, radius * (profile.flatBody ? 1.18 : 1.0), profile.barrel ? 9.2 : midTall],
+    [0, 4.6, -12, radius * (profile.flatBody ? 1.24 : 1.02), profile.barrel ? 8.4 : midTall * 0.94],
+    [0, 4.1, -26, radius * (profile.flatBody ? 1.12 : 0.86), profile.barrel ? 6.8 : 5.2],
+    [0, 3.6, tail, radius * (profile.prop ? 0.42 : 0.68), profile.prop ? 3.2 : 4.0],
+  ];
+  const bodySections = smoothSections(rawBodySections);
+  model.bodySections = bodySections;
+  model.profile = profile;
+  addBody(model, bodySections, [1, 1, 0, 0, 2, 2, 2, 0], null, null, 16);
+
+  // WWII Radial Engine Cowling (smooth rounded dark matte cowling ring)
+  if (profile.radialCowling) {
+    addBody(model, smoothSections([
+      [0, noseY, nose + 0.6, noseR * 0.94, noseR * 0.94],
+      [0, noseY, nose - 1.5, noseR * 1.18, noseR * 1.18],
+      [0, noseY, nose - 8.5, noseR * 1.22, noseR * 1.22],
+      [0, noseY, nose - 11.5, noseR * 1.06, noseR * 1.06],
+    ]), [4, 4, 4, 4, 4, 4, 4, 4], null, null, 16);
+  }
+
+  // WWII Propeller Nose Spinner Cone (smooth rounded spinner)
+  if (profile.prop) {
+    addBody(model, smoothSections([
+      [0, noseY, nose + 6.4, 0.25, 0.25],
+      [0, noseY, nose + 3.2, 2.8, 2.8],
+      [0, noseY, nose - 0.6, noseR * 0.98, noseR * 0.98],
+    ]), [7, 7, 1, 1, 2, 2, 2, 7], null, null, 16);
+  }
+
+  // P-51D ventral belly radiator scoop
+  if (profile.bellyScoop) {
+    addBody(model, [
+      [0, -1.6, 5, 3.4, 2.2],
+      [0, -2.0, -5, 3.8, 2.5],
+      [0, -1.2, -16, 3.0, 1.8],
+      [0, 1.2, -23, 1.6, 0.9],
+    ], [2, 2, 0, 0, 4, 4, 2, 2]);
+  }
+
+  // Deep chin radiator scoop (P-40E Warhawk, Bf 109 G-6)
+  if (profile.chinRadiator) {
+    const deep = profile.chinRadiator === 'deep';
+    const cz = nose - (deep ? 3.5 : 6.0);
+    addBody(model, [
+      [0, noseY - (deep ? 3.6 : 2.9), cz + 1.5, deep ? 3.4 : 2.2, deep ? 2.6 : 1.5],
+      [0, noseY - (deep ? 4.4 : 3.2), cz - 5.5, deep ? 3.8 : 2.4, deep ? 3.0 : 1.7],
+      [0, noseY - (deep ? 3.4 : 2.4), cz - 14.0, deep ? 3.0 : 1.9, deep ? 2.0 : 1.2],
+      [0, noseY - 1.0, cz - 20.0, 1.6, 0.9],
+    ], [2, 2, 0, 0, 4, 4, 2, 2]);
+  }
+
+  // Open circular/oval nose intake (F-86 Sabre, MiG-15, J-5, Saab 29 Tunnan — no shock cone)
+  if (profile.openNoseIntake) {
+    const start = model.mesh.length;
+    const rx = noseR * 0.76, ry = noseR * 0.72;
+    for (let i = 0; i < 12; i++) {
+      const angle = (i + 0.5) * Math.PI / 6;
+      model.mesh.push([Math.cos(angle) * rx, noseY + Math.sin(angle) * ry, nose + 0.35]);
+    }
+    model.faces.push([Array.from({ length: 12 }, (_, i) => start + i), 4, null, null, true]);
+  }
+
+  // Circular nose intake + pointed shock cone (MiG-21, J-7 — wider chunky intake!)
+  if (profile.noseIntake) {
+    const start = model.mesh.length;
+    const ir = profile.wideNose ? 4.9 : 3.5;
+    for (let i = 0; i < 16; i++) {
+      const angle = (i + 0.5) * Math.PI / 8;
+      model.mesh.push([Math.cos(angle) * ir, noseY + Math.sin(angle) * ir, nose + 0.35]);
+    }
+    model.faces.push([Array.from({ length: 16 }, (_, i) => start + i), 4, null, null, true]);
+    const cr = profile.wideNose ? 2.3 : 1.85;
+    addBody(model, [[0, noseY, nose + 4.4, 0.16, 0.16], [0, noseY, nose + 0.6, cr * 0.78, cr * 0.78], [0, noseY, nose - 1.4, cr, cr]], [1, 1, 0, 0, 2, 2, 2, 0], null, null, 16);
+  }
+
+  // Dorsal spine fairing (MiG-21, J-7, F-16, J-10, F-4, J-16)
+  if (profile.spine) {
+    const [zFront, zBack, topY, halfW] = profile.spine;
+    addBody(model, [
+      [0, topY - 1.2, zFront, halfW * 0.7, 1.2],
+      [0, topY, (zFront + zBack) * 0.55, halfW, 2.3],
+      [0, topY - 0.5, zBack + 6, halfW * 0.85, 1.9],
+      [0, 6.2, zBack, halfW * 0.45, 0.9],
+    ], [1, 1, 0, 0, 2, 2, 2, 0]);
+  }
+
+  // Tail radar stinger (Su-27, J-15, J-16)
+  if (profile.stinger) {
+    addBody(model, [
+      [0, 4.4, tail + 8, 3.6, 3.0],
+      [0, 4.2, tail - 4, 2.7, 2.2],
+      [0, 4.0, tail - 15, 1.6, 1.3],
+      [0, 3.9, tail - 20, 0.5, 0.5],
+    ], [1, 1, 0, 0, 2, 2, 2, 0]);
+  }
+
+  // Detailed Cockpit Interior: recessed tub, glare shield, HUD glass, ejection seat(s) with yellow pull handle & pilot
+  const tandem = profile.tandem ? 6.5 : 0;
+  const canopyZ = profile.canopyZ ?? 24;
+  const canopyYOff = profile.canopyY ?? (profile.tallBody ? (profile.tallBody - 6.4) - 0.5 : profile.prop ? -1.4 : profile.barrel ? 1.8 : 0);
+  const cScaleZ = profile.prop ? 0.65 : 1.0;
+  const canopyH = profile.flushCanopy ? 3.4 : profile.prop ? 3.6 : 4.7;
+  // Dark cockpit tub & forward instrument glare shield
+  addBox(model, 0, 8.2 + canopyYOff, canopyZ - 10 * cScaleZ - tandem * 0.45, 2.5, 1.2, 7.5 * cScaleZ + tandem * 0.5, 4);
+  addBox(model, 0, 9.5 + canopyYOff, canopyZ - 2.0 * cScaleZ, 1.9, 0.8, 1.7, 4);
+  // Green HUD combiner glass angled ahead of the pilot
+  if (!profile.prop) {
+    const hudS = model.mesh.length;
+    model.mesh.push([-1.1, 10.5 + canopyYOff, canopyZ - 1.5], [1.1, 10.5 + canopyYOff, canopyZ - 1.5], [1.0, 12.0 + canopyYOff, canopyZ - 2.8], [-1.0, 12.0 + canopyYOff, canopyZ - 2.8]);
+    model.faces.push([[hudS, hudS + 1, hudS + 2, hudS + 3], 8, null, 'cockpit']);
+  }
+  // Ejection seat(s): 1 for single-seat, 2 for tandem two-seaters (F-14, F-4, MiG-31, J-16)
+  const seatPositions = profile.tandem ? [canopyZ - 8.5, canopyZ - 17.5] : [canopyZ - 9.5 * cScaleZ];
+  for (const sz of seatPositions) {
+    addBox(model, 0, 9.2 + canopyYOff, sz, 1.45, 0.65, 1.5, 4);
+    addBox(model, 0, 10.9 + canopyYOff, sz - 1.3, 1.35, 1.7, 0.55, 4);
+    addBox(model, 0, 12.4 + canopyYOff, sz - 1.4, 1.15, 0.6, 0.55, 2);
+    if (!profile.prop) addBox(model, 0, 13.1 + canopyYOff, sz - 1.2, 0.5, 0.25, 0.3, 9);
+    addBox(model, 0, 11.4 + canopyYOff, sz + 0.1, 0.9, 0.9, 0.9, 6);
+    addBox(model, 0, 11.45 + canopyYOff, sz + 0.8, 0.7, 0.42, 0.32, 4);
+  }
+  // Translucent polycarbonate canopy dome (smoothly subdivided 16-sided glossy bubble + dark anti-glare nose panel)
+  addBody(model, smoothSections([
+    [0, 8.2 + canopyYOff, canopyZ + 2.5 * cScaleZ, 1.0, 0.8],
+    [0, 10.2 + canopyYOff, canopyZ - 2 * cScaleZ, 3.3, canopyH * 0.72],
+    [0, 11.2 + canopyYOff, canopyZ - 7 * cScaleZ, 4.0, canopyH],
+    [0, 11.3 + canopyYOff, canopyZ - 12 * cScaleZ - tandem * 0.4, 4.1, canopyH * 0.95],
+    [0, 10.5 + canopyYOff, canopyZ - 18 * cScaleZ - tandem, 3.7, canopyH * 0.72],
+    [0, 9.2 + canopyYOff, canopyZ - 23 * cScaleZ - tandem, 2.8, canopyH * 0.44],
+    [0, 7.5 + canopyYOff, canopyZ - 27 * cScaleZ - tandem, 1.8, 0.9],
+  ]), [3, 5, 3, 3, 4, 4, 4, 3], null, null, 16);
+  // Matte black anti-glare nose strip right ahead of the windshield (like real military fighters)
+  if (!profile.prop && !profile.openNoseIntake) {
+    const agFront = Math.min(nose - 7, canopyZ + 12);
+    const agBack = canopyZ + 1.5;
+    if (agFront > agBack + 2) {
+      addBody(model, smoothSections([
+        [0, 6.2 + canopyYOff * 0.4, agFront, 1.2, 0.5],
+        [0, 7.4 + canopyYOff * 0.6, (agFront + agBack) * 0.5, 2.4, 0.65],
+        [0, 8.2 + canopyYOff * 0.8, agBack, 2.9, 0.65],
+      ]), [4, 4, 4, 4, 4, 4, 4, 4], null, 'cockpit', 12);
+    }
+  }
+
+  // Engine nacelles & nozzles (or short underwing pod engines for Me 262!)
+  if (profile.podEngines) {
+    const { x: px, y: py, zFront, zBack, r } = profile.podEngines;
+    for (const side of [-1, 1]) {
+      const ex = side * px;
+      addBody(model, [
+        [ex, py, zFront, r * 0.72, r * 0.72],
+        [ex, py, zFront - 4, r, r],
+        [ex, py, (zFront + zBack) * 0.5, r * 1.02, r * 1.02],
+        [ex, py, zBack + 3, r * 0.85, r * 0.85],
+        [ex, py, zBack, r * 0.62, r * 0.62],
+      ], [0, 0, 0, 2, 2, 4, 2, 0], side < 0 ? 'leftWing' : 'rightWing', 'skin');
+      model.nozzles.push({ point: [ex, py, zBack - 0.5], radius: r * 0.58 });
+    }
+  } else {
+    for (const x of model.engines) {
+      const w = model.engines.length === 2 ? (profile.wideNacelle ? 7.2 : 6.1) : 5.7;
+      const zEnd = profile.nozzleZ ?? tail;
+      if (profile.stealthNozzles) {
+        // Iconic F-22 Raptor square/rectangular 2D thrust-vectoring stealth nozzles with pointy wedge paddles & sawtooth sidewalls!
+        addBody(model, [
+          [x, 1.4, profile.intake, w * 0.82, 3.5],
+          [x, 0.9, -14, w, 4.4],
+          [x, 1.6, zEnd + 5, w * 0.96, 4.1],
+          [x, 1.8, zEnd + 1, w * 0.86, 3.4],
+        ], [0, 0, 0, 2, 2, 4, 2, 0]);
+        const nw = 4.6, nh = 2.4, cy = 1.9;
+        // Squared-off dark titanium outer rectangular shroud box
+        addBox(model, x, cy, zEnd - 1.2, nw, nh, 2.4, 4, null, 'skin');
+        // Pointy upper & lower 2D thrust-vectoring wedge paddles (tapered chevron tips!)
+        addSlab(model, [
+          [x - nw * 0.92, cy + nh * 0.72, zEnd - 0.6],
+          [x + nw * 0.92, cy + nh * 0.72, zEnd - 0.6],
+          [x + nw * 0.52, cy + nh * 0.34, zEnd - 7.8],
+          [x - nw * 0.52, cy + nh * 0.34, zEnd - 7.8],
+        ], [0.7, 0.7, 0.25, 0.25], 4, 4, 2, null, 'skin');
+        addSlab(model, [
+          [x - nw * 0.92, cy - nh * 0.72, zEnd - 0.6],
+          [x + nw * 0.92, cy - nh * 0.72, zEnd - 0.6],
+          [x + nw * 0.52, cy - nh * 0.34, zEnd - 7.8],
+          [x - nw * 0.52, cy - nh * 0.34, zEnd - 7.8],
+        ], [0.7, 0.7, 0.25, 0.25], 4, 4, 2, null, 'skin');
+        // Sharp pointy triangular sidewall cheek fairings framing each square nozzle
+        for (const sSide of [-1, 1]) {
+          const sx = x + sSide * (nw * 0.96);
+          addFin3D(model, [
+            [sx, cy + nh * 0.85, zEnd - 0.2],
+            [sx, cy + 0.15, zEnd - 8.6],
+            [sx, cy - nh * 0.85, zEnd - 0.2],
+          ], [0.75, 0.22, 0.75], 2, 0, null, 'skin');
+        }
+        model.nozzles.push({ point: [x, cy, zEnd - 6.8], radius: 3.1 });
+      } else {
+        addBody(model, [
+          [x, 1.4, profile.intake, w * 0.82, 3.5],
+          [x, 0.7, -14, w, 4.5],
+          [x, 1.2, zEnd + 4, w * 0.96, 4.2],
+          [x, 1.3, zEnd + 1, w * 0.88, 3.9],
+          [x, 1.3, zEnd - 3.6, w * 0.72, 3.4],
+          [x, 1.3, zEnd - 4.2, w * 0.58, 2.7],
+        ], [0, 0, 0, 2, 2, 4, 2, 0]);
+        model.nozzles.push({ point: [x, 1.3, zEnd - 4.2], radius: w * 0.62 });
+      }
+    }
+  }
+
+  // Realistic 3D Connected Air Intakes (closed 360-degree duct fairing merging smoothly into fuselage/nacelles)
+  if (profile.intakeStyle && profile.intakeStyle !== 'nose') {
+    const isChin = profile.intakeStyle === 'chin' || profile.intakeStyle === 'chinRect';
+    const positions = isChin ? [0] : model.engines.map(x => x * (profile.intakeSpread ?? 1));
+    for (const x of positions) {
+      const start = model.mesh.length;
+      const openingY = isChin ? -2.2 : profile.intakeStyle === 'underslung' ? -0.4 : 2.5;
+      const iw = isChin ? (profile.intakeStyle === 'chinRect' ? 6.2 : 6.5) : profile.intakeStyle === 'sideBox' ? 6.2 : 5.5;
+      const ih = isChin ? 3.4 : profile.intakeStyle === 'sideBox' ? 4.8 : 3.9;
+      const z = profile.intake + 4;
+      const lip = profile.intakeStyle === 'chin'
+        ? [[-1, -0.45], [-0.6, -0.78], [0.6, -0.78], [1, -0.45], [0.95, 0.55], [-0.95, 0.55]]
+        : [[-1, -0.68], [1, -0.68], [1, 0.68], [0.82, 0.82], [-0.82, 0.82], [-1, 0.68]];
+      const n = lip.length;
+      // Ring 0: outer front intake lip
+      for (const [s, h] of lip) model.mesh.push([x + s * iw, openingY + h * ih, z]);
+      // Ring 1: recessed dark inner intake throat
+      for (const [s, h] of lip) model.mesh.push([x + s * iw * 0.74, openingY + h * ih * 0.72, z - 2.2]);
+      // Ring 2: mid-duct full 3D body fairing
+      for (const [s, h] of lip) model.mesh.push([x + s * iw * 1.02, openingY + 0.6 + h * ih * 0.95, z - 11]);
+      // Ring 3: aft duct seamlessly merging into fuselage / engine nacelle
+      const mergeX = isChin ? 0 : x * 0.82;
+      const mergeY = isChin ? 1.6 : 1.4;
+      for (const [s, h] of lip) model.mesh.push([mergeX + s * iw * 0.85, mergeY + h * ih * 0.8, z - 24]);
+      // Front lip bevel + dark recessed throat cap
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        model.faces.push([[start + i, start + j, start + n + j, start + n + i], 1]);
+      }
+      model.faces.push([lip.map((_, i) => start + n + i), 4, null, null, true]);
+      // Closed 360-degree outer duct walls connecting lip -> mid -> fuselage
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const tint = i < 2 ? 2 : i < 4 ? 0 : 1;
+        model.faces.push([[start + i, start + 2 * n + i, start + 2 * n + j, start + j], tint]);
+        model.faces.push([[start + 2 * n + i, start + 3 * n + i, start + 3 * n + j, start + 2 * n + j], tint]);
+      }
+    }
+  }
+
+  // Main 3D Airfoil Wings (root embedded cleanly inside fuselage so zero floating gaps!)
+  for (const side of [-1, 1]) {
+    const wingName = side < 0 ? 'leftWing' : 'rightWing';
+    const topTint = side < 0 ? 1 : 0;
+    const embeddedRootX = Math.min(wing.rootX, radius * 0.62);
+    const rx = side * embeddedRootX, tx = side * wing.tipX;
+    const ry = wing.rootY, ty = wing.tipY;
+    const rlz = wing.rootLeadZ, rtz = wing.rootTrailZ;
+    const tlz = wing.tipLeadZ, ttz = wing.tipTrailZ;
+
+    // Optional LERX (F-16, MiG-29, Su-27, J-15, J-16, F-14 wing gloves)
+    if (profile.lerx) {
+      const [lzFront, lxMid, lzMid] = profile.lerx;
+      addSlab(model, [
+        [side * (wing.rootX * 0.55), ry + 0.3, lzFront],
+        [side * lxMid, ry + 0.2, lzMid],
+        [rx, ry, rlz - 2],
+        [side * (wing.rootX * 0.55), ry + 0.2, rlz - 4],
+      ], [0.8, 1.1, 1.7, 1.7], topTint, 2, 2, wingName, 'skin');
+    }
+
+    // Main wing panel with sharp supersonic airfoil leading/trailing edges
+    if (wing.kink) {
+      const [kx, ky, klz, ktz] = wing.kink;
+      const sx = side * kx;
+      const inner = addSlab(model, [
+        [rx, ry, rlz], [sx, ky, klz], [sx, ky, ktz], [rx, ry, rtz],
+      ], [1.7, 0.9, 0.6, 1.1], topTint, 2, 4, wingName, 'skin');
+      addSlab(model, [
+        [sx, ky, klz], [tx, ty, tlz], [tx, ty, ttz], [sx, ky, ktz],
+      ], [0.9, 0.32, 0.26, 0.6], topTint, 2, 4, wingName, 'skin');
+      model.wingDecals.push({ wing: wingName, rootLead: inner.topStart, tip: inner.topStart + 1, rootTrail: inner.topStart + 3 });
+    } else {
+      const panel = addSlab(model, [
+        [rx, ry, rlz], [tx, ty, tlz], [tx, ty, ttz], [rx, ry, rtz],
+      ], [1.75, 0.36, 0.28, 1.05], topTint, 2, 4, wingName, 'skin');
+      model.wingDecals.push({ wing: wingName, rootLead: panel.topStart, tip: panel.topStart + 1, rootTrail: panel.topStart + 3 });
+    }
+
+    // Interpolate along the exact wing trailing edge (respecting kinked wings like F-4 Phantom!)
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const trailAt = t => {
+      if (wing.kink) {
+        const [kx, ky, , ktz] = wing.kink;
+        const sx = side * kx;
+        const kinkT = Math.abs(sx - rx) / Math.max(1, Math.abs(tx - rx));
+        if (t <= kinkT) {
+          const u = t / Math.max(0.01, kinkT);
+          return [lerp(rx, sx, u), lerp(ry, ky, u), lerp(rtz, ktz, u)];
+        }
+        const u = (t - kinkT) / Math.max(0.01, 1 - kinkT);
+        return [lerp(sx, tx, u), lerp(ky, ty, u), lerp(ktz, ttz, u)];
+      }
+      return [lerp(rx, tx, t), lerp(ry, ty, t), lerp(rtz, ttz, t)];
+    };
+    const [fAx, fAy, fAz] = trailAt(0.14), [fBx, fBy, fBz] = trailAt(0.54);
+    const flapSlab = addSlab(model, [
+      [fAx, fAy, fAz + 0.6], [fBx, fBy, fBz + 0.5], [fBx, fBy, fBz - 4.4], [fAx, fAy, fAz - 4.8],
+    ], [0.65, 0.45, 0.24, 0.34], 2, 2, 4, wingName, null);
+    for (const offsetIdx of [2, 3]) {
+      model.flapVertices.push(flapSlab.topStart + offsetIdx, flapSlab.botStart + offsetIdx);
+    }
+
+    // Separated animated 3D outboard aileron (follows exact wing kink/dihedral!)
+    const [aAx, aAy, aAz] = trailAt(0.58), [aBx, aBy, aBz] = trailAt(0.88);
+    const aileronSlab = addSlab(model, [
+      [aAx, aAy, aAz + 0.4], [aBx, aBy, aBz + 0.3], [aBx, aBy, aBz - 3.2], [aAx, aAy, aAz - 3.6],
+    ], [0.45, 0.28, 0.18, 0.25], topTint, 2, 4, wingName, 'skin');
+    const aileronList = side < 0 ? model.aileronLeft : model.aileronRight;
+    for (const offsetIdx of [2, 3]) {
+      aileronList.push(aileronSlab.topStart + offsetIdx, aileronSlab.botStart + offsetIdx);
+    }
+
+    // Optional wingtip missile rail (F-16, Su-27, J-15, J-16) or wingtip fuel tank (F9F-5, F-104)
+    if (profile.tipRails) {
+      addBody(model, [
+        [tx + side * 0.8, ty, tlz + 4.5, 0.45, 0.45],
+        [tx + side * 0.8, ty, ttz - 4.5, 0.45, 0.45],
+      ], [2, 2, 4, 4, 2, 2, 0, 0], wingName, 'store');
+    }
+    if (profile.tipTanks) {
+      addBody(model, [
+        [tx, ty, tlz + 8, 0.35, 0.35],
+        [tx, ty, tlz + 3, 2.2, 2.2],
+        [tx, ty, (tlz + ttz) * 0.5, 2.4, 2.4],
+        [tx, ty, ttz - 4, 2.0, 2.0],
+        [tx, ty, ttz - 9, 0.3, 0.3],
+      ], [1, 1, 0, 0, 2, 2, 2, 0], wingName, 'store');
+    }
+  }
+
+  // Forward Canards (embedded cleanly inside fuselage & animated with pitch/roll!)
+  if (profile.canards) {
+    const [cxRoot, cxTip, cy, czLead, czTip, czTrail] = profile.canards;
+    const cRoot = Math.min(cxRoot, radius * 0.65);
+    model.canardPivotZ = (czLead + czTrail) * 0.5;
+    for (const side of [-1, 1]) {
+      const cSlab = addSlab(model, [
+        [side * cRoot, cy, czLead], [side * cxTip, cy + 0.5, czTip], [side * cxTip, cy + 0.5, czTip - 6], [side * cRoot, cy, czTrail],
+      ], [1.1, 0.55, 0.45, 0.85], side < 0 ? 1 : 0, 2, 2);
+      const list = side < 0 ? model.canardLeft : model.canardRight;
+      for (let idx = 0; idx < 4; idx++) list.push(cSlab.topStart + idx, cSlab.botStart + idx);
+    }
+  }
+
+  // Horizontal Tailplanes / Stabilators (embedded directly into tailcone & animated with pitch/roll!)
+  if (profile.hTail) {
+    const [hxRoot, hxTip, hyRoot, hyTip, hzLead, hzTipLead, hzTipTrail, hzRootTrail] = profile.hTail;
+    const embeddedHRoot = hyRoot > 7.5 ? 0 : Math.min(hxRoot, radius * 0.5);
+    for (const side of [-1, 1]) {
+      const hSlab = addSlab(model, [
+        [side * embeddedHRoot, hyRoot, hzLead], [side * hxTip, hyTip, hzTipLead], [side * hxTip, hyTip, hzTipTrail], [side * embeddedHRoot, hyRoot, hzRootTrail],
+      ], [1.2, 0.52, 0.42, 0.85], side < 0 ? 1 : 0, 2, 2);
+      const list = side < 0 ? model.elevLeft : model.elevRight;
+      for (const offsetIdx of [2, 3]) list.push(hSlab.topStart + offsetIdx, hSlab.botStart + offsetIdx);
+    }
+  }
+
+  // Vertical Stabilizer(s) (base embedded cleanly inside fuselage!)
+  const vTail = profile.vTail;
+  const vBaseY = Math.min(vTail.baseY, 4.4);
+  const vPositions = vTail.twin ? [-vTail.x, vTail.x] : [0];
+  for (const vx of vPositions) {
+    const cant = vTail.twin ? Math.sign(vx) * (vTail.cant ?? 0) : 0;
+    addFin3D(model, [
+      [vx, vBaseY, vTail.leadZ],
+      [vx + cant, vTail.topY, vTail.tipLeadZ],
+      [vx + cant, vTail.topY, vTail.tipTrailZ + 2.5],
+      [vx, vBaseY, vTail.trailZ + 3.2],
+    ], [1.3, 0.45, 0.34, 0.9], 1, 0);
+    // Separated animated rudder panel aft of the vertical fin hinge line
+    const rudFin = addFin3D(model, [
+      [vx + cant * 0.15, vBaseY + 2.0, vTail.trailZ + 2.6],
+      [vx + cant * 0.88, vTail.topY - 2.4, vTail.tipTrailZ + 2.1],
+      [vx + cant * 0.88, vTail.topY - 2.4, vTail.tipTrailZ - 0.8],
+      [vx + cant * 0.15, vBaseY + 2.0, vTail.trailZ - 1.1],
+    ], [0.62, 0.32, 0.18, 0.38], 2, 2);
+    for (const offsetIdx of [2, 3]) model.rudderVertices.push(rudFin.leftStart + offsetIdx, rudFin.rightStart + offsetIdx);
+  }
+
+  // Ventral Strakes / Fins
+  if (profile.ventralFins) {
+    const [fx, fyTop, fyBot, fzLead, fzTrail] = profile.ventralFins;
+    for (const x of fx === 0 ? [0] : [-fx, fx]) {
+      addFin3D(model, [
+        [x, fyTop, fzLead], [x, fyTop, fzTrail], [x + Math.sign(x) * 1.2, fyBot, fzTrail - 2], [x + Math.sign(x) * 0.8, fyBot, fzLead - 4],
+      ], [0.7, 0.7, 0.4, 0.4], 2, 2);
+    }
+  }
+
+  // Underwing Drop Tanks on Pylons (F-15C, J-16)
+  if (profile.tanks) {
+    for (const x of [-22, 22]) {
+      const start = model.faces.length;
+      const wingName = x < 0 ? 'leftWing' : 'rightWing';
+      addBody(model, [
+        [x, -4.2, 16, 0.3, 0.3], [x, -5, 10, 2.5, 2.2], [x, -5, -1, 2.9, 2.6], [x, -5, -14, 2.4, 2.1], [x, -4.2, -26, 0.25, 0.25],
+      ], [1, 1, 0, 0, 2, 2, 2, 0], wingName, 'store');
+      const pylon = model.mesh.length;
+      model.mesh.push([x - 1.2, 3.6, -4], [x + 1.2, 3.6, -4], [x - 1.2, 3.6, -17], [x + 1.2, 3.6, -17],
+        [x - 0.9, -2.8, 1], [x + 0.9, -2.8, 1], [x - 0.9, -2.8, -17], [x + 0.9, -2.8, -17]);
+      for (const [sides, tint] of [[[0, 2, 6, 4], 2], [[1, 5, 7, 3], 0], [[0, 4, 5, 1], 1], [[2, 3, 7, 6], 2], [[4, 6, 7, 5], 2]]) {
+        model.faces.push([sides.map(i => pylon + i), tint, wingName, 'store']);
+      }
+      for (const face of model.faces.slice(start)) { face[2] = wingName; face[3] = 'store'; }
+    }
+  }
+
+  model.faceColors = model.faces.map(([indices, tint]) => {
+    const [a, b, c] = indices.map(index => model.mesh[index]);
+    const u = b.map((value, i) => value - a[i]);
+    const v = c.map((value, i) => value - a[i]);
+    const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const light = Math.abs(normal[0] * -0.36 + normal[1] * 0.84 + normal[2] * 0.4) / (Math.hypot(...normal) || 1);
+    const level = 0.82 + light * 0.26;
+    const base = model.colors[tint];
+    const channel = index => clamp(Math.round(Number.parseInt(base.slice(index, index + 2), 16) * level), 0, 255);
+    return `rgb(${channel(1)},${channel(3)},${channel(5)})`;
+  });
+  return model;
+}
+
+const airframes = {
+  f16: makeAirframe('F-16A', 'Cropped delta · Bubble canopy · Chin intake', ['#899295', '#b3bab8', '#5b656a', '#344e59'], {
+    body: [52, -40, 8.2], intake: 13, engines: [0], intakeStyle: 'chin', tipRails: true,
+    lerx: [24, 13, 12], spine: [-4, -36, 9.2, 3.0],
+    wing: { rootX: 8, rootY: 3.4, rootLeadZ: 10, rootTrailZ: -25, tipX: 43, tipY: 3.2, tipLeadZ: -14, tipTrailZ: -25 },
+    hTail: [7, 25, 3.2, 2.8, -28, -36, -42, -39],
+    vTail: { twin: false, x: 0, baseY: 6.5, topY: 29, leadZ: -13, tipLeadZ: -31, tipTrailZ: -40, trailZ: -39 },
+    ventralFins: [5.5, 0.5, -5.2, -24, -36],
+  }),
+  mig29: makeAirframe('MiG-29', 'Blended LERX · Canted twin tails · Underslung intakes', ['#788478', '#a9b3a4', '#515b56', '#3d5357'], {
+    body: [57, -43, 9.6], intake: 16, engines: [-10, 10], intakeStyle: 'underslung', flatBody: true,
+    lerx: [28, 17, 15],
+    wing: { rootX: 13, rootY: 3.5, rootLeadZ: 13, rootTrailZ: -25, tipX: 49, tipY: 3.0, tipLeadZ: -15, tipTrailZ: -26 },
+    hTail: [14, 32, 3.2, 3.0, -29, -39, -45, -42],
+    vTail: { twin: true, x: 14, cant: 4.5, baseY: 5.5, topY: 28, leadZ: -15, tipLeadZ: -32, tipTrailZ: -41, trailZ: -41 },
+  }),
+  j10: makeAirframe('Chengdu J-10', 'Tailless delta · Forward canards · Chin intake', ['#9ca2a3', '#c2c8c6', '#626e73', '#3e565d'], {
+    body: [56, -43, 8.8], intake: 14, engines: [0], intakeStyle: 'chinRect',
+    spine: [-4, -39, 9.4, 3.1],
+    canards: [7, 23, 6.2, 24, 11, 10],
+    wing: { rootX: 8.5, rootY: 2.5, rootLeadZ: 8, rootTrailZ: -37, tipX: 47, tipY: 2.4, tipLeadZ: -28, tipTrailZ: -38 },
+    vTail: { twin: false, x: 0, baseY: 6.5, topY: 30, leadZ: -14, tipLeadZ: -33, tipTrailZ: -42, trailZ: -42 },
+    ventralFins: [5.2, 0.2, -4.8, -26, -39],
+  }),
+  su27: makeAirframe('Su-27', 'Drooping nose · Tail stinger · Wide twin tails', ['#788fa2', '#a7bac8', '#4d657b', '#385467'], {
+    body: [68, -46, 10.6], intake: 21, engines: [-12, 12], intakeStyle: 'underslung', flatBody: true, droopNose: true, stinger: true, tipRails: true,
+    lerx: [34, 19, 19],
+    wing: { rootX: 14, rootY: 3.8, rootLeadZ: 18, rootTrailZ: -26, tipX: 58, tipY: 3.2, tipLeadZ: -17, tipTrailZ: -29 },
+    hTail: [16, 36, 3.4, 3.0, -32, -45, -52, -48],
+    vTail: { twin: true, x: 15, cant: 0.6, baseY: 5.5, topY: 31, leadZ: -17, tipLeadZ: -37, tipTrailZ: -46, trailZ: -45 },
+    ventralFins: [13, 0.2, -5.2, -26, -42],
+  }),
+  f14: makeAirframe('F-14 Tomcat', 'Variable-sweep wings (3 stages) · Wide twin nacelles · Tandem cockpit', ['#8f8c79', '#c6bea0', '#605944', '#574b3d'], {
+    body: [58, -45, 11.8], intake: 16, engines: [-15, 15], intakeStyle: 'sideBox', intakeSpread: 0.95, wideNacelle: true, flatBody: true, tandem: true, swingPivotX: 18, swingPivotZ: 2,
+    lerx: [22, 23, 8],
+    wing: { rootX: 19, rootY: 5.5, rootLeadZ: 10, rootTrailZ: -10, tipX: 64, tipY: 5.0, tipLeadZ: 0, tipTrailZ: -11 },
+    hTail: [19, 39, 3.8, 3.4, -29, -43, -50, -45],
+    vTail: { twin: true, x: 16, cant: 3.5, baseY: 5.8, topY: 31, leadZ: -19, tipLeadZ: -36, tipTrailZ: -45, trailZ: -45 },
+    ventralFins: [14, 0.2, -5.0, -24, -41],
+  }),
+  f15: makeAirframe('F-15C', 'High broad wings · Box side intakes · Twin upright tails', ['#858889', '#b8baba', '#535b60', '#354e54'], {
+    body: [59, -43, 9.8], intake: 19, engines: [-9.5, 9.5], intakeStyle: 'sideBox', intakeSpread: 1.38, tanks: true,
+    wing: { rootX: 14, rootY: 5.6, rootLeadZ: 15, rootTrailZ: -24, tipX: 52, tipY: 5.1, tipLeadZ: -12, tipTrailZ: -24 },
+    hTail: [13, 30, 3.6, 3.4, -29, -40, -46, -42],
+    vTail: { twin: true, x: 13.5, cant: 0, baseY: 6.0, topY: 32, leadZ: -17, tipLeadZ: -33, tipTrailZ: -43, trailZ: -44 },
+  }),
+  f4: makeAirframe('F-4 Phantom', 'Upturned wingtips · Anhedral tail · Drop tanks · Tandem cockpit', ['#7c7966', '#aaa68d', '#535647', '#344d57'], {
+    body: [60, -48, 10.2], intake: 21, engines: [-6.5, 6.5], intakeStyle: 'sideBox', intakeSpread: 1.65, tandem: true, tanks: true, nozzleZ: -38,
+    spine: [-6, -44, 10.4, 3.6],
+    wing: { rootX: 11, rootY: 1.8, rootLeadZ: 10, rootTrailZ: -22, tipX: 48, tipY: 9.8, tipLeadZ: -16, tipTrailZ: -26, kink: [33, 2.2, -9, -23] },
+    hTail: [7, 29, 3.5, -5.8, -36, -46, -51, -48],
+    vTail: { twin: false, x: 0, baseY: 6.8, topY: 31, leadZ: -18, tipLeadZ: -38, tipTrailZ: -48, trailZ: -48 },
+  }),
+  mig21: makeAirframe('MiG-21 Fishbed', 'Wide nose intake · Thick dorsal spine · Cropped delta', ['#939991', '#c4c8b8', '#636b67', '#365060'], {
+    body: [56, -43, 10.4], intake: 40, engines: [0], noseIntake: true, wideNose: true, flushCanopy: true, canopyZ: 25,
+    spine: [4, -39, 11.4, 3.8],
+    wing: { rootX: 9.2, rootY: 3.8, rootLeadZ: 14, rootTrailZ: -25, tipX: 43, tipY: 3.3, tipLeadZ: -18, tipTrailZ: -26 },
+    hTail: [8.4, 24, 3.4, 3.0, -31, -41, -46, -43],
+    vTail: { twin: false, x: 0, baseY: 7.4, topY: 31, leadZ: -14, tipLeadZ: -31, tipTrailZ: -41, trailZ: -42 },
+    ventralFins: [0, 0.2, -5.6, -26, -41],
+  }),
+  mig31: makeAirframe('MiG-31', 'Heavy interceptor · Slab box intakes · Tandem framed canopy', ['#858c91', '#b4bbc0', '#545c63', '#354852'], {
+    body: [70, -50, 11.4], intake: 25, engines: [-10, 10], intakeStyle: 'sideBox', intakeSpread: 1.48, tandem: true, flushCanopy: true, canopyZ: 34,
+    wing: { rootX: 15, rootY: 6.2, rootLeadZ: 14, rootTrailZ: -26, tipX: 50, tipY: 5.2, tipLeadZ: -14, tipTrailZ: -27 },
+    hTail: [14, 33, 3.6, 3.2, -34, -46, -52, -49],
+    vTail: { twin: true, x: 14.5, cant: 2.2, baseY: 6.2, topY: 33, leadZ: -21, tipLeadZ: -39, tipTrailZ: -49, trailZ: -49 },
+    ventralFins: [12, 0.2, -5.5, -30, -47],
+  }),
+  j7: makeAirframe('Chengdu J-7', 'Wide nose intake · Double-delta cranked wing', ['#979e98', '#c6ccc0', '#636c68', '#385260'], {
+    body: [57, -43, 10.4], intake: 40, engines: [0], noseIntake: true, wideNose: true, flushCanopy: true, canopyZ: 25,
+    spine: [4, -39, 11.2, 3.7],
+    wing: { rootX: 9.2, rootY: 3.8, rootLeadZ: 15, rootTrailZ: -25, tipX: 45, tipY: 3.3, tipLeadZ: -15, tipTrailZ: -25, kink: [27, 3.6, -6, -24] },
+    hTail: [8.4, 24, 3.4, 3.0, -31, -41, -46, -43],
+    vTail: { twin: false, x: 0, baseY: 7.4, topY: 31, leadZ: -14, tipLeadZ: -31, tipTrailZ: -41, trailZ: -42 },
+    ventralFins: [0, 0.2, -5.4, -26, -41],
+  }),
+  j15: makeAirframe('Shenyang J-15', 'Carrier Flanker · Forward canards · Tail stinger', ['#8796a1', '#b4c2cb', '#546674', '#385467'], {
+    body: [68, -46, 10.6], intake: 21, engines: [-12, 12], intakeStyle: 'underslung', flatBody: true, droopNose: true, stinger: true, tipRails: true,
+    lerx: [34, 19, 19],
+    canards: [13, 29, 6.4, 24, 13, 12],
+    wing: { rootX: 14, rootY: 3.8, rootLeadZ: 18, rootTrailZ: -26, tipX: 60, tipY: 3.2, tipLeadZ: -17, tipTrailZ: -29 },
+    hTail: [16, 36, 3.4, 3.0, -32, -45, -52, -48],
+    vTail: { twin: true, x: 15, cant: 0.6, baseY: 5.5, topY: 31, leadZ: -17, tipLeadZ: -37, tipTrailZ: -46, trailZ: -45 },
+    ventralFins: [13, 0.2, -5.2, -26, -42],
+  }),
+  j16: makeAirframe('Shenyang J-16', 'Two-seat strike Flanker · Twin tails · Underwing stores', ['#707a84', '#9aa6b0', '#48525c', '#344c5e'], {
+    body: [69, -46, 10.7], intake: 21, engines: [-12, 12], intakeStyle: 'underslung', flatBody: true, droopNose: true, stinger: true, tandem: true, tipRails: true, tanks: true,
+    lerx: [34, 19, 19], spine: [-8, -40, 10.2, 3.8],
+    wing: { rootX: 14, rootY: 3.8, rootLeadZ: 18, rootTrailZ: -26, tipX: 58, tipY: 3.2, tipLeadZ: -17, tipTrailZ: -29 },
+    hTail: [16, 36, 3.4, 3.0, -32, -45, -52, -48],
+    vTail: { twin: true, x: 15, cant: 0.6, baseY: 5.5, topY: 31, leadZ: -17, tipLeadZ: -37, tipTrailZ: -46, trailZ: -45 },
+    ventralFins: [13, 0.2, -5.2, -26, -42],
+  }),
+  // Additional diverse opponent aircraft across Tiers 1, 2, and 3
+  mirage3: makeAirframe('Mirage III', 'Tailless delta · Side shock-cone intakes', ['#8d9496', '#bcc2c4', '#5b6366', '#334c59'], {
+    body: [54, -40, 8.2], intake: 18, engines: [0], intakeStyle: 'sideBox', intakeSpread: 0.85,
+    spine: [-2, -37, 9.4, 2.8],
+    wing: { rootX: 8, rootY: 2.2, rootLeadZ: 12, rootTrailZ: -34, tipX: 40, tipY: 2.0, tipLeadZ: -28, tipTrailZ: -35 },
+    vTail: { twin: false, x: 0, baseY: 6.4, topY: 28, leadZ: -14, tipLeadZ: -32, tipTrailZ: -40, trailZ: -40 },
+  }),
+  f5e: makeAirframe('F-5E Tiger II', 'Sleek light fighter · Straight low wings · Twin nozzles', ['#7e827a', '#adb2a8', '#525751', '#344c54'], {
+    body: [53, -41, 7.2], intake: 15, engines: [-4.5, 4.5], intakeStyle: 'sideBox', intakeSpread: 1.85, tipRails: true,
+    wing: { rootX: 7.5, rootY: 2.4, rootLeadZ: 6, rootTrailZ: -16, tipX: 39, tipY: 2.2, tipLeadZ: -6, tipTrailZ: -17 },
+    hTail: [6.5, 22, 3.0, 2.8, -28, -36, -42, -40],
+    vTail: { twin: false, x: 0, baseY: 6.0, topY: 27, leadZ: -15, tipLeadZ: -32, tipTrailZ: -40, trailZ: -40 },
+  }),
+  mig23: makeAirframe('MiG-23 Flogger', 'High swept wing · Boxy side intakes · Tall fin', ['#7f8574', '#aeb39f', '#54594c', '#374d54'], {
+    body: [61, -44, 9.4], intake: 21, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.15,
+    spine: [-2, -40, 10.2, 3.1],
+    wing: { rootX: 11, rootY: 6.2, rootLeadZ: 12, rootTrailZ: -16, tipX: 48, tipY: 5.2, tipLeadZ: -18, tipTrailZ: -26 },
+    hTail: [8.5, 26, 3.4, 3.0, -30, -40, -45, -43],
+    vTail: { twin: false, x: 0, baseY: 6.6, topY: 31, leadZ: -17, tipLeadZ: -34, tipTrailZ: -44, trailZ: -44 },
+    ventralFins: [0, 0.2, -5.8, -26, -42],
+  }),
+  mirage2000: makeAirframe('Mirage 2000', 'Modern tailless delta · Blended fuselage', ['#7d8c96', '#aab9c2', '#4f5e69', '#324957'], {
+    body: [55, -41, 8.6], intake: 18, engines: [0], intakeStyle: 'sideBox', intakeSpread: 0.9,
+    spine: [-3, -38, 9.6, 2.9],
+    wing: { rootX: 8.5, rootY: 2.4, rootLeadZ: 14, rootTrailZ: -35, tipX: 44, tipY: 2.2, tipLeadZ: -28, tipTrailZ: -36 },
+    vTail: { twin: false, x: 0, baseY: 6.5, topY: 30, leadZ: -15, tipLeadZ: -33, tipTrailZ: -41, trailZ: -41 },
+  }),
+  gripen: makeAirframe('JAS 39 Gripen', 'Compact delta · Forward canards · Single engine', ['#838b91', '#b2babf', '#555d63', '#354b57'], {
+    body: [54, -40, 8.0], intake: 16, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.0,
+    canards: [7, 22, 6.0, 22, 11, 9],
+    wing: { rootX: 8, rootY: 2.8, rootLeadZ: 8, rootTrailZ: -33, tipX: 42, tipY: 2.6, tipLeadZ: -25, tipTrailZ: -35 },
+    vTail: { twin: false, x: 0, baseY: 6.2, topY: 28, leadZ: -14, tipLeadZ: -31, tipTrailZ: -39, trailZ: -39 },
+  }),
+  tornado: makeAirframe('Tornado ADV', 'Twin-seat swing-wing · Tall square vertical fin', ['#7f8584', '#aeb5b3', '#525958', '#344b54'], {
+    body: [62, -45, 9.8], intake: 20, engines: [-7.5, 7.5], intakeStyle: 'sideBox', intakeSpread: 1.5, tandem: true,
+    wing: { rootX: 12, rootY: 5.8, rootLeadZ: 11, rootTrailZ: -15, tipX: 52, tipY: 5.0, tipLeadZ: -16, tipTrailZ: -24 },
+    hTail: [10, 29, 3.6, 3.2, -31, -42, -47, -45],
+    vTail: { twin: false, x: 0, baseY: 6.6, topY: 34, leadZ: -16, tipLeadZ: -33, tipTrailZ: -45, trailZ: -45 },
+  }),
+  typhoon: makeAirframe('Eurofighter Typhoon', 'Twin-engine delta · Chin canards · Ventral intake', ['#858e94', '#b4bdc2', '#555f66', '#334a57'], {
+    body: [58, -42, 9.4], intake: 16, engines: [-6.5, 6.5], intakeStyle: 'chinRect',
+    canards: [6.5, 20, 5.8, 34, 24, 22],
+    wing: { rootX: 9.5, rootY: 2.6, rootLeadZ: 12, rootTrailZ: -35, tipX: 49, tipY: 2.4, tipLeadZ: -27, tipTrailZ: -36 },
+    vTail: { twin: false, x: 0, baseY: 6.4, topY: 31, leadZ: -16, tipLeadZ: -34, tipTrailZ: -42, trailZ: -42 },
+  }),
+  rafale: makeAirframe('Dassault Rafale', 'Blended delta · Close-coupled canards · Twin engines', ['#808990', '#b0b8be', '#525b62', '#334a57'], {
+    body: [57, -42, 9.2], intake: 17, engines: [-6.5, 6.5], intakeStyle: 'sideBox', intakeSpread: 1.4,
+    canards: [7.5, 22, 6.2, 23, 12, 10],
+    wing: { rootX: 9.5, rootY: 2.8, rootLeadZ: 12, rootTrailZ: -34, tipX: 48, tipY: 2.6, tipLeadZ: -26, tipTrailZ: -35 },
+    vTail: { twin: false, x: 0, baseY: 6.4, topY: 30, leadZ: -15, tipLeadZ: -33, tipTrailZ: -42, trailZ: -42 },
+  }),
+  fa18: makeAirframe('F/A-18E Super Hornet', 'Wide LERX · Canted twin tails · Straight swept wings', ['#888f94', '#b8bfc4', '#586066', '#334c59'], {
+    body: [60, -44, 9.8], intake: 18, engines: [-8, 8], intakeStyle: 'sideBox', intakeSpread: 1.5, tipRails: true,
+    lerx: [30, 17, 16],
+    wing: { rootX: 12, rootY: 3.6, rootLeadZ: 12, rootTrailZ: -20, tipX: 52, tipY: 3.2, tipLeadZ: -8, tipTrailZ: -20 },
+    hTail: [11, 31, 3.4, 3.0, -30, -41, -46, -43],
+    vTail: { twin: true, x: 11, cant: 7.5, baseY: 5.8, topY: 28, leadZ: -14, tipLeadZ: -30, tipTrailZ: -39, trailZ: -39 },
+  }),
+  // Japan Tech Tree playable jets
+  f1: makeAirframe('Mitsubishi F-1', 'High swept shoulder wing · Twin side intakes · Single tail', ['#6f7b65', '#9aa688', '#485240', '#334a54'], {
+    body: [59, -43, 8.6], intake: 18, engines: [-5.5, 5.5], intakeStyle: 'sideBox', intakeSpread: 1.55,
+    spine: [-4, -39, 9.6, 2.8],
+    wing: { rootX: 9, rootY: 5.8, rootLeadZ: 10, rootTrailZ: -16, tipX: 41, tipY: 4.8, tipLeadZ: -12, tipTrailZ: -21 },
+    hTail: [7.5, 24, 3.0, 2.2, -30, -40, -45, -42],
+    vTail: { twin: false, x: 0, baseY: 6.4, topY: 29, leadZ: -16, tipLeadZ: -33, tipTrailZ: -42, trailZ: -42 },
+    ventralFins: [4.8, 0.2, -4.6, -26, -39],
+  }),
+  f4ej: makeAirframe('F-4EJ Kai', 'JASDF upgraded Phantom · Drop tanks · Upturned wingtips · Anhedral tail', ['#8a9299', '#bcc3c9', '#566069', '#344c59'], {
+    body: [60, -48, 10.2], intake: 21, engines: [-6.5, 6.5], intakeStyle: 'sideBox', intakeSpread: 1.65, tandem: true, tanks: true, nozzleZ: -38,
+    spine: [-6, -44, 10.4, 3.6],
+    wing: { rootX: 11, rootY: 1.8, rootLeadZ: 10, rootTrailZ: -22, tipX: 48, tipY: 9.8, tipLeadZ: -16, tipTrailZ: -26, kink: [33, 2.2, -9, -23] },
+    hTail: [7, 29, 3.5, -5.8, -36, -46, -51, -48],
+    vTail: { twin: false, x: 0, baseY: 6.8, topY: 31, leadZ: -18, tipLeadZ: -38, tipTrailZ: -48, trailZ: -48 },
+  }),
+  f2a: makeAirframe('Mitsubishi F-2A', 'Ocean-blue Viper Zero · Enlarged wing · Chin intake', ['#31537c', '#4a72a1', '#213a59', '#334d5e'], {
+    body: [54, -41, 8.6], intake: 14, engines: [0], intakeStyle: 'chin', tipRails: true,
+    lerx: [25, 14, 13], spine: [-4, -37, 9.4, 3.1],
+    wing: { rootX: 8.5, rootY: 3.4, rootLeadZ: 12, rootTrailZ: -27, tipX: 47, tipY: 3.2, tipLeadZ: -14, tipTrailZ: -27 },
+    hTail: [7.5, 27, 3.2, 2.8, -29, -37, -43, -40],
+    vTail: { twin: false, x: 0, baseY: 6.5, topY: 30, leadZ: -13, tipLeadZ: -32, tipTrailZ: -41, trailZ: -40 },
+    ventralFins: [5.5, 0.5, -5.2, -24, -37],
+  }),
+  f15j: makeAirframe('F-15J Eagle', 'JASDF air superiority Eagle · Twin upright tails · Drop tanks', ['#8a9299', '#bcc3c9', '#555e66', '#354e54'], {
+    body: [59, -43, 9.8], intake: 19, engines: [-9.5, 9.5], intakeStyle: 'sideBox', intakeSpread: 1.38, tanks: true,
+    wing: { rootX: 14, rootY: 5.6, rootLeadZ: 15, rootTrailZ: -24, tipX: 52, tipY: 5.1, tipLeadZ: -12, tipTrailZ: -24 },
+    hTail: [13, 30, 3.6, 3.4, -29, -40, -46, -42],
+    vTail: { twin: true, x: 13.5, cant: 0, baseY: 6.0, topY: 32, leadZ: -17, tipLeadZ: -33, tipTrailZ: -43, trailZ: -44 },
+  }),
+  // Sweden Tech Tree playable jets
+  draken: makeAirframe('Saab 35 Draken', 'Iconic double-delta wing · Wing-root intakes · Tailless', ['#5b6959', '#83917e', '#3e4a3d', '#334a54'], {
+    body: [56, -41, 8.8], intake: 18, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.05,
+    spine: [-2, -38, 9.6, 3.0],
+    wing: { rootX: 8.5, rootY: 2.6, rootLeadZ: 18, rootTrailZ: -36, tipX: 43, tipY: 2.4, tipLeadZ: -24, tipTrailZ: -36, kink: [24, 2.5, -14, -36] },
+    vTail: { twin: false, x: 0, baseY: 6.4, topY: 29, leadZ: -14, tipLeadZ: -33, tipTrailZ: -41, trailZ: -41 },
+  }),
+  viggen: makeAirframe('Saab 37 Viggen', 'Main delta + forward canards · Tall fin · Heavy thrust', ['#667360', '#929e88', '#465242', '#344c57'], {
+    body: [58, -42, 9.8], intake: 18, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.15,
+    spine: [-3, -38, 10.2, 3.2],
+    canards: [8, 25, 6.2, 22, 9, 8],
+    wing: { rootX: 9.5, rootY: 2.4, rootLeadZ: 6, rootTrailZ: -35, tipX: 46, tipY: 2.2, tipLeadZ: -27, tipTrailZ: -36 },
+    vTail: { twin: false, x: 0, baseY: 6.6, topY: 32, leadZ: -14, tipLeadZ: -34, tipTrailZ: -42, trailZ: -42 },
+  }),
+  gripenE: makeAirframe('JAS 39E Gripen', 'Super Gripen · Canard delta · Extended range & payload', ['#7d878f', '#adb6bd', '#4f5860', '#334b57'], {
+    body: [56, -42, 8.6], intake: 17, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.05, tipRails: true,
+    canards: [7.5, 24, 6.0, 23, 12, 10],
+    wing: { rootX: 8.5, rootY: 2.8, rootLeadZ: 9, rootTrailZ: -35, tipX: 45, tipY: 2.6, tipLeadZ: -26, tipTrailZ: -36 },
+    vTail: { twin: false, x: 0, baseY: 6.4, topY: 29, leadZ: -14, tipLeadZ: -32, tipTrailZ: -41, trailZ: -41 },
+  }),
+  // Tier 1 · WWII Propeller Monoplane Fighters (accurate silhouettes, cowlings, radiators, canopies & 3/4-blade props)
+  p51: makeAirframe('P-51D Mustang', 'Bare aluminum · 4-blade prop · Bubble canopy · Ventral scoop', ['#bcc2c6', '#dfe5e9', '#8a939a', '#354f5c'], {
+    body: [45, -40, 7.5], intake: 10, engines: [], prop: true, propBlades: 4, bellyScoop: true, canopyZ: 12,
+    wing: { rootX: 4.5, rootY: 1.5, rootLeadZ: 18, rootTrailZ: -3, tipX: 48, tipY: 3.8, tipLeadZ: 11, tipTrailZ: 0 },
+    hTail: [0, 19, 4.4, 4.4, -31, -35, -40, -39],
+    vTail: { twin: false, x: 0, baseY: 4.0, topY: 22, leadZ: -24, tipLeadZ: -33, tipTrailZ: -41, trailZ: -41 },
+  }),
+  f4u: makeAirframe('F4U-4 Corsair', 'Inverted gull wings · US Navy Sea Blue · 4-blade prop · Radial nose', ['#1f334d', '#314b6e', '#142236', '#2d4554'], {
+    body: [48, -40, 8.2], intake: 10, engines: [], prop: true, propBlades: 4, radialCowling: true, canopyZ: 5,
+    wing: { rootX: 4.8, rootY: 2.2, rootLeadZ: 19, rootTrailZ: -4, tipX: 50, tipY: 4.8, tipLeadZ: 12, tipTrailZ: -1, kink: [19, -1.6, 17, -4] },
+    hTail: [0, 19, 4.4, 4.4, -30, -34, -40, -39],
+    vTail: { twin: false, x: 0, baseY: 4.0, topY: 23, leadZ: -24, tipLeadZ: -33, tipTrailZ: -41, trailZ: -41 },
+  }),
+  yak3: makeAirframe('Yak-3', 'Sleek Soviet grey-blue camo · Razorback · Elliptical tips', ['#697780', '#8d9ba4', '#9cb2bf', '#344c57'], {
+    body: [42, -38, 7.0], intake: 10, engines: [], prop: true, propBlades: 3, flushCanopy: true, canopyZ: 14, spine: [-2, -36, 7.6, 2.2],
+    wing: { rootX: 4.0, rootY: 1.5, rootLeadZ: 17, rootTrailZ: -3, tipX: 43, tipY: 3.4, tipLeadZ: 9, tipTrailZ: 0, kink: [33, 2.6, 12, -1] },
+    hTail: [0, 17, 4.2, 4.2, -29, -33, -38, -37],
+    vTail: { twin: false, x: 0, baseY: 4.0, topY: 20, leadZ: -24, tipLeadZ: -32, tipTrailZ: -39, trailZ: -39 },
+  }),
+  p40: makeAirframe('P-40E Warhawk', 'Flying Tigers · Deep sculpted chin radiator · Tall nose · Framed razorback', ['#626e50', '#8c7b58', '#a3aba0', '#354b54'], {
+    body: [48, -40, 6.2], tallBody: 7.6, canopyY: 1.0, intake: 10, engines: [], prop: true, propBlades: 3, chinRadiator: 'deep', flushCanopy: true, canopyZ: 11, spine: [-7, -37, 10.6, 2.1],
+    wing: { rootX: 4.2, rootY: 1.6, rootLeadZ: 17, rootTrailZ: -3, tipX: 47, tipY: 4.4, tipLeadZ: 10, tipTrailZ: 0 },
+    hTail: [0, 18, 4.6, 4.6, -31, -35, -40, -39],
+    vTail: { twin: false, x: 0, baseY: 4.4, topY: 22.5, leadZ: -24, tipLeadZ: -33, tipTrailZ: -41, trailZ: -41 },
+  }),
+  a6m5: makeAirframe('A6M5 Zero', 'IJN radial cowling · Greenhouse canopy · Tapered rounded wings', ['#2f4734', '#456149', '#97a196', '#334c57'], {
+    body: [43, -40, 7.6], intake: 10, engines: [], prop: true, propBlades: 3, radialCowling: true, flushCanopy: true, canopyZ: 15, spine: [-1, -37, 7.4, 2.2],
+    wing: { rootX: 4.4, rootY: 1.5, rootLeadZ: 18, rootTrailZ: -4, tipX: 50, tipY: 4.2, tipLeadZ: 10, tipTrailZ: 2, kink: [38, 3.2, 13, 0] },
+    hTail: [0, 18, 4.4, 4.4, -30, -34, -39, -38],
+    vTail: { twin: false, x: 0, baseY: 4.0, topY: 20, leadZ: -24, tipLeadZ: -32, tipTrailZ: -39, trailZ: -40 },
+  }),
+  j22: makeAirframe('FFVS J 22', 'Swedish radial cowling · Compact fuselage · Greenhouse canopy', ['#4e634a', '#6c8266', '#98acb8', '#334a54'], {
+    body: [41, -37, 8.0], intake: 10, engines: [], prop: true, propBlades: 3, radialCowling: true, flushCanopy: true, canopyZ: 14, spine: [-2, -35, 7.8, 2.5],
+    wing: { rootX: 4.6, rootY: 2.0, rootLeadZ: 16, rootTrailZ: -3, tipX: 44, tipY: 3.6, tipLeadZ: 10, tipTrailZ: 0 },
+    hTail: [0, 17, 4.2, 4.2, -29, -33, -38, -37],
+    vTail: { twin: false, x: 0, baseY: 4.0, topY: 20, leadZ: -23, tipLeadZ: -32, tipTrailZ: -38, trailZ: -38 },
+  }),
+  bf109: makeAirframe('Bf 109 G-6', 'Slim DB 605 nose · Chin cooler · Clipped angular wings', ['#6a736c', '#8d968e', '#a3b3bd', '#354b54'], {
+    body: [44, -39, 6.8], intake: 10, engines: [], prop: true, propBlades: 3, chinRadiator: 'slim', flushCanopy: true, canopyZ: 13, spine: [-2, -36, 7.6, 2.1],
+    wing: { rootX: 4.0, rootY: 1.4, rootLeadZ: 16, rootTrailZ: -2, tipX: 43, tipY: 3.6, tipLeadZ: 11, tipTrailZ: 0 },
+    hTail: [0, 16, 6.2, 6.2, -30, -34, -39, -38],
+    vTail: { twin: false, x: 0, baseY: 4.0, topY: 21, leadZ: -25, tipLeadZ: -33, tipTrailZ: -40, trailZ: -40 },
+  }),
+  fw190: makeAirframe('Fw 190 D-9', 'Long Dora inline nose · Annular radiator · Bubble hood', ['#5a6658', '#808c7a', '#9eb0ba', '#354b54'], {
+    body: [49, -40, 7.6], intake: 10, engines: [], prop: true, propBlades: 3, radialCowling: true, canopyZ: 10,
+    wing: { rootX: 4.6, rootY: 1.5, rootLeadZ: 17, rootTrailZ: -3, tipX: 46, tipY: 3.8, tipLeadZ: 11, tipTrailZ: 0 },
+    hTail: [0, 18, 4.6, 4.6, -31, -35, -40, -39],
+    vTail: { twin: false, x: 0, baseY: 4.0, topY: 22, leadZ: -25, tipLeadZ: -34, tipTrailZ: -41, trailZ: -41 },
+  }),
+  // Tier 2 · Early Gun-Only Jets (accurate silhouettes, open nose intakes, pod engines, solid T-tails!)
+  f86: makeAirframe('F-86F Sabre', 'Open oval nose intake · 35° swept low wings · No afterburner', ['#b8bfc4', '#dde3e8', '#7c858c', '#344d59'], {
+    body: [49, -39, 8.6], intake: 38, engines: [0], openNoseIntake: true, canopyZ: 21,
+    wing: { rootX: 5.0, rootY: 2.0, rootLeadZ: 13, rootTrailZ: -10, tipX: 46, tipY: 2.8, tipLeadZ: -12, tipTrailZ: -23 },
+    hTail: [0, 22, 4.2, 4.8, -28, -37, -42, -39],
+    vTail: { twin: false, x: 0, baseY: 4.4, topY: 26, leadZ: -16, tipLeadZ: -33, tipTrailZ: -41, trailZ: -40 },
+  }),
+  f9f5: makeAirframe('F9F-5 Panther', 'Pointed nose · Straight wings · Wingtip tanks · No afterburner', ['#2d425e', '#466185', '#1d2c40', '#334d5c'], {
+    body: [50, -39, 8.6], intake: 16, engines: [0], intakeStyle: 'sideBox', intakeSpread: 0.95, tipTanks: true, canopyZ: 21,
+    wing: { rootX: 5.0, rootY: 2.6, rootLeadZ: 12, rootTrailZ: -9, tipX: 45, tipY: 3.2, tipLeadZ: 6, tipTrailZ: -8 },
+    hTail: [0, 21, 9.2, 9.2, -29, -34, -39, -38],
+    vTail: { twin: false, x: 0, baseY: 4.4, topY: 26, leadZ: -19, tipLeadZ: -31, tipTrailZ: -40, trailZ: -39 },
+  }),
+  mig15: makeAirframe('MiG-15bis', 'Blunt open nose intake · 35° swept mid wings · High T-tail', ['#aeb4b8', '#d2d8dc', '#727a80', '#344c59'], {
+    body: [44, -36, 8.8], intake: 34, engines: [0], openNoseIntake: true, canopyZ: 21,
+    wing: { rootX: 5.2, rootY: 3.8, rootLeadZ: 13, rootTrailZ: -8, tipX: 43, tipY: 3.2, tipLeadZ: -11, tipTrailZ: -20 },
+    hTail: [0, 19, 19.2, 19.2, -29, -36, -40, -37],
+    vTail: { twin: false, x: 0, baseY: 4.4, topY: 26, leadZ: -14, tipLeadZ: -30, tipTrailZ: -39, trailZ: -37 },
+  }),
+  j5: makeAirframe('Shenyang J-5', 'MiG-17F · 45° swept wings · High T-tail · VK-1F afterburner', ['#9ca4a2', '#c4ccc9', '#66706d', '#344c59'], {
+    body: [47, -38, 8.8], intake: 36, engines: [0], openNoseIntake: true, canopyZ: 22,
+    wing: { rootX: 5.2, rootY: 3.8, rootLeadZ: 15, rootTrailZ: -9, tipX: 44, tipY: 3.2, tipLeadZ: -14, tipTrailZ: -23 },
+    hTail: [0, 19, 20.0, 20.0, -31, -38, -42, -39],
+    vTail: { twin: false, x: 0, baseY: 4.4, topY: 27, leadZ: -15, tipLeadZ: -32, tipTrailZ: -41, trailZ: -39 },
+  }),
+  f86jp: makeAirframe('F-86F-40 Sabre', 'JASDF Sabre · Extended 35° swept wings · No afterburner', ['#b0b7bc', '#d4dbe0', '#747d85', '#344d59'], {
+    body: [49, -39, 8.6], intake: 38, engines: [0], openNoseIntake: true, canopyZ: 21,
+    wing: { rootX: 5.0, rootY: 2.0, rootLeadZ: 13, rootTrailZ: -10, tipX: 48, tipY: 2.8, tipLeadZ: -12, tipTrailZ: -23 },
+    hTail: [0, 22, 4.2, 4.8, -28, -37, -42, -39],
+    vTail: { twin: false, x: 0, baseY: 4.4, topY: 26, leadZ: -16, tipLeadZ: -33, tipTrailZ: -41, trailZ: -40 },
+  }),
+  j29: makeAirframe('Saab 29B Tunnan', 'Flying Barrel fuselage · Open nose · High swept tail', ['#98a09c', '#c2cac6', '#646d69', '#344c57'], {
+    body: [44, -36, 10.6], intake: 34, engines: [0], openNoseIntake: true, barrel: true, canopyZ: 22,
+    wing: { rootX: 6.2, rootY: 5.0, rootLeadZ: 12, rootTrailZ: -8, tipX: 44, tipY: 4.4, tipLeadZ: -9, tipTrailZ: -19 },
+    hTail: [0, 19, 14.5, 14.5, -28, -34, -39, -37],
+    vTail: { twin: false, x: 0, baseY: 4.6, topY: 26, leadZ: -15, tipLeadZ: -30, tipTrailZ: -39, trailZ: -37 },
+  }),
+  me262: makeAirframe('Me 262 A-1a', 'Twin underwing Jumo 004 pods · Swept wings · 4× 30mm', ['#6a736c', '#959e97', '#48504a', '#354b54'], {
+    body: [50, -40, 7.8], intake: 10, engines: [], podEngines: { x: 17, y: 0.4, zFront: 14, zBack: -12, r: 3.9 }, canopyZ: 15,
+    wing: { rootX: 4.6, rootY: 2.2, rootLeadZ: 14, rootTrailZ: -7, tipX: 48, tipY: 3.4, tipLeadZ: -3, tipTrailZ: -14 },
+    hTail: [0, 20, 6.2, 6.2, -31, -36, -41, -39],
+    vTail: { twin: false, x: 0, baseY: 4.2, topY: 24, leadZ: -21, tipLeadZ: -33, tipTrailZ: -41, trailZ: -40 },
+  }),
+  cl13: makeAirframe('CL-13A Sabre', 'Luftwaffe Sabre · Open nose intake · 35° swept wings', ['#788275', '#a3ad9e', '#525b4f', '#344d59'], {
+    body: [49, -39, 8.6], intake: 38, engines: [0], openNoseIntake: true, canopyZ: 21,
+    wing: { rootX: 5.0, rootY: 2.0, rootLeadZ: 13, rootTrailZ: -10, tipX: 46, tipY: 2.8, tipLeadZ: -12, tipTrailZ: -23 },
+    hTail: [0, 22, 4.2, 4.8, -28, -37, -42, -39],
+    vTail: { twin: false, x: 0, baseY: 4.4, topY: 26, leadZ: -16, tipLeadZ: -33, tipTrailZ: -41, trailZ: -40 },
+  }),
+  // Germany Tier 3–4 jets (F-104G T-tail embedded at x=0 directly into vertical fin!)
+  f104: makeAirframe('F-104G Starfighter', 'Needle pencil fuselage · Stubby anhedral wings · Solid T-tail', ['#7c8480', '#aab2ad', '#525a57', '#334c59'], {
+    body: [66, -46, 7.8], intake: 18, engines: [0], intakeStyle: 'sideBox', intakeSpread: 0.95, tipTanks: true, canopyZ: 31,
+    wing: { rootX: 4.5, rootY: 3.6, rootLeadZ: 4, rootTrailZ: -14, tipX: 30, tipY: 1.0, tipLeadZ: -4, tipTrailZ: -15 },
+    hTail: [0, 17, 26.8, 26.8, -36, -42, -47, -45],
+    vTail: { twin: false, x: 0, baseY: 4.2, topY: 28, leadZ: -20, tipLeadZ: -36, tipTrailZ: -46, trailZ: -46 },
+    ventralFins: [0, 0.4, -4.8, -28, -44],
+  }),
+  f4f: makeAirframe('F-4F Phantom', 'Luftwaffe agile Phantom · Drop tanks · Upturned wingtips · Anhedral tail', ['#747c78', '#a0a8a3', '#4e5652', '#344c57'], {
+    body: [60, -48, 10.2], intake: 21, engines: [-6.5, 6.5], intakeStyle: 'sideBox', intakeSpread: 1.65, tandem: true, tanks: true, nozzleZ: -38,
+    spine: [-6, -44, 10.4, 3.6],
+    wing: { rootX: 11, rootY: 1.8, rootLeadZ: 10, rootTrailZ: -22, tipX: 48, tipY: 9.8, tipLeadZ: -16, tipTrailZ: -26, kink: [33, 2.2, -9, -23] },
+    hTail: [7, 29, 3.5, -5.8, -36, -46, -51, -48],
+    vTail: { twin: false, x: 0, baseY: 6.8, topY: 31, leadZ: -18, tipLeadZ: -38, tipTrailZ: -48, trailZ: -48 },
+  }),
+  mig29g: makeAirframe('MiG-29G', 'Luftwaffe Fulcrum · Blended LERX · Canted twin tails', ['#7a8488', '#a8b2b6', '#50595d', '#3d5357'], {
+    body: [57, -43, 9.6], intake: 16, engines: [-10, 10], intakeStyle: 'underslung', flatBody: true,
+    lerx: [28, 17, 15],
+    wing: { rootX: 13, rootY: 3.5, rootLeadZ: 13, rootTrailZ: -25, tipX: 49, tipY: 3.0, tipLeadZ: -15, tipTrailZ: -26 },
+    hTail: [14, 32, 3.2, 3.0, -29, -39, -45, -42],
+    vTail: { twin: true, x: 14, cant: 4.5, baseY: 5.5, topY: 28, leadZ: -15, tipLeadZ: -32, tipTrailZ: -41, trailZ: -41 },
+  }),
+  // Tier 5 · 5th-Gen Stealth & Thrust-Vectoring Top-Tier Fighters
+  f22: makeAirframe('F-22A Raptor', 'Stealth diamond wings · Canted twin tails · Square 2D thrust-vectoring nozzles', ['#66717a', '#95a1ab', '#414a52', '#4c5742'], {
+    body: [62, -45, 10.6], intake: 22, engines: [-8.5, 8.5], intakeStyle: 'sideBox', intakeSpread: 1.48, flatBody: true, stealthNozzles: true,
+    lerx: [28, 18, 14],
+    wing: { rootX: 13, rootY: 4.0, rootLeadZ: 14, rootTrailZ: -22, tipX: 52, tipY: 3.6, tipLeadZ: -14, tipTrailZ: -24 },
+    hTail: [13, 33, 3.6, 3.2, -30, -41, -47, -44],
+    vTail: { twin: true, x: 13.5, cant: 8.5, baseY: 5.5, topY: 28, leadZ: -16, tipLeadZ: -33, tipTrailZ: -43, trailZ: -43 },
+  }),
+  su57: makeAirframe('Su-57 Felon', 'Wide stealth lifting body · Short canted twin tails · 3D thrust vectoring', ['#dce4ea', '#eef3f7', '#8998a3', '#364d59'], {
+    body: [66, -46, 11.8], intake: 22, engines: [-13, 13], intakeStyle: 'underslung', flatBody: true, wideNacelle: true, droopNose: true, stinger: true,
+    lerx: [36, 23, 19],
+    wing: { rootX: 15, rootY: 4.0, rootLeadZ: 18, rootTrailZ: -25, tipX: 58, tipY: 3.6, tipLeadZ: -12, tipTrailZ: -27 },
+    hTail: [16, 40, 3.8, 3.6, -28, -38, -47, -45],
+    vTail: { twin: true, x: 16, cant: 8.5, baseY: 5.2, topY: 22.5, leadZ: -20, tipLeadZ: -33, tipTrailZ: -41, trailZ: -41 },
+  }),
+  j20: makeAirframe('Chengdu J-20', 'Mighty Dragon · Stealth canard delta · Canted twin tails', ['#5c656e', '#88939e', '#3b434a', '#465242'], {
+    body: [68, -46, 10.2], intake: 24, engines: [-8.5, 8.5], intakeStyle: 'sideBox', intakeSpread: 1.4, flatBody: true,
+    canards: [9.5, 25, 5.8, 28, 16, 14],
+    wing: { rootX: 12, rootY: 3.6, rootLeadZ: 10, rootTrailZ: -32, tipX: 48, tipY: 3.2, tipLeadZ: -22, tipTrailZ: -34 },
+    vTail: { twin: true, x: 13.5, cant: 8.5, baseY: 5.4, topY: 26, leadZ: -20, tipLeadZ: -36, tipTrailZ: -45, trailZ: -45 },
+    ventralFins: [12, 0.2, -5.2, -26, -42],
+  }),
+  f35j: makeAirframe('F-35A Lightning II', 'JASDF 5th-gen stealth · Single F135 nozzle · Canted twin tails', ['#5e6770', '#8b959e', '#3d454d', '#495443'], {
+    body: [56, -42, 9.8], intake: 19, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.32, flatBody: true,
+    lerx: [22, 15, 11],
+    wing: { rootX: 11.5, rootY: 3.8, rootLeadZ: 12, rootTrailZ: -20, tipX: 45, tipY: 3.4, tipLeadZ: -10, tipTrailZ: -22 },
+    hTail: [11, 29, 3.6, 3.2, -28, -38, -44, -41],
+    vTail: { twin: true, x: 11.5, cant: 8.0, baseY: 5.4, topY: 26, leadZ: -15, tipLeadZ: -31, tipTrailZ: -40, trailZ: -40 },
+  }),
+  fs2020: makeAirframe('Saab FS 2020', 'Swedish 5th-gen stealth · Canard delta · Canted twin tails', ['#636e76', '#929ea6', '#414a52', '#394f59'], {
+    body: [57, -42, 9.2], intake: 18, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.22, flatBody: true,
+    canards: [8, 23, 5.8, 24, 13, 11],
+    wing: { rootX: 10, rootY: 3.2, rootLeadZ: 11, rootTrailZ: -33, tipX: 46, tipY: 2.8, tipLeadZ: -24, tipTrailZ: -35 },
+    vTail: { twin: true, x: 11, cant: 8.5, baseY: 5.4, topY: 26, leadZ: -16, tipLeadZ: -32, tipTrailZ: -41, trailZ: -41 },
+  }),
+  f35g: makeAirframe('F-35A Luftwaffe', 'Luftwaffe 5th-gen stealth · Single F135 nozzle · Canted twin tails', ['#59626a', '#858f98', '#394148', '#495443'], {
+    body: [56, -42, 9.8], intake: 19, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.32, flatBody: true,
+    lerx: [22, 15, 11],
+    wing: { rootX: 11.5, rootY: 3.8, rootLeadZ: 12, rootTrailZ: -20, tipX: 45, tipY: 3.4, tipLeadZ: -10, tipTrailZ: -22 },
+    hTail: [11, 29, 3.6, 3.2, -28, -38, -44, -41],
+    vTail: { twin: true, x: 11.5, cant: 8.0, baseY: 5.4, topY: 26, leadZ: -15, tipLeadZ: -31, tipTrailZ: -40, trailZ: -40 },
+  }),
+};
+
+// Approximate span/length ratios for the modeled variants, with the Tomcat's wings extended.
+const spanRatios = { f4: 0.66, f16: 0.66, f14: 1.02, f15: 0.67, mig21: 0.58, mig29: 0.656,
+  su27: 0.67, mig31: 0.59, j7: 0.62, j10: 0.60, j15: 0.67, j16: 0.67,
+  mirage3: 0.55, f5e: 0.56, mig23: 0.68, mirage2000: 0.63, gripen: 0.60, tornado: 0.72, typhoon: 0.69, rafale: 0.71, fa18: 0.74,
+  f1: 0.56, f4ej: 0.66, f2a: 0.72, f15j: 0.67, draken: 0.61, viggen: 0.65, gripenE: 0.61,
+  p51: 1.14, f4u: 1.21, yak3: 1.08, p40: 1.12, a6m5: 1.22, j22: 1.12, bf109: 1.10, fw190: 1.05,
+  f86: 0.99, f9f5: 1.02, mig15: 1.00, j5: 0.92, f86jp: 1.04, j29: 1.08, me262: 1.18, cl13: 0.99,
+  f104: 0.44, f4f: 0.66, mig29g: 0.656,
+  f22: 0.72, su57: 0.70, j20: 0.64, f35j: 0.68, fs2020: 0.65, f35g: 0.68 };
+const gearSpecs = {
+  // Tier 1 · WWII Taildraggers (long forward main gear struts + small rear tailwheel)
+  p51:   { drop: 12.2, mainX: 16, mainZ: 9,   noseZ: -35, taildragger: true, wheelR: 2.7, noseWheelR: 1.3 },
+  f4u:   { drop: 10.4, mainX: 16, mainZ: 10,  noseZ: -35, taildragger: true, wheelR: 2.8, noseWheelR: 1.3 },
+  yak3:  { drop: 10.6, mainX: 13, mainZ: 8,   noseZ: -33, taildragger: true, wheelR: 2.5, noseWheelR: 1.2 },
+  p40:   { drop: 11.4, mainX: 14, mainZ: 9,   noseZ: -35, taildragger: true, wheelR: 2.6, noseWheelR: 1.3 },
+  a6m5:  { drop: 11.2, mainX: 15, mainZ: 9,   noseZ: -35, taildragger: true, wheelR: 2.5, noseWheelR: 1.2 },
+  j22:   { drop: 10.8, mainX: 12, mainZ: 8,   noseZ: -32, taildragger: true, wheelR: 2.4, noseWheelR: 1.2 },
+  bf109: { drop: 11.8, mainX: 11, mainZ: 9,   noseZ: -34, taildragger: true, wheelR: 2.6, noseWheelR: 1.2 },
+  fw190: { drop: 12.8, mainX: 16, mainZ: 9,   noseZ: -35, taildragger: true, wheelR: 2.8, noseWheelR: 1.3 },
+  // Tier 2 · Early Jets (short-to-medium tricycle gear)
+  me262: { drop: 9.0,  noseDrop: 9.6,  mainX: 11, mainZ: -4,  noseZ: 30, wheelR: 2.7, noseWheelR: 2.0 },
+  j29:   { drop: 9.4,  noseDrop: 10.0, mainX: 10, mainZ: -6,  noseZ: 24, wheelR: 2.6, noseWheelR: 2.0 },
+  mig15: { drop: 9.8,  noseDrop: 10.2, mainX: 14, mainZ: -6,  noseZ: 25, wheelR: 2.7, noseWheelR: 2.0 },
+  j5:    { drop: 10.2, noseDrop: 10.5, mainX: 14, mainZ: -6,  noseZ: 27, wheelR: 2.7, noseWheelR: 2.0 },
+  f86:   { drop: 10.4, noseDrop: 10.8, mainX: 13, mainZ: -6,  noseZ: 28, wheelR: 2.8, noseWheelR: 2.1 },
+  f86jp: { drop: 10.4, noseDrop: 10.8, mainX: 13, mainZ: -6,  noseZ: 28, wheelR: 2.8, noseWheelR: 2.1 },
+  cl13:  { drop: 10.4, noseDrop: 10.8, mainX: 13, mainZ: -6,  noseZ: 28, wheelR: 2.8, noseWheelR: 2.1 },
+  f9f5:  { drop: 10.8, noseDrop: 11.0, mainX: 14, mainZ: -5,  noseZ: 28, wheelR: 2.9, noseWheelR: 2.2 },
+  // Tier 3 · Early Supersonics
+  f5e:   { drop: 10.0, noseDrop: 10.4, mainX: 12, mainZ: -10, noseZ: 27, wheelR: 2.7, noseWheelR: 2.0 },
+  f1:    { drop: 11.2, noseDrop: 11.5, mainX: 11, mainZ: -10, noseZ: 28, wheelR: 2.8, noseWheelR: 2.1 },
+  draken:{ drop: 11.4, noseDrop: 12.2, mainX: 13, mainZ: -14, noseZ: 27, wheelR: 2.8, noseWheelR: 2.1 },
+  mirage3:{ drop: 11.6, noseDrop: 12.0, mainX: 13, mainZ: -14, noseZ: 26, wheelR: 2.9, noseWheelR: 2.1 },
+  mig21: { drop: 11.8, noseDrop: 12.0, mainX: 13, mainZ: -10, noseZ: 28, wheelR: 3.0, noseWheelR: 2.2 },
+  j7:    { drop: 11.8, noseDrop: 12.0, mainX: 13, mainZ: -10, noseZ: 28, wheelR: 3.0, noseWheelR: 2.2 },
+  f104:  { drop: 12.4, noseDrop: 12.6, mainX: 10, mainZ: -11, noseZ: 34, wheelR: 2.8, noseWheelR: 2.1 },
+  f4:    { drop: 12.8, noseDrop: 13.8, mainX: 16, mainZ: -11, noseZ: 30, wheelR: 3.2, noseWheelR: 2.4 },
+  f4ej:  { drop: 12.8, noseDrop: 13.8, mainX: 16, mainZ: -11, noseZ: 30, wheelR: 3.2, noseWheelR: 2.4 },
+  f4f:   { drop: 12.8, noseDrop: 13.8, mainX: 16, mainZ: -11, noseZ: 30, wheelR: 3.2, noseWheelR: 2.4 },
+  mig23: { drop: 13.4, noseDrop: 13.2, mainX: 12, mainZ: -11, noseZ: 30, wheelR: 3.2, noseWheelR: 2.3 },
+  // Tier 4–5 · Modern & Advanced Fighters
+  gripen:{ drop: 10.6, noseDrop: 11.0, mainX: 11, mainZ: -12, noseZ: 25, wheelR: 2.8, noseWheelR: 2.1 },
+  gripenE:{ drop: 10.8, noseDrop: 11.2, mainX: 12, mainZ: -12, noseZ: 26, wheelR: 2.9, noseWheelR: 2.1 },
+  f16:   { drop: 11.0, noseDrop: 11.2, mainX: 10, mainZ: -10, noseZ: 20, wheelR: 2.9, noseWheelR: 2.1 },
+  f2a:   { drop: 11.2, noseDrop: 11.4, mainX: 10, mainZ: -10, noseZ: 21, wheelR: 2.9, noseWheelR: 2.1 },
+  j10:   { drop: 11.5, noseDrop: 11.8, mainX: 12, mainZ: -12, noseZ: 22, wheelR: 3.0, noseWheelR: 2.2 },
+  mirage2000:{ drop: 11.6, noseDrop: 12.0, mainX: 13, mainZ: -14, noseZ: 26, wheelR: 2.9, noseWheelR: 2.1 },
+  typhoon:{ drop: 11.6, noseDrop: 12.0, mainX: 14, mainZ: -12, noseZ: 24, wheelR: 3.0, noseWheelR: 2.2 },
+  rafale:{ drop: 11.8, noseDrop: 12.4, mainX: 13, mainZ: -12, noseZ: 26, wheelR: 3.0, noseWheelR: 2.2 },
+  mig29: { drop: 12.2, noseDrop: 12.4, mainX: 13, mainZ: -10, noseZ: 26, wheelR: 3.1, noseWheelR: 2.3 },
+  mig29g:{ drop: 12.2, noseDrop: 12.4, mainX: 13, mainZ: -10, noseZ: 26, wheelR: 3.1, noseWheelR: 2.3 },
+  tornado:{ drop: 12.2, noseDrop: 12.5, mainX: 12, mainZ: -11, noseZ: 29, wheelR: 3.2, noseWheelR: 2.3 },
+  f15:   { drop: 12.6, noseDrop: 12.8, mainX: 14, mainZ: -11, noseZ: 28, wheelR: 3.2, noseWheelR: 2.4 },
+  f15j:  { drop: 12.6, noseDrop: 12.8, mainX: 14, mainZ: -11, noseZ: 28, wheelR: 3.2, noseWheelR: 2.4 },
+  fa18:  { drop: 12.8, noseDrop: 13.0, mainX: 14, mainZ: -11, noseZ: 29, wheelR: 3.2, noseWheelR: 2.4 },
+  viggen:{ drop: 13.0, noseDrop: 13.4, mainX: 15, mainZ: -13, noseZ: 27, wheelR: 3.2, noseWheelR: 2.3 },
+  f14:   { drop: 13.4, noseDrop: 13.8, mainX: 19, mainZ: -11, noseZ: 29, wheelR: 3.4, noseWheelR: 2.5 },
+  su27:  { drop: 14.2, noseDrop: 14.4, mainX: 16, mainZ: -12, noseZ: 31, wheelR: 3.5, noseWheelR: 2.5 },
+  j15:   { drop: 14.2, noseDrop: 14.4, mainX: 16, mainZ: -12, noseZ: 31, wheelR: 3.5, noseWheelR: 2.5 },
+  j16:   { drop: 14.4, noseDrop: 14.6, mainX: 16, mainZ: -12, noseZ: 31, wheelR: 3.6, noseWheelR: 2.5 },
+  mig31: { drop: 14.8, noseDrop: 14.8, mainX: 15, mainZ: -13, noseZ: 34, wheelR: 3.6, noseWheelR: 2.6 },
+  f22:   { drop: 12.4, noseDrop: 12.8, mainX: 14, mainZ: -11, noseZ: 28, wheelR: 3.2, noseWheelR: 2.4 },
+  su57:  { drop: 13.6, noseDrop: 14.0, mainX: 16, mainZ: -12, noseZ: 30, wheelR: 3.4, noseWheelR: 2.5 },
+  j20:   { drop: 13.2, noseDrop: 13.6, mainX: 15, mainZ: -12, noseZ: 31, wheelR: 3.3, noseWheelR: 2.4 },
+  f35j:  { drop: 12.0, noseDrop: 12.4, mainX: 13, mainZ: -10, noseZ: 26, wheelR: 3.1, noseWheelR: 2.3 },
+  fs2020:{ drop: 11.4, noseDrop: 11.8, mainX: 12, mainZ: -12, noseZ: 26, wheelR: 3.0, noseWheelR: 2.2 },
+  f35g:  { drop: 12.0, noseDrop: 12.4, mainX: 13, mainZ: -10, noseZ: 26, wheelR: 3.1, noseWheelR: 2.3 },
+};
+  // Per-aircraft unique squadron stickers, nose art, checkerboards, & tactical stripes
+  const planeStickers = {
+    // Tier 1 · WWII Props
+    p51:   { noseChecker: ['#d9322c', '#f5ce38'], bodyBand: ['#d9322c', '#f5ce38'], tailBand: '#d9322c', wingStripe: '#f5ce38' },
+    f4u:   { noseBand: ['#f2f4f7', '#e8c43a'], bodyBand: ['#f2f4f7', '#f2f4f7'], tailBand: '#f2f4f7', wingStripe: '#e8c43a' },
+    p40:   { sharkMouth: true, noseBand: ['#d9322c', '#f5f2e6'], bodyBand: ['#f5f2e6', '#d9322c'], tailBand: '#d9322c' },
+    yak3:  { noseBand: ['#d63232', '#f2f4f5'], sideStripe: '#f2f4f5', tailBand: '#d63232', wingStripe: '#d63232' },
+    a6m5:  { bodyBand: ['#d92b34', '#f2f4ee'], tailBand: '#d92b34', wingStripe: '#f2c835' },
+    j22:   { noseBand: ['#2b63a8', '#f5ce38'], bodyBand: ['#f5ce38', '#2b63a8'], tailBand: '#f5ce38' },
+    bf109: { noseBand: ['#f2c835', '#f2c835'], bodyBand: ['#f0f2f0', '#232629'], tailBand: '#f2c835', wingStripe: '#f2c835' },
+    fw190: { noseBand: ['#f2c835', '#d9322c'], bodyBand: ['#d9322c', '#f2f4f5'], tailBand: '#d9322c', wingStripe: '#f2f4f5' },
+    // Tier 2 · Early Jets
+    f86:   { bodyBand: ['#f5c82e', '#1c1f22'], tailBand: '#f5c82e', wingStripe: '#f5c82e' },
+    f86jp: { bodyBand: ['#d92b34', '#f2f4f0'], tailBand: '#d92b34', wingStripe: '#f5c82e' },
+    cl13:  { bodyBand: ['#e89c2e', '#1e2226'], tailBand: '#d9322c', wingStripe: '#e89c2e' },
+    f9f5:  { noseBand: ['#f2f4f7', '#d9322c'], tailBand: '#f5c82e', wingStripe: '#f2f4f7' },
+    mig15: { noseBand: ['#d63232', '#d63232'], sideStripe: '#d63232', tailBand: '#d63232' },
+    j5:    { noseBand: ['#d63232', '#f2c835'], sideStripe: '#f2c835', tailBand: '#d63232' },
+    j29:   { noseBand: ['#f2c835', '#2b63a8'], bodyBand: ['#f2c835', '#2b63a8'], tailBand: '#f2c835' },
+    me262: { noseBand: ['#d9322c', '#f2f4f0'], bodyBand: ['#f2c835', '#222629'], tailBand: '#f2c835' },
+    // Tier 3 · Early Supersonics
+    f4:    { sharkMouth: true, noseChecker: ['#1c1f22', '#f5c82e'], tailBand: '#d9322c', wingStripe: '#f5c82e' },
+    f4ej:  { bodyBand: ['#2b6cb0', '#f2f4f7'], tailBand: '#f5c82e', wingStripe: '#d92b34' },
+    f4f:   { noseBand: ['#e87d2e', '#1e2226'], tailBand: '#e87d2e', wingStripe: '#f2f4f0' },
+    mig21: { noseBand: ['#d63232', '#f2f4f0'], sideStripe: '#d63232', tailBand: '#f5c82e' },
+    j7:    { noseBand: ['#d63232', '#f5c82e'], sideStripe: '#f5c82e', tailBand: '#d63232' },
+    f104:  { noseBand: ['#e8682c', '#f2f4f0'], bodyBand: ['#e8682c', '#1f2326'], tailBand: '#e8682c', wingStripe: '#e8682c' },
+    draken:{ bodyBand: ['#f2c835', '#2b63a8'], tailBand: '#f2c835', wingStripe: '#f2c835' },
+    f1:    { noseBand: ['#d9322c', '#f2f4f0'], tailBand: '#2b6cb0', wingStripe: '#f2c835' },
+    mirage3:{ noseBand: ['#2b5ea8', '#f2f4f7'], tailBand: '#d9322c', wingStripe: '#f2c835' },
+    f5e:   { noseBand: ['#d9322c', '#f2f4f0'], sideStripe: '#f5c82e', tailBand: '#d9322c' },
+    mig23: { noseBand: ['#d63232', '#f5c82e'], tailBand: '#d63232' },
+    // Tier 4–5 · Modern & Advanced Fighters
+    f16:   { noseBand: ['#d9322c', '#f2f4f7'], sideStripe: '#2b63a8', tailBand: '#d9322c', wingStripe: '#f2f4f7' },
+    f14:   { noseChecker: ['#1a1d21', '#f5c82e'], tailBand: '#f5c82e', wingStripe: '#f5c82e' },
+    f15:   { sideStripe: '#2b6cb0', tailBand: '#f5c82e', wingStripe: '#2b6cb0' },
+    f15j:  { sideStripe: '#d92b34', tailBand: '#2b6cb0', wingStripe: '#f2f4f7' },
+    f2a:   { noseBand: ['#f2f4f7', '#d92b34'], tailBand: '#f5c82e', wingStripe: '#f2f4f7' },
+    mig29: { sideStripe: '#2b6cb0', tailBand: '#d63232', wingStripe: '#f2f4f0' },
+    mig29g:{ noseBand: ['#f5c82e', '#1e2226'], tailBand: '#d9322c', wingStripe: '#f5c82e' },
+    su27:  { noseBand: ['#f2f4f7', '#2b6cb0'], sideStripe: '#3a90d6', tailBand: '#d63232', wingStripe: '#f2f4f7' },
+    mig31: { noseBand: ['#d63232', '#f2f4f7'], tailBand: '#d63232', wingStripe: '#d63232' },
+    j10:   { noseBand: ['#d63232', '#f5c82e'], sideStripe: '#f5c82e', tailBand: '#d63232' },
+    j15:   { noseBand: ['#f2f4f7', '#f5c82e'], sideStripe: '#2b6cb0', tailBand: '#f5c82e' },
+    j16:   { sideStripe: '#d63232', tailBand: '#f5c82e', wingStripe: '#d63232' },
+    viggen:{ bodyBand: ['#f2c835', '#2b63a8'], tailBand: '#f2c835', wingStripe: '#f2c835' },
+    gripen:{ noseBand: ['#2b63a8', '#f2c835'], tailBand: '#f2c835', wingStripe: '#2b63a8' },
+    gripenE:{ noseBand: ['#2b63a8', '#f2c835'], sideStripe: '#f2c835', tailBand: '#2b63a8', wingStripe: '#f2c835' },
+    typhoon:{ noseBand: ['#1e2226', '#d9322c'], sideStripe: '#f5c82e', tailBand: '#d9322c', wingStripe: '#f5c82e' },
+    mirage2000:{ sideStripe: '#2b5ea8', tailBand: '#d9322c', wingStripe: '#f2f4f7' },
+    tornado:{ noseBand: ['#e87d2e', '#1e2226'], tailBand: '#d9322c', wingStripe: '#e87d2e' },
+    rafale:{ noseBand: ['#2b5ea8', '#f2f4f7'], sideStripe: '#d9322c', tailBand: '#2b5ea8' },
+    fa18:  { noseChecker: ['#1c1f22', '#f5c82e'], sideStripe: '#d9322c', tailBand: '#f5c82e', wingStripe: '#f2f4f7' },
+    f22:   { sideStripe: '#95a5b2', tailBand: '#2b5ea8', wingStripe: '#d8e0e6' },
+    su57:  { pixelCamo: ['#435764', '#edf2f5', '#2a3842'] },
+    j20:   { sideStripe: '#d63232', tailBand: '#f5c82e', wingStripe: '#d63232' },
+    f35j:  { noseBand: ['#d92b34', '#f2f4f7'], tailBand: '#2b5ea8', wingStripe: '#f2f4f7' },
+    fs2020:{ noseBand: ['#2b63a8', '#f2c835'], sideStripe: '#f2c835', tailBand: '#2b63a8', wingStripe: '#f2c835' },
+    f35g:  { noseBand: ['#1e2226', '#d9322c'], tailBand: '#f5c82e', wingStripe: '#d9322c' },
+  };
+
+  function customStickerSpec(id, preset, col) {
+    const c = col || '#f5ce38';
+    if (!preset || preset === 'default') return planeStickers[id] ?? null;
+    if (preset === 'none') return null;
+    if (preset === 'pixel') return { pixelCamo: ['#435764', '#edf2f5', '#2a3842'] };
+    if (preset === 'checkered') return { noseChecker: ['#d9322c', c], bodyBand: ['#d9322c', c], tailBand: '#d9322c', wingStripe: c };
+    if (preset === 'shark') return { sharkMouth: true, noseBand: ['#d9322c', c], tailBand: c, wingStripe: c };
+    if (preset === 'lightning') return { noseBand: [c, '#f2f4f7'], sideStripe: c, lightningBolt: true, tailBand: c, wingStripe: c };
+    if (preset === 'invasion') return { invasionStripes: true, tailBand: c };
+    if (preset === 'ace') return { noseBand: [c, '#d9322c'], sideStripe: c, lightningBolt: true, tailBand: '#d9322c', wingStripe: c };
+    if (preset === 'tigers') return { tigerStripes: ['#1b1e22', c], tailBand: c, wingStripe: c };
+    return planeStickers[id] ?? null;
+  }
+
+  function addPlaneStickers(model, id, overrideSpec = undefined, xScale = 1) {
+    const st = overrideSpec === undefined ? planeStickers[id] : overrideSpec;
+    const secs = model.bodySections;
+    const prof = model.profile;
+    if (!st || !secs || !prof) return;
+    const sampleBody = zTarget => {
+      for (let i = 0; i < secs.length - 1; i++) {
+        const a = secs[i], b = secs[i + 1];
+        if ((zTarget <= a[2] && zTarget >= b[2]) || (zTarget >= a[2] && zTarget <= b[2])) {
+          const t = (zTarget - a[2]) / ((b[2] - a[2]) || 1);
+          return [0, a[1] + (b[1] - a[1]) * t, zTarget, a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t];
+        }
+      }
+      return secs[Math.floor(secs.length / 2)];
+    };
+    const pushStickerQuad = (pts, hex, wing = null) => {
+      const s = model.mesh.length;
+      for (const [px, py, pz] of pts) model.mesh.push([px * xScale, py, pz]);
+      model.faces.push([[s, s + 1, s + 2, s + 3], 0, wing, 'sticker', false, hex]);
+      model.faceColors.push(hex);
+    };
+    const addRingBand = (z1, z2, colA, colB = colA, checker = false) => {
+      const r1 = sampleBody(z1), r2 = sampleBody(z2);
+      const sides = 16;
+      const pad = 1.032;
+      const rows = checker ? 3 : 1;
+      for (let row = 0; row < rows; row++) {
+        const tA = row / rows, tB = (row + 1) / rows;
+        const mix = (a, b, t) => a + (b - a) * t;
+        const yA = mix(r1[1], r2[1], tA), zA = mix(z1, z2, tA), wA = mix(r1[3], r2[3], tA) * pad, hA = mix(r1[4], r2[4], tA) * pad;
+        const yB = mix(r1[1], r2[1], tB), zB = mix(z1, z2, tB), wB = mix(r1[3], r2[3], tB) * pad, hB = mix(r1[4], r2[4], tB) * pad;
+        for (let i = 0; i < sides; i++) {
+          const a0 = (i + 0.5) * Math.PI * 2 / sides;
+          const a1 = (i + 1.5) * Math.PI * 2 / sides;
+          const hex = checker ? ((i + row) % 2 === 0 ? colA : colB) : (i % 2 === 0 ? colA : colB);
+          pushStickerQuad([
+            [Math.cos(a0) * wA, yA + Math.sin(a0) * hA, zA],
+            [Math.cos(a0) * wB, yB + Math.sin(a0) * hB, zB],
+            [Math.cos(a1) * wB, yB + Math.sin(a1) * hB, zB],
+            [Math.cos(a1) * wA, yA + Math.sin(a1) * hA, zA],
+          ], hex);
+        }
+      }
+    };
+    const surfBody = (z, ang, pad = 1.034) => {
+      const r = sampleBody(z);
+      return [Math.cos(ang) * r[3] * pad, r[1] + Math.sin(ang) * r[4] * pad, z];
+    };
+    const interpWing = t => {
+      const w = prof.wing;
+      if (w.kink) {
+        const [kx, ky, kLead, kTrail] = w.kink;
+        const kinkT = (kx - w.rootX) / Math.max(1, w.tipX - w.rootX);
+        if (t <= kinkT) {
+          const u = t / Math.max(0.01, kinkT);
+          return [w.rootX + (kx - w.rootX) * u, w.rootY + (ky - w.rootY) * u, w.rootLeadZ + (kLead - w.rootLeadZ) * u, w.rootTrailZ + (kTrail - w.rootTrailZ) * u];
+        }
+        const u = (t - kinkT) / Math.max(0.01, 1 - kinkT);
+        return [kx + (w.tipX - kx) * u, ky + (w.tipY - ky) * u, kLead + (w.tipLeadZ - kLead) * u, kTrail + (w.tipTrailZ - kTrail) * u];
+      }
+      return [w.rootX + (w.tipX - w.rootX) * t, w.rootY + (w.tipY - w.rootY) * t, w.rootLeadZ + (w.tipLeadZ - w.rootLeadZ) * t, w.rootTrailZ + (w.tipTrailZ - w.rootTrailZ) * t];
+    };
+    const wingTopY = (t, baseY) => baseY + (1.75 * (1 - t) + 0.34 * t) * 0.58 + 0.08;
+    const [nose, tail] = prof.body;
+    // 0. Iconic Su-57 Digital Pixel Camo (matches real Su-57 054: white radome + dark blue-grey center body + stepped digital pixel border along wings & tails!)
+    if (st.pixelCamo) {
+      const [slateBlue, whiteCol, darkSlate] = st.pixelCamo;
+      // Clean white radome tip
+      addRingBand(nose - 0.8, nose - 10.5, whiteCol, whiteCol, false);
+      // Solid dark stealth blue-grey dorsal center fuselage behind cockpit with stepped pixel edges
+      const zStart = Math.min(10, (prof.canopyZ ?? 24) - 14);
+      const zEnd = tail + 4;
+      const zBands = 7;
+      for (let zi = 0; zi < zBands; zi++) {
+        const z0 = zStart + (zi / zBands) * (zEnd - zStart);
+        const z1 = zStart + ((zi + 1) / zBands) * (zEnd - zStart);
+        // Wide dark stealth blue-grey dorsal center strip
+        pushStickerQuad([
+          surfBody(z0, 0.35, 1.024), surfBody(z1, 0.35, 1.024),
+          surfBody(z1, Math.PI - 0.35, 1.024), surfBody(z0, Math.PI - 0.35, 1.024),
+        ], slateBlue);
+        // Stepped digital pixel teeth along left & right fuselage shoulders
+        if (zi % 2 === 0) {
+          for (const side of [-1, 1]) {
+            const aIn = side > 0 ? 0.35 : Math.PI - 0.35;
+            const aOut = side > 0 ? 0.08 : Math.PI - 0.08;
+            pushStickerQuad([
+              surfBody(z0, aIn, 1.026), surfBody(z1, aIn, 1.026),
+              surfBody(z1, aOut, 1.026), surfBody(z0, aOut, 1.026),
+            ], darkSlate);
+          }
+        }
+      }
+      // Iconic Su-57 wing pattern: inner dark blue-grey core -> stepped pixel border -> crisp white outer wing border!
+      if (prof.wing) {
+        const spanSteps = 6, chordSteps = 4;
+        for (const [side, wingKey] of [[-1, 'leftWing'], [1, 'rightWing']]) {
+          for (let si = 0; si < spanSteps; si++) {
+            const tA = 0.06 + (si / spanSteps) * 0.88;
+            const tB = 0.06 + ((si + 1) / spanSteps) * 0.88;
+            const a = interpWing(tA), b = interpWing(tB);
+            const yA = wingTopY(tA, a[1]), yB = wingTopY(tB, b[1]);
+            for (let ci = 0; ci < chordSteps; ci++) {
+              const c0 = ci / chordSteps, c1 = (ci + 1) / chordSteps;
+              const za0 = a[2] + (a[3] - a[2]) * c0, za1 = a[2] + (a[3] - a[2]) * c1;
+              const zb0 = b[2] + (b[3] - b[2]) * c0, zb1 = b[2] + (b[3] - b[2]) * c1;
+              // Dark slate-blue inner wing core + jagged stepped digital border transitioning to crisp white outer edge
+              const borderLine = 2.6 + ((ci * 2 + si) % 2 === 0 ? 0.9 : -0.4);
+              const col = si < borderLine - 0.6 ? slateBlue
+                : si < borderLine + 0.6 ? ((si + ci) % 2 === 0 ? darkSlate : whiteCol)
+                : whiteCol;
+              pushStickerQuad([
+                [side * a[0], yA, za0], [side * b[0], yB, zb0],
+                [side * b[0], yB, zb1], [side * a[0], yA, za1],
+              ], col, wingKey);
+            }
+          }
+        }
+      }
+      // Stepped dark digital pixel blocks on the twin canted vertical tails (like the photo!)
+      if (prof.vTail) {
+        const vt = prof.vTail;
+        const vxs = vt.twin ? [-vt.x, vt.x] : [0];
+        const lerpZ = (zBot, zTop, frac) => zBot + (zTop - zBot) * frac;
+        for (const vx of vxs) {
+          const cant = vt.twin ? Math.sign(vx) * (vt.cant ?? 0) : 0;
+          for (const side of [-1, 1]) {
+            const off = side * 0.66;
+            for (let r = 0; r < 4; r++) {
+              const f0 = 0.16 + r * 0.18, f1 = f0 + 0.18;
+              const y0 = vt.baseY + (vt.topY - vt.baseY) * f0, y1 = vt.baseY + (vt.topY - vt.baseY) * f1;
+              const zL0 = lerpZ(vt.leadZ, vt.tipLeadZ, f0), zL1 = lerpZ(vt.leadZ, vt.tipLeadZ, f1);
+              const zT0 = lerpZ(vt.trailZ, vt.tipTrailZ, f0), zT1 = lerpZ(vt.trailZ, vt.tipTrailZ, f1);
+              const split = r % 2 === 0 ? 0.35 : 0.55;
+              pushStickerQuad([
+                [vx + cant * f0 + off, y0, zL0 + (zT0 - zL0) * split],
+                [vx + cant * f1 + off, y1, zL1 + (zT1 - zL1) * split],
+                [vx + cant * f1 + off, y1, zT1],
+                [vx + cant * f0 + off, y0, zT0],
+              ], r % 2 === 0 ? darkSlate : slateBlue);
+            }
+          }
+        }
+      }
+    }
+    // 1. Nose checkerboard (e.g., P-51D Mustang red & yellow nose, F-14/F-4 black & yellow)
+    if (st.noseChecker) {
+      addRingBand(nose - 2, nose - 12, st.noseChecker[0], st.noseChecker[1], true);
+    }
+    // 2. Nose solid/dual color band
+    if (st.noseBand) {
+      addRingBand(nose - 2.5, nose - 9.5, st.noseBand[0], st.noseBand[0], false);
+      if (st.noseBand[1] && st.noseBand[1] !== st.noseBand[0]) {
+        addRingBand(nose - 9.8, nose - 13.5, st.noseBand[1], st.noseBand[1], false);
+      }
+    }
+    // 3. Conformal Flying Tigers / Phantom Shark Mouth nose art (curves flush along the rounded nose!)
+    if (st.sharkMouth) {
+      const zFront = nose - 2.2, zBack = nose - 17.5;
+      const surfPt = (z, ang, pad = 1.032) => {
+        const r = sampleBody(z);
+        return [Math.cos(ang) * r[3] * pad, r[1] + Math.sin(ang) * r[4] * pad, z];
+      };
+      const zSlices = 5;
+      const aBands = 3;
+      for (const side of [-1, 1]) {
+        const angOf = (frac) => {
+          // Sweep from just below mid-cheek (-0.12 rad) down around the lower jaw (-1.08 rad)
+          const raw = -0.10 - frac * 0.92;
+          return side > 0 ? raw : Math.PI - raw;
+        };
+        // Conformal red mouth panels wrapping tightly around the rounded fuselage nose
+        for (let zi = 0; zi < zSlices; zi++) {
+          const z0 = zFront + (zBack - zFront) * (zi / zSlices);
+          const z1 = zFront + (zBack - zFront) * ((zi + 1) / zSlices);
+          // Taper mouth narrower toward the rear corner of the smile
+          const fMax0 = 1 - (zi / zSlices) * 0.42;
+          const fMax1 = 1 - ((zi + 1) / zSlices) * 0.42;
+          for (let ai = 0; ai < aBands; ai++) {
+            const a00 = angOf((ai / aBands) * fMax0), a01 = angOf(((ai + 1) / aBands) * fMax0);
+            const a10 = angOf((ai / aBands) * fMax1), a11 = angOf(((ai + 1) / aBands) * fMax1);
+            pushStickerQuad([
+              surfPt(z0, a00, 1.032), surfPt(z1, a10, 1.032),
+              surfPt(z1, a11, 1.032), surfPt(z0, a01, 1.032),
+            ], '#c92626');
+          }
+        }
+        // Conformal white shark teeth hugging the upper & lower lip of the curved mouth
+        for (let t = 0; t < 4; t++) {
+          const u0 = (t + 0.08) / 4.2, u1 = (t + 0.84) / 4.2, uMid = (u0 + u1) * 0.5;
+          const z0 = zFront + (zBack - zFront) * u0;
+          const z1 = zFront + (zBack - zFront) * u1;
+          const zm = zFront + (zBack - zFront) * uMid;
+          const topA0 = angOf(0.06), topA1 = angOf(0.06), tipA = angOf(0.50 * (1 - uMid * 0.35));
+          pushStickerQuad([
+            surfPt(z0, topA0, 1.042), surfPt(z1, topA1, 1.042),
+            surfPt(zm, tipA, 1.042), surfPt(z0, angOf(0.18), 1.042),
+          ], '#f7f8f5');
+        }
+        // Painted white & black shark eye sitting flush above the mouth
+        const zEye0 = zFront + (zBack - zFront) * 0.32, zEye1 = zFront + (zBack - zFront) * 0.56;
+        const eyeTop = side > 0 ? 0.38 : Math.PI - 0.38;
+        const eyeBot = side > 0 ? 0.14 : Math.PI - 0.14;
+        pushStickerQuad([
+          surfPt(zEye0, eyeTop, 1.038), surfPt(zEye1, eyeTop, 1.038),
+          surfPt(zEye1, eyeBot, 1.038), surfPt(zEye0, eyeBot, 1.038),
+        ], '#f7f8f5');
+        const zPup0 = zFront + (zBack - zFront) * 0.38, zPup1 = zFront + (zBack - zFront) * 0.50;
+        const pupTop = side > 0 ? 0.31 : Math.PI - 0.31;
+        const pupBot = side > 0 ? 0.19 : Math.PI - 0.19;
+        pushStickerQuad([
+          surfPt(zPup0, pupTop, 1.046), surfPt(zPup1, pupTop, 1.046),
+          surfPt(zPup1, pupBot, 1.046), surfPt(zPup0, pupBot, 1.046),
+        ], '#181b1e');
+      }
+    }
+    // 4. Rear fuselage ID / racing bands or authentic 5-band WWII D-Day Invasion Stripes
+    if (st.invasionStripes) {
+      const midZ = tail + 20;
+      const cols = ['#f5f6f2', '#1a1d21', '#f5f6f2', '#1a1d21', '#f5f6f2'];
+      for (let i = 0; i < cols.length; i++) {
+        addRingBand(midZ - i * 2.4, midZ - (i + 1) * 2.4 + 0.1, cols[i], cols[i], false);
+      }
+      if (prof.wing) {
+        for (const [side, wingKey] of [[-1, 'leftWing'], [1, 'rightWing']]) {
+          for (let i = 0; i < cols.length; i++) {
+            const a = interpWing(0.24 + i * 0.055), b = interpWing(0.24 + (i + 1) * 0.055);
+            pushStickerQuad([
+              [side * a[0], a[1] + 0.94, a[2] - 0.4], [side * b[0], b[1] + 0.94, b[2] - 0.4],
+              [side * b[0], b[1] + 0.94, b[3] + 0.8], [side * a[0], a[1] + 0.94, a[3] + 0.8],
+            ], cols[i], wingKey);
+          }
+        }
+      }
+    } else if (st.bodyBand) {
+      const midZ = tail + 14;
+      addRingBand(midZ + 5.2, midZ + 1.8, st.bodyBand[0], st.bodyBand[0], false);
+      addRingBand(midZ + 1.4, midZ - 1.6, st.bodyBand[1], st.bodyBand[1], false);
+    }
+    // 4b. Diagonal Tiger Stripes wrapping conformally across nose & fuselage
+    if (st.tigerStripes) {
+      const [darkC, brightC] = st.tigerStripes;
+      for (let s = 0; s < 6; s++) {
+        const zA = nose - 5 - s * 11, zB = zA - 4.2;
+        const col = s % 2 === 0 ? darkC : brightC;
+        for (const side of [-1, 1]) {
+          const aTop = side > 0 ? 0.55 : Math.PI - 0.55;
+          const aMid = side > 0 ? 0.05 : Math.PI - 0.05;
+          const aBot = side > 0 ? -0.45 : Math.PI + 0.45;
+          pushStickerQuad([surfBody(zA, aTop), surfBody(zB, aTop), surfBody(zB - 3.2, aMid), surfBody(zA - 3.2, aMid)], col);
+          pushStickerQuad([surfBody(zA - 3.2, aMid), surfBody(zB - 3.2, aMid), surfBody(zB - 6.0, aBot), surfBody(zA - 6.0, aBot)], col);
+        }
+      }
+    }
+    // 5. Sleek tapered conformal side racing flash / jagged lightning bolt along fuselage flanks
+    if (st.sideStripe) {
+      const zStart = nose * 0.44, zEnd = tail + 11;
+      const segs = st.lightningBolt ? 4 : 3;
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < segs; i++) {
+          const t0 = i / segs, t1 = (i + 1) / segs;
+          const z0 = zStart + (zEnd - zStart) * t0, z1 = zStart + (zEnd - zStart) * t1;
+          const zig0 = st.lightningBolt ? (i % 2 === 0 ? 0.14 : -0.10) : 0.08 * (1 - t0);
+          const zig1 = st.lightningBolt ? ((i + 1) % 2 === 0 ? 0.14 : -0.10) : 0.08 * (1 - t1);
+          const thick0 = 0.22 * (1 - t0 * 0.55), thick1 = 0.22 * (1 - t1 * 0.55);
+          const aTop0 = side > 0 ? zig0 + thick0 : Math.PI - (zig0 + thick0);
+          const aBot0 = side > 0 ? zig0 - thick0 : Math.PI - (zig0 - thick0);
+          const aTop1 = side > 0 ? zig1 + thick1 : Math.PI - (zig1 + thick1);
+          const aBot1 = side > 0 ? zig1 - thick1 : Math.PI - (zig1 - thick1);
+          pushStickerQuad([
+            surfBody(z0, aTop0), surfBody(z1, aTop1),
+            surfBody(z1, aBot1), surfBody(z0, aBot0),
+          ], st.sideStripe);
+        }
+      }
+    }
+    // 6. Swept angled squadron tail flash with crisp accent pinstripe (not a plain square!)
+    if (st.tailBand && prof.vTail) {
+      const vt = prof.vTail;
+      const vxs = vt.twin ? [-vt.x, vt.x] : [0];
+      const lerpZ = (zBot, zTop, frac) => zBot + (zTop - zBot) * frac;
+      const fLead1 = 0.60, fLead2 = 0.84, fTrail1 = 0.52, fTrail2 = 0.76;
+      const yL1 = vt.baseY + (vt.topY - vt.baseY) * fLead1, yL2 = vt.baseY + (vt.topY - vt.baseY) * fLead2;
+      const yT1 = vt.baseY + (vt.topY - vt.baseY) * fTrail1, yT2 = vt.baseY + (vt.topY - vt.baseY) * fTrail2;
+      const zL1 = lerpZ(vt.leadZ, vt.tipLeadZ, fLead1), zL2 = lerpZ(vt.leadZ, vt.tipLeadZ, fLead2);
+      const zT1 = lerpZ(vt.trailZ, vt.tipTrailZ, fTrail1), zT2 = lerpZ(vt.trailZ, vt.tipTrailZ, fTrail2);
+      for (const vx of vxs) {
+        const cant = vt.twin ? Math.sign(vx) * (vt.cant ?? 0) : 0;
+        for (const side of [-1, 1]) {
+          const off = side * 0.68;
+          pushStickerQuad([
+            [vx + cant * fLead1 + off, yL1, zL1], [vx + cant * fLead2 + off, yL2, zL2],
+            [vx + cant * fTrail2 + off, yT2, zT2], [vx + cant * fTrail1 + off, yT1, zT1],
+          ], st.tailBand);
+          // Thin crisp white/light trim pinstripe right beneath the angled tail flash
+          pushStickerQuad([
+            [vx + cant * (fLead1 - 0.05) + off, yL1 - 0.9, lerpZ(vt.leadZ, vt.tipLeadZ, fLead1 - 0.05)],
+            [vx + cant * fLead1 + off, yL1 - 0.1, zL1],
+            [vx + cant * fTrail1 + off, yT1 - 0.1, zT1],
+            [vx + cant * (fTrail1 - 0.05) + off, yT1 - 0.9, lerpZ(vt.trailZ, vt.tipTrailZ, fTrail1 - 0.05)],
+          ], '#eef2f5');
+        }
+      }
+    }
+    // 7. Swept wingtip tactical chevron flash (angled to match wing sweep!)
+    if (st.wingStripe && prof.wing) {
+      const a = interpWing(0.68), b = interpWing(0.84);
+      const midA = a[2] + (a[3] - a[2]) * 0.42;
+      const midB = b[2] + (b[3] - b[2]) * 0.68;
+      for (const [side, wingKey] of [[-1, 'leftWing'], [1, 'rightWing']]) {
+        pushStickerQuad([
+          [side * a[0], a[1] + 0.94, a[2] - 0.4],
+          [side * b[0], b[1] + 0.94, b[2] - 0.4],
+          [side * b[0], b[1] + 0.94, midB],
+          [side * a[0], a[1] + 0.94, midA],
+        ], st.wingStripe, wingKey);
+      }
+    }
+  }
+
+  function rebuildSwingSets(model) {
+    if (!model?.swingPivotX) return;
+    model.swingLeftSet = new Set([4]);
+    model.swingRightSet = new Set([5]);
+    for (const [indices, , wing] of model.faces) {
+      if (wing === 'leftWing') for (const idx of indices) model.swingLeftSet.add(idx);
+      else if (wing === 'rightWing') for (const idx of indices) model.swingRightSet.add(idx);
+    }
+  }
+
+  function applyCustomStickers(id, paint = liveries[id]) {
+    const model = airframes[id];
+    if (!model || model.baseMeshLen === undefined) return;
+    model.mesh.length = model.baseMeshLen;
+    model.faces.length = model.baseFaceLen;
+    model.faceColors.length = model.baseFaceLen;
+    const spec = customStickerSpec(id, paint?.sticker ?? 'none', paint?.stickerColor ?? '#f5ce38');
+    addPlaneStickers(model, id, spec, model.spanScale ?? 1);
+    rebuildSwingSets(model);
+  }
+
+  // Per-plane gun port positions (local model coordinates before span scaling) — iconic 3+3 nose holes on Sabres, wing guns on WWII props, rotary ports on jets!
+  function buildGunPorts(id, model) {
+    const prof = model.profile;
+    const [nose] = prof.body;
+    const w = prof.wing;
+    const wx = frac => w.rootX + (w.tipX - w.rootX) * frac;
+    const wy = frac => w.rootY + (w.tipY - w.rootY) * frac;
+    const wz = frac => w.rootLeadZ + (w.tipLeadZ - w.rootLeadZ) * frac;
+    if (id === 'f86' || id === 'f86jp' || id === 'cl13') {
+      // Iconic F-86 Sabre: 3 staggered .50 cal gun port holes on BOTH sides of the nose!
+      return [
+        [-6.6, 5.4, nose - 10], [-6.8, 3.8, nose - 13.5], [-6.6, 2.2, nose - 17],
+        [ 6.6, 5.4, nose - 10], [ 6.8, 3.8, nose - 13.5], [ 6.6, 2.2, nose - 17],
+      ];
+    }
+    if (id === 'p51' || id === 'f4u' || id === 'p40') {
+      // 6x .50 cal M2 Browning wing-mounted ports (3 per wing leading edge)
+      return [
+        [-wx(0.32), wy(0.32), wz(0.32)], [-wx(0.42), wy(0.42), wz(0.42)], [-wx(0.52), wy(0.52), wz(0.52)],
+        [ wx(0.32), wy(0.32), wz(0.32)], [ wx(0.42), wy(0.42), wz(0.42)], [ wx(0.52), wy(0.52), wz(0.52)],
+      ];
+    }
+    if (id === 'me262') {
+      // Iconic 4x 30mm MK 108 nose cannons
+      return [[-3.2, 5.2, nose - 6], [-2.2, 2.6, nose - 7], [2.2, 2.6, nose - 7], [3.2, 5.2, nose - 6]];
+    }
+    if (id === 'mig15' || id === 'j5') {
+      // 3 lower-nose cannons (2x 23mm left + 1x 37mm right)
+      return [[-3.2, 0.2, nose - 8], [-1.4, -0.3, nose - 9], [2.6, 0.0, nose - 8.5]];
+    }
+    if (id === 'f9f5' || id === 'j29') {
+      // 4x 20mm nose cannons (2 per side)
+      return [[-4.8, 3.2, nose - 9], [-4.2, 1.8, nose - 11], [4.2, 1.8, nose - 11], [4.8, 3.2, nose - 9]];
+    }
+    if (prof.prop) {
+      // Twin wing-root / cowling guns (Zero, Yak-3, Bf 109, Fw 190, J 22)
+      return [[-wx(0.24), wy(0.24), wz(0.24)], [wx(0.24), wy(0.24), wz(0.24)], [-2.6, 6.2, nose - 12], [2.6, 6.2, nose - 12]];
+    }
+    if (id === 'f4' || id === 'f4ej' || id === 'f4f') {
+      // M61A1 Vulcan chin gun fairing right under the nose
+      return [[0, 0.4, nose - 11]];
+    }
+    if (id === 'f16' || id === 'f2a' || id === 'mig29' || id === 'mig29g' || id === 'f14') {
+      // Left LERX / cheek rotary or 30mm cannon port
+      return [[-prof.body[2] * 0.92, 5.2, nose * 0.34]];
+    }
+    if (id === 'f15' || id === 'f15j' || id === 'f22' || id === 'su27' || id === 'su57' || id === 'j15' || id === 'j16') {
+      // Right wing-root / LERX cannon port
+      return [[prof.body[2] * 0.98, 5.2, nose * 0.30]];
+    }
+    // Single ventral/lower-side cannon port (MiG-21, J-7, Gripen, Typhoon, J-10, J-20, F-35, F-104, etc.)
+    return [[prof.body[2] * 0.65, 1.4, nose * 0.38]];
+  }
+
+  function addGunPortGeometry(model, ports, xScale) {
+    const secs = model.bodySections;
+    const sampleBody = zTarget => {
+      if (!secs?.length) return [0, 4, zTarget, 6, 5];
+      for (let i = 0; i < secs.length - 1; i++) {
+        const a = secs[i], b = secs[i + 1];
+        if ((zTarget <= a[2] && zTarget >= b[2]) || (zTarget >= a[2] && zTarget <= b[2])) {
+          const t = (zTarget - a[2]) / ((b[2] - a[2]) || 1);
+          return [0, a[1] + (b[1] - a[1]) * t, zTarget, a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t];
+        }
+      }
+      return secs[Math.floor(secs.length / 2)];
+    };
+    const isWingPort = (x, z) => Math.abs(x) > (model.profile?.body?.[2] ?? 9) * 1.15;
+    model.gunPorts = [];
+    for (const [rawX, rawY, rawZ] of ports) {
+      const wingMounted = isWingPort(rawX, rawZ);
+      if (wingMounted) {
+        // Wing leading-edge gun port flush right on the wing edge
+        const gx = rawX * xScale, gy = rawY, gz = rawZ + 0.18;
+        model.gunPorts.push([gx, gy, gz]);
+        const r = 0.68, sides = 8, holeIdx = [];
+        for (let i = 0; i < sides; i++) {
+          const a = i * Math.PI * 2 / sides;
+          model.mesh.push([gx + Math.cos(a) * r, gy + Math.sin(a) * r * 0.72, gz]);
+          holeIdx.push(model.mesh.length - 1);
+        }
+        model.faces.push([holeIdx, 4, rawX < 0 ? 'leftWing' : 'rightWing', 'gunport', false, '#111417']);
+        model.faceColors.push('#111417');
+      } else {
+        // Conformal fuselage/nose gun port wrapped flush onto the exact curved body ellipse!
+        const sec = sampleBody(rawZ);
+        const cy = sec[1], rx = sec[3], ry = sec[4];
+        const dyClamped = clamp((rawY - cy) / Math.max(1, ry), -0.85, 0.85);
+        const baseAng = rawX === 0
+          ? -Math.PI / 2
+          : (rawX > 0 ? Math.asin(dyClamped) : Math.PI - Math.asin(dyClamped));
+        const cx = Math.cos(baseAng) * rx * 1.028 * xScale;
+        const py = cy + Math.sin(baseAng) * ry * 1.028;
+        model.gunPorts.push([cx, py, rawZ]);
+        const dAng = 0.14, dZ = 0.95, sides = 8, holeIdx = [];
+        for (let i = 0; i < sides; i++) {
+          const a = i * Math.PI * 2 / sides;
+          const zPt = rawZ + Math.cos(a) * dZ;
+          const sPt = sampleBody(zPt);
+          const angPt = baseAng + Math.sin(a) * dAng;
+          model.mesh.push([
+            Math.cos(angPt) * sPt[3] * 1.028 * xScale,
+            sPt[1] + Math.sin(angPt) * sPt[4] * 1.028,
+            zPt,
+          ]);
+          holeIdx.push(model.mesh.length - 1);
+        }
+        model.faces.push([holeIdx, 4, null, 'gunport', false, '#111417']);
+        model.faceColors.push('#111417');
+      }
+    }
+  }
+
+  for (const [id, ratio] of Object.entries(spanRatios)) {
+  const model = airframes[id];
+  const lengths = model.mesh.map(point => point[2]);
+  const length = Math.max(...lengths) - Math.min(...lengths);
+  const span = model.mesh[5][0] - model.mesh[4][0];
+  const scale = ratio * length / span;
+  model.mesh = model.mesh.map(([x, y, z]) => [x * scale, y, z]);
+  model.engines = model.engines.map(x => x * scale);
+  model.nozzles = model.nozzles.map(({ point: [x, y, z], radius }) => ({ point: [x * scale, y, z], radius }));
+  model.swingPivotX *= scale;
+  model.spanScale = scale;
+  addGunPortGeometry(model, buildGunPorts(id, model), scale);
+  model.baseMeshLen = model.mesh.length;
+  model.baseFaceLen = model.faces.length;
+  rebuildSwingSets(model);
+  const gs = gearSpecs[id];
+  if (gs) {
+    model.gear = {
+      nose: [0, 0, gs.noseZ],
+      mainX: gs.mainX * Math.min(1.15, Math.max(0.85, scale)),
+      mainZ: gs.mainZ,
+      drop: gs.drop,
+      noseDrop: gs.noseDrop ?? gs.drop,
+      taildragger: Boolean(gs.taildragger),
+      wheelR: gs.wheelR ?? 3.0,
+      noseWheelR: gs.noseWheelR ?? 2.3,
+    };
+  } else {
+    model.gear.mainX *= scale;
+    model.gear.drop = 11.4;
+    model.gear.noseDrop = 11.4;
+    model.gear.wheelR = 3.0;
+    model.gear.noseWheelR = 2.3;
+  }
+  model.flapSet = new Set(model.flapVertices);
+  model.aileronLeftSet = new Set(model.aileronLeft);
+  model.aileronRightSet = new Set(model.aileronRight);
+  model.rudderSet = new Set(model.rudderVertices);
+  model.elevLeftSet = new Set(model.elevLeft);
+  model.elevRightSet = new Set(model.elevRight);
+  model.canardLeftSet = new Set(model.canardLeft);
+  model.canardRightSet = new Set(model.canardRight);
+}
+
+function planeGearClearance(id = selectedJet) {
+  const g = airframes[id]?.gear;
+  if (!g) return gearClearance;
+  return ((g.drop ?? 11.4) + (g.wheelR ?? 3.0) * 1.15) * playerModelScale;
+}
+
+const techTrees = {
+  USA: [['p51', 'f4u'], ['f86', 'f9f5'], ['f4'], ['f16', 'f14'], ['f15', 'f22']],
+  'Soviet Union': [['yak3'], ['mig15'], ['mig21'], ['mig29'], ['su27', 'mig31', 'su57']],
+  China: [['p40'], ['j5'], ['j7'], ['j10'], ['j15', 'j16', 'j20']],
+  Japan: [['a6m5'], ['f86jp'], ['f1'], ['f4ej'], ['f2a', 'f15j', 'f35j']],
+  Sweden: [['j22'], ['j29'], ['draken'], ['viggen'], ['gripen', 'gripenE', 'fs2020']],
+  Germany: [['bf109', 'fw190'], ['me262', 'cl13'], ['f104'], ['f4f', 'mig29g'], ['typhoon', 'f35g']],
+};
+const aircraftInfo = Object.fromEntries(Object.entries(techTrees).flatMap(([nation, tiers]) =>
+  tiers.flatMap((ids, index) => ids.map(id => [id, { nation, tier: index + 1 }]))));
+const guestAircraft = { ir_f14: ['f14','Iran'], ua_su27: ['su27','Ukraine'], sa_f15: ['f15','Saudi Arabia'] };
+for (const [id, [model, nation]] of Object.entries(guestAircraft)) {
+  airframes[id] = airframes[model];
+  aircraftInfo[id] = { nation, tier: aircraftInfo[model].tier, opponentOnly: true };
+}
+const extraOpponents = {
+  mirage3: ['France', 3], f5e: ['Iran', 3], mig23: ['Syria', 3],
+  mirage2000: ['France', 4], tornado: ['UK', 4],
+  rafale: ['France', 5], fa18: ['Australia', 5],
+};
+for (const [id, [nation, tier]] of Object.entries(extraOpponents)) {
+  aircraftInfo[id] = { nation, tier, opponentOnly: true };
+}
+
+function opponentPool(id) {
+  const { nation, tier } = aircraftInfo[id];
+  return Object.keys(aircraftInfo).filter(other => aircraftInfo[other].nation !== nation && aircraftInfo[other].tier === tier
+    && airframes[other] !== airframes[id]);
+}
+
+const guns = {
+  rapid: { name: 'Rapid cannon', interval: 0.085, speed: 1600, damage: 1, weight: 1, ammo: 540, heat: 0.022, cool: 0.26 },
+  cannon: { name: 'Light cannon', interval: 0.18, speed: 1770, damage: 2, weight: 1.6, ammo: 260, heat: 0.048, cool: 0.24 },
+  heavy: { name: 'Heavy cannon', interval: 0.33, speed: 1420, damage: 3, weight: 2.3, ammo: 160, heat: 0.095, cool: 0.21 },
+};
+const missileTypes = {
+  aim9e: { name: 'AIM-9E', lockTime: 2.1, speed: 780, turn: 1.9, damage: 7, reload: 1.25 },
+  aim9l: { name: 'AIM-9L', lockTime: 1.4, speed: 900, turn: 2.6, damage: 8, reload: 0.7 },
+  aim9x: { name: 'AIM-9X', lockTime: 1.1, speed: 960, turn: 3.5, damage: 9, reload: 0.6 },
+  aim54: { name: 'AIM-54', lockTime: 1.75, speed: 1020, turn: 2.2, damage: 10, reload: 1.05 },
+  r3s: { name: 'R-3S', lockTime: 2.2, speed: 750, turn: 1.8, damage: 7, reload: 1.35 },
+  r73: { name: 'R-73', lockTime: 1.25, speed: 920, turn: 3.1, damage: 8, reload: 0.65 },
+  r33: { name: 'R-33', lockTime: 1.85, speed: 1080, turn: 2.1, damage: 11, reload: 1.15 },
+  pl10: { name: 'PL-10', lockTime: 1.2, speed: 940, turn: 3.2, damage: 9, reload: 0.6 },
+  aam3: { name: 'AAM-3', lockTime: 1.25, speed: 930, turn: 3.1, damage: 9, reload: 0.65 },
+  irist: { name: 'IRIS-T', lockTime: 1.15, speed: 950, turn: 3.4, damage: 9, reload: 0.6 },
+};
+// Fact-checked aircraft specs: [topKmh, reference, hull, agility, gun, ammo, missiles, missileKey, wepCap, wepCool, flares, gunReload, missileReload, hasAfterburner, accel]
+// Accurate turn rates: WWII props turn tightest (2.06–2.65), early jets solid (1.46–2.02), pencil/heavy interceptors turn widest (0.82–1.32), modern & 5th-gen jets balanced/super-maneuverable (1.42–2.18)
+const flightProfiles = {
+  // Tier 3 · Early Supersonics (pencil jets & heavy interceptors turn noticeably slower!)
+  f104:       [2137, '2,137 km/h · Mach 2.0',  6, 0.88, 'rapid',  725, 4, 'aim9e', 60, 28, 24, 13, 22, true, 0.50],
+  f4:         [2370, '2,370 km/h · Mach 2.23', 8, 1.06, 'rapid',  639, 4, 'aim9e', 55, 32, 24, 14, 24, true, 0.46],
+  f4ej:       [2370, '2,370 km/h · Mach 2.2',  8, 1.10, 'rapid',  639, 4, 'aim9l', 60, 29, 32, 13, 21, true, 0.47],
+  f4f:        [2370, '2,370 km/h · Mach 2.2',  8, 1.15, 'rapid',  639, 4, 'aim9l', 60, 28, 36, 13, 20, true, 0.48],
+  mig23:      [2499, '2,499 km/h · Mach 2.35', 7, 1.12, 'cannon', 200, 4, 'r3s',   60, 30, 24, 13, 24, true, 0.49],
+  mig21:      [2175, '2,175 km/h · Mach 2.05', 6, 1.26, 'cannon', 200, 4, 'r3s',   45, 32, 16, 12, 25, true, 0.48],
+  f1:         [1700, '1,700 km/h · Mach 1.6',  6, 1.30, 'rapid',  750, 4, 'aim9e', 55, 28, 24, 13, 22, true, 0.42],
+  j7:         [2175, '2,175 km/h · Mach 2.0',  5, 1.32, 'cannon', 120, 4, 'r3s',   45, 30, 18, 11, 24, true, 0.47],
+  mirage3:    [2350, '2,350 km/h · Mach 2.2',  5, 1.48, 'cannon', 250, 2, 'aim9e', 50, 30, 16, 12, 24, true, 0.45],
+  draken:     [2125, '2,125 km/h · Mach 2.0',  5, 1.56, 'cannon', 200, 4, 'aim9e', 50, 29, 20, 12, 23, true, 0.46],
+  f5e:        [1700, '1,700 km/h · Mach 1.6',  5, 1.84, 'rapid',  560, 2, 'aim9e', 50, 26, 20, 12, 22, true, 0.44],
+  // Tier 4–5 · Modern, Advanced & 5th-Gen Fighters
+  mig31:      [3000, '3,000 km/h · Mach 2.83', 8, 0.82, 'cannon', 260, 6, 'r33',   80, 28, 48, 15, 26, true, 0.55],
+  tornado:    [2338, '2,338 km/h · Mach 2.2',  8, 1.14, 'cannon', 360, 4, 'aim9l', 65, 28, 44, 14, 21, true, 0.52],
+  f14:        [2485, '2,485 km/h · Mach 2.34', 7, 1.42, 'rapid',  675, 6, 'aim54', 70, 28, 52, 14, 24, true, 0.56],
+  f15:        [2655, '2,655 km/h · Mach 2.5',  7, 1.58, 'rapid',  940, 8, 'aim9l', 75, 26, 60, 15, 20, true, 0.67],
+  f15j:       [2655, '2,655 km/h · Mach 2.5',  7, 1.60, 'rapid',  940, 8, 'aam3',  75, 25, 60, 14, 19, true, 0.67],
+  j15:        [2550, '2,550 km/h · Mach 2.4',  8, 1.58, 'heavy',  150, 6, 'r73',   70, 27, 54, 13, 19, true, 0.60],
+  j16:        [2125, '2,125 km/h · Mach 2.0',  7, 1.62, 'heavy',  150, 8, 'pl10',  75, 25, 64, 13, 18, true, 0.58],
+  su27:       [2500, '2,500 km/h · Mach 2.35', 8, 1.66, 'heavy',  150, 6, 'r73',   75, 26, 56, 13, 19, true, 0.63],
+  viggen:     [2231, '2,231 km/h · Mach 2.1',  7, 1.68, 'heavy',  150, 6, 'aim9l', 65, 26, 38, 13, 20, true, 0.56],
+  fa18:       [1915, '1,915 km/h · Mach 1.8',  8, 1.74, 'rapid',  578, 6, 'aim9l', 65, 25, 48, 13, 20, true, 0.54],
+  mirage2000: [2336, '2,336 km/h · Mach 2.2',  6, 1.82, 'cannon', 250, 4, 'aim9l', 55, 26, 32, 12, 20, true, 0.57],
+  mig29:      [2400, '2,400 km/h · Mach 2.25', 6, 1.84, 'heavy',  150, 4, 'r73',   55, 26, 32, 13, 19, true, 0.65],
+  mig29g:     [2400, '2,400 km/h · Mach 2.25', 6, 1.85, 'heavy',  150, 6, 'r73',   58, 25, 40, 13, 18, true, 0.65],
+  f16:        [2120, '2,120 km/h · Mach 2.0',  5, 1.92, 'rapid',  511, 4, 'aim9l', 55, 25, 36, 12, 20, true, 0.64],
+  f2a:        [2124, '2,124 km/h · Mach 2.0',  6, 1.96, 'rapid',  511, 6, 'aam3',  65, 24, 48, 12, 18, true, 0.62],
+  rafale:     [1912, '1,912 km/h · Mach 1.8',  7, 1.96, 'heavy',  125, 6, 'pl10',  70, 24, 52, 12, 18, true, 0.62],
+  j10:        [2327, '2,327 km/h · Mach 2.2',  5, 1.98, 'cannon', 200, 4, 'pl10',  60, 24, 40, 12, 18, true, 0.61],
+  gripen:     [2130, '2,130 km/h · Mach 2.0',  5, 1.98, 'cannon', 120, 6, 'irist', 55, 24, 36, 11, 19, true, 0.58],
+  typhoon:    [2125, '2,125 km/h · Mach 2.0',  7, 2.02, 'cannon', 150, 6, 'irist', 70, 24, 52, 12, 19, true, 0.68],
+  gripenE:    [2130, '2,130 km/h · Mach 2.0',  6, 2.04, 'cannon', 120, 8, 'irist', 70, 23, 60, 11, 17, true, 0.63],
+  // New Top-Tier 5th-Gen Stealth & Thrust-Vectoring Fighters
+  f35j:       [1930, '1,930 km/h · Mach 1.6',  8, 1.82, 'rapid',  180, 8, 'aam3',  70, 24, 60, 12, 18, true, 0.66],
+  f35g:       [1930, '1,930 km/h · Mach 1.6',  8, 1.82, 'rapid',  180, 8, 'irist', 70, 24, 60, 12, 18, true, 0.66],
+  j20:        [2125, '2,125 km/h · Mach 2.0',  8, 1.94, 'cannon', 200, 8, 'pl10',  75, 24, 64, 12, 17, true, 0.69],
+  fs2020:     [2130, '2,130 km/h · Mach 2.0',  7, 2.10, 'cannon', 150, 8, 'irist', 72, 23, 60, 11, 17, true, 0.68],
+  su57:       [2135, '2,135 km/h · Mach 2.0',  8, 2.16, 'heavy',  150, 8, 'r73',   78, 24, 64, 12, 17, true, 0.71],
+  f22:        [2414, '2,414 km/h · Mach 2.25', 8, 2.18, 'rapid',  480, 8, 'aim9x', 80, 23, 64, 12, 17, true, 0.72],
+  // Tier 1 · WWII Prop Fighters (tightest turn rates in the game!)
+  f4u:        [718,  '718 km/h · 446 mph', 6, 2.14, 'rapid',  2350, 0, null, 45, 25, 0, 12, 0, false, 0.24],
+  p51:        [703,  '703 km/h · 437 mph', 5, 2.20, 'rapid',  1880, 0, null, 45, 26, 0, 12, 0, false, 0.25],
+  fw190:      [686,  '686 km/h · 426 mph', 6, 2.12, 'heavy',   480, 0, null, 45, 25, 0, 12, 0, false, 0.26],
+  yak3:       [655,  '655 km/h · 407 mph', 4, 2.48, 'cannon',  340, 0, null, 40, 24, 0, 11, 0, false, 0.27],
+  bf109:      [640,  '640 km/h · 398 mph', 5, 2.25, 'cannon',  500, 0, null, 42, 25, 0, 12, 0, false, 0.26],
+  p40:        [582,  '582 km/h · 362 mph', 6, 2.06, 'rapid',  1410, 0, null, 45, 26, 0, 12, 0, false, 0.21],
+  j22:        [575,  '575 km/h · 357 mph', 5, 2.28, 'rapid',  1000, 0, null, 42, 25, 0, 11, 0, false, 0.22],
+  a6m5:       [565,  '565 km/h · 351 mph', 4, 2.65, 'cannon',  450, 0, null, 40, 24, 0, 11, 0, false, 0.23],
+  // Tier 2 · Early Subsonic Jets (good turners except heavy Me 262)
+  me262:      [870,  '870 km/h · 541 mph',   7, 1.46, 'heavy',   360, 0, null, 0,  0,  0, 13, 0, false, 0.26],
+  f9f5:       [932,  '932 km/h · 579 mph',   7, 1.80, 'cannon',  760, 0, null, 0,  0,  0, 13, 0, false, 0.29],
+  j29:        [1060, '1,060 km/h · 659 mph', 6, 1.78, 'cannon',  720, 0, null, 0,  0,  0, 12, 0, false, 0.30],
+  mig15:      [1076, '1,076 km/h · 668 mph', 6, 1.94, 'heavy',   200, 0, null, 0,  0,  0, 12, 0, false, 0.34],
+  f86jp:      [1102, '1,102 km/h · 685 mph', 6, 1.96, 'rapid',  1800, 0, null, 0,  0,  0, 13, 0, false, 0.31],
+  f86:        [1106, '1,106 km/h · 687 mph', 6, 1.90, 'rapid',  1800, 0, null, 0,  0,  0, 13, 0, false, 0.32],
+  cl13:       [1118, '1,118 km/h · 695 mph', 6, 1.92, 'rapid',  1800, 0, null, 0,  0,  0, 13, 0, false, 0.34],
+  j5:         [1145, '1,145 km/h · 711 mph', 6, 2.02, 'heavy',   200, 0, null, 45, 28, 0, 12, 0, true,  0.35],
+};
+
+function statsFor(id) {
+  const baseId = guestAircraft[id]?.[0] ?? id;
+  const [topKmh, reference, hull, agility, gun, ammo, missiles, missileKey, wepCap, wepCool, flares, gunReload, missileReload, hasAfterburner, accel] = flightProfiles[baseId];
+  const gSpec = guns[gun];
+  const isProp = Boolean(airframes[baseId]?.prop);
+  let speed, wepBoost;
+  if (isProp) {
+    // Slower, authentic prop-plane flight pacing (~340–450 km/h cruise, up to ~500 km/h on WEP)
+    speed = Math.round((topKmh * 0.62) / 3.6);
+    wepBoost = Math.round((topKmh * 0.08) / 3.6);
+  } else if (topKmh <= 1160) {
+    // Early subsonic jets (853–1,145 km/h, never supersonic in level flight)
+    speed = Math.round((topKmh * (hasAfterburner ? 0.91 : 0.98)) / 3.6);
+    wepBoost = hasAfterburner ? Math.round((topKmh * 0.09) / 3.6) : 0;
+  } else {
+    // Supersonic jets: high subsonic / low supersonic at mil power, punch past Mach 1 (340 m/s = 1,225 km/h) on AB
+    speed = Math.round(304 + (topKmh - 1600) * 0.044);
+    wepBoost = Math.round(82 + (topKmh - 1600) * 0.078);
+  }
+  // Distinct per-plane barrel thermal capacity, cooling rate, & unique bullet ballistics/tracers
+  const hashHeat = [...baseId].reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
+  const heatScale = 0.82 + (hashHeat % 7) * 0.06;
+  const coolScale = 0.88 + ((hashHeat >> 2) % 5) * 0.06;
+  const tracerPalettes = [
+    ['#ff993388', '#fff5cc'], // warm amber-gold (.50 cal / Vulcan)
+    ['#ff4d3b99', '#ffd4b8'], // crimson-red (Soviet / German 30mm)
+    ['#59e88c88', '#e6fff0'], // bright green-white (European / Chinese cannons)
+    ['#5cd4ff88', '#e6fbff'], // high-velocity cyan-white (modern 5th-gen rotary)
+    ['#ffd24c99', '#fffbe0'], // bright yellow-white (WWII 20mm)
+  ];
+  const isSabreOrSix = ['f86', 'f86jp', 'cl13', 'p51', 'f4u', 'p40'].includes(baseId);
+  const isVulcan = ['f4', 'f4ej', 'f4f', 'f14', 'f15', 'f15j', 'f16', 'f2a', 'f104', 'f22'].includes(baseId);
+  const isHeavy30 = gun === 'heavy';
+  const palIdx = isVulcan ? (baseId === 'f22' ? 3 : 0)
+    : isHeavy30 ? 1
+    : isSabreOrSix ? 0
+    : isProp ? 4
+    : (['gripen', 'gripenE', 'fs2020', 'typhoon', 'j10', 'j20'].includes(baseId) ? 2 : (hashHeat % tracerPalettes.length));
+  const [tracerOuter, tracerCore] = tracerPalettes[palIdx];
+  const customGun = {
+    ...gSpec,
+    interval: gSpec.interval * (0.90 + (hashHeat % 5) * 0.045),
+    speed: Math.round(gSpec.speed * (0.92 + ((hashHeat >> 1) % 5) * 0.04)),
+    weight: gSpec.weight * (isHeavy30 ? 1.15 : isSabreOrSix ? 0.88 : 1.0),
+    salvo: isSabreOrSix ? 2 : (baseId === 'me262' || baseId === 'f9f5' || baseId === 'j29' || (isProp && !isSabreOrSix)) ? 2 : 1,
+    spread: isSabreOrSix ? 0.008 : isVulcan ? 0.004 : isHeavy30 ? 0.007 : 0.005,
+    tracerOuter, tracerCore,
+  };
+  return {
+    speed, wepBoost, topKmh, maxSpeed: topKmh / 3.6, accel: accel ?? 0.44, reference, hull, agility, gun: customGun,
+    ammo, missiles, missile: missileKey ? missileTypes[missileKey] : null, wepCap, wepCool, flares, gunReload, missileReload,
+    hasAfterburner: Boolean(hasAfterburner),
+    heatPerShot: gSpec.heat * heatScale,
+    coolRate: gSpec.cool * coolScale,
+  };
+}
+
+const liveryPalettes = {
+  stock: null, forest: ['#647255','#9b9c72','#424c3b'], desert: ['#b69b74','#dfc59a','#8b7054'],
+  arctic: ['#b7c6cb','#e3ece7','#788f9d'], night: ['#363a49','#646b80','#242932'],
+};
+const validStickers = ['none', 'default', 'pixel', 'checkered', 'shark', 'lightning', 'invasion', 'ace', 'tigers'];
+const defaultLivery = { preset: 'stock', accent: '#b8c4c3', sticker: 'none', stickerColor: '#f5ce38' };
+const storageKey = 'vector-skies.hangar.v1';
+
+function loadHangar() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (Object.hasOwn(aircraftInfo, saved?.selectedJet) && !aircraftInfo[saved.selectedJet].opponentOnly) selectedJet = saved.selectedJet;
+    for (const id of Object.keys(aircraftInfo)) {
+      const paint = saved?.liveries?.[id];
+      if (paint && Object.hasOwn(liveryPalettes, paint.preset) && /^#[0-9a-f]{6}$/i.test(paint.accent)) {
+        const sticker = validStickers.includes(paint.sticker) ? paint.sticker : 'none';
+        const stickerColor = /^#[0-9a-f]{6}$/i.test(paint.stickerColor) ? paint.stickerColor : '#f5ce38';
+        liveries[id] = { preset: paint.preset, accent: paint.accent, sticker, stickerColor };
+        applyCustomStickers(id, liveries[id]);
+      }
+    }
+  } catch { /* Storage may be unavailable in a private or local browser session. */ }
+}
+
+function saveHangar() {
+  try { localStorage.setItem(storageKey, JSON.stringify({ selectedJet, liveries })); return true; }
+  catch { return false; }
+}
+
+function drawFaces(faces, surface = ctx) {
+  if (typeof renderDepth === 'function' && renderDepth(faces, surface)) return;
+  for (const face of faces.sort((a, b) => b.depth - a.depth || (a.bias ?? 0) - (b.bias ?? 0))) {
+    surface.globalAlpha = face.alpha ?? 1;
+    polygon(face.points, face.color, surface);
+  }
+  surface.globalAlpha = 1;
+}
+
+function drawMesh(model, vertices, surface = ctx, actor = null, paint = null, cameraSpace = false, nation = null, topView = true) {
+  const faces = [];
+  model.faces.forEach(([indices, tint, wing, detailType, closed, customHex], index) => {
+    if (actor && wing && (broken(actor, wing) || (!detailType && broken(actor, 'flaps')))) return;
+    const raw = indices.map(idx => {
+      const pt = vertices[idx];
+      const m = model.mesh[idx];
+      return { ...pt, u: m[0] + m[1] * 0.48, v: m[2] + m[1] * 0.36 };
+    });
+    const clipped = cameraSpace ? clipGround(raw) : raw;
+    if (clipped.length < 3) return;
+    const points = cameraSpace ? clipped.map(project) : clipped;
+    if (closed) {
+      let area = 0;
+      for (let i = 0; i < points.length; i++) {
+        const a = points[i], b = points[(i + 1) % points.length];
+        area += a.x * b.y - a.y * b.x;
+      }
+      if (area <= 0) return;
+    }
+    const isSticker = (detailType === 'sticker' || detailType === 'gunport') && customHex;
+    const color = isSticker ? customHex : (liveryPalettes[paint?.preset]?.[tint] ?? model.faceColors[index]);
+    const mat = isSticker ? 0 : (tint === 3 || tint === 5) ? 1 : tint === 4 ? 5 : 0;
+    faces.push({ points, raw, color, mat, bias: detailType === 'gunport' ? 0.14 : isSticker ? 0.06 : 0, depth: raw.reduce((sum, point) => sum + point.depth, 0) / raw.length, index });
+  });
+  const markings = [];
+  const decal = (points, color, _surface, layer = 0) => markings.push({ points, color, mat: 0, bias: 0.085 + layer * 0.02,
+    depth: points.reduce((sum, point) => sum + point.depth, 0) / points.length });
+  if (nation && topView && model.wingDecals) {
+    for (const { wing, rootLead, tip, rootTrail } of model.wingDecals) {
+      if (actor && broken(actor, wing)) continue;
+      const rootA = vertices[rootLead], tipV = vertices[tip], rootB = vertices[rootTrail];
+      if (!rootA || !tipV || !rootB) continue;
+      const place = (u, v) => {
+        const t = 0.5 + u * 0.14, chord = 0.5 + v * 0.28;
+        const blend = axis => tipV[axis] * t + (rootA[axis] * (1 - chord) + rootB[axis] * chord) * (1 - t);
+        const point = { x: blend('x'), y: blend('y'), depth: blend('depth'), u: u * 12, v: v * 12 };
+        return cameraSpace ? (point.depth > nearPlane ? project(point) : null) : point;
+      };
+      const seam = [[-2.3, 0.72], [0.55, 0.72], [1.55, 0.44], [1.55, 0.5], [0.55, 0.78], [-2.3, 0.78]].map(([u, v]) => place(u, v));
+      if (seam.every(Boolean)) decal(seam, '#555e61', surface);
+      if (paint && (paint.preset !== 'stock' || paint.accent !== defaultLivery.accent)) {
+        const band = [[0.92, -1.25], [1.2, -1.25], [1.2, 1.3], [0.92, 1.3]].map(([u, v]) => place(u, v));
+        if (band.every(Boolean)) decal(band, paint.accent, surface);
+      }
+      drawInsignia(nation, place, surface, decal);
+    }
+  }
+  drawFaces(faces.concat(markings), surface);
+}
+
+const playerModelScale = 0.36;
+
+function aircraftPose(actor, size = playerModelScale) {
+  const forward = heading(actor.yaw, actor.pitch);
+  const right = { x: Math.cos(actor.yaw), y: 0, z: -Math.sin(actor.yaw) };
+  const up = heading(actor.yaw + Math.PI, Math.PI / 2 - actor.pitch);
+  const sine = Math.sin(actor.bank), cosine = Math.cos(actor.bank);
+  return ([x, y, z]) => offset(offset(offset(actor, forward, z * size), right, (x * cosine + y * sine) * size),
+    up, (y * cosine - x * sine) * size);
+}
+
+function aircraftZones(actor, model) {
+  const pose = aircraftPose(actor);
+  const zones = [];
+  const add = (part, point, radius, wing = null) => zones.push({ ...pose(point), radius, part, wing });
+  add('hull', [0, 3, 30], 5.2);
+  add('hull', [0, 5, 10], 6.0);
+  add('hull', [0, 4, -12], 5.5);
+  if (model.prop && model.propPoint) add('propeller', model.propPoint, 5.6);
+  for (const engine of model.engines) add('engine', [engine, 1, -28], 4.8);
+  for (const vertex of model.mesh.filter(([, y, z]) => y > 21 && z < -20)) add('rudder', vertex, 3.6);
+  for (const [index, wing] of [[4, 'leftWing'], [5, 'rightWing']]) {
+    if (broken(actor, wing)) continue;
+    const [x, y, z] = model.mesh[index];
+    add(wing, [x * 0.85, y, z], 4.8, wing);
+    add(wing, [x * 0.55, y, z + 5], 4.4, wing);
+    add('flaps', [x * 0.45, y, z - 10], 4.2, wing);
+  }
+  return zones;
+}
+
+function damagedVertex(actor, vertex, index, model = null) {
+  let [x, y, z] = vertex;
+  if ((index === 4 && broken(actor, 'leftWing')) || (index === 5 && broken(actor, 'rightWing'))) return [x * 0.32, y, z + 7];
+  if (y > 15 && z < -21 && broken(actor, 'rudder')) return [x, y * 0.52, z];
+  const cYaw = actor === player ? (actor.ctrlYaw ?? 0) : clamp(actor.bank ?? 0, -1, 1) * 0.5;
+  const cPitch = actor === player ? (actor.ctrlPitch ?? 0) : clamp(actor.pitch ?? 0, -0.6, 0.6);
+  const cRoll = actor === player ? (actor.ctrlRoll ?? 0) : clamp(actor.bank ?? 0, -1, 1);
+  // Animated flaps: manual deployment (F) + subtle dynamic maneuvering combat flap deflection on pull-up!
+  const dynFlap = clamp((actor.flapDeploy ?? 0) + Math.max(0, cPitch) * 0.28, 0, 1.05);
+  if (model?.flapSet?.has(index) && dynFlap > 0.01 && !broken(actor, 'flaps')) {
+    const angle = dynFlap * 0.78;
+    const chord = 5.2;
+    y -= Math.sin(angle) * chord;
+    z += (1 - Math.cos(angle)) * chord * 0.85 - dynFlap * 1.1;
+  }
+  // Animated outboard ailerons: deflect opposite to roll/turn direction
+  const rollCmd = clamp(cRoll + cYaw * 0.45, -1, 1);
+  if (model?.aileronLeftSet?.has(index) && Math.abs(rollCmd) > 0.02) {
+    y += rollCmd * 2.2;
+  } else if (model?.aileronRightSet?.has(index) && Math.abs(rollCmd) > 0.02) {
+    y -= rollCmd * 2.2;
+  }
+  // Animated vertical rudder(s): swing into the yaw/turn direction
+  if (model?.rudderSet?.has(index) && !broken(actor, 'rudder') && Math.abs(cYaw) > 0.02) {
+    x += cYaw * 2.9;
+  }
+  // Animated horizontal elevators / stabilators: pitch up/down + subtle differential roll
+  if (model?.elevLeftSet?.has(index) && (Math.abs(cPitch) > 0.02 || Math.abs(cRoll) > 0.02)) {
+    y += cPitch * 2.6 + cRoll * 0.85;
+  } else if (model?.elevRightSet?.has(index) && (Math.abs(cPitch) > 0.02 || Math.abs(cRoll) > 0.02)) {
+    y += cPitch * 2.6 - cRoll * 0.85;
+  }
+  // Animated forward canards (J-10, Gripen, Typhoon, Rafale, Viggen, J-15, J-20, FS 2020): pitch & roll around pivot!
+  if (model?.canardLeftSet?.has(index) || model?.canardRightSet?.has(index)) {
+    const side = model.canardLeftSet.has(index) ? -1 : 1;
+    const dz = z - (model.canardPivotZ ?? 16);
+    y += dz * (cPitch * 0.34 + side * cRoll * 0.14);
+  }
+  if (model?.swingPivotX && (model.swingLeftSet?.has(index) || model.swingRightSet?.has(index))) {
+    const sweep = actor === player ? (actor.wingSweep ?? 0) : clamp((actor.speed / actor.stats.speed - 0.45) / 0.55, 0, 1);
+    if (sweep > 0.005) {
+      // Rigid 2D pivot rotation around each wing's glove hinge (zero shearing or distortion!)
+      const side = model.swingLeftSet.has(index) ? -1 : 1;
+      const px = model.swingPivotX;
+      const pz = model.swingPivotZ ?? 2;
+      const theta = sweep * 0.82; // 20° straight -> ~42° slight -> ~67° full supersonic sweep
+      const dx = (x - side * px) * side;
+      const dz = z - pz;
+      const cos = Math.cos(theta), sin = Math.sin(theta);
+      const rx = dx * cos + dz * sin;
+      const rz = -dx * sin + dz * cos;
+      return [side * (px + rx), y, pz + rz];
+    }
+  }
+  return [x, y, z];
+}
+
+function sweptGroundContact(before, after, model, scale = playerModelScale) {
+  const points = new Map();
+  for (const [indices, , wing, detail] of model.faces) {
+    if (wing && (broken(after, wing) || (!detail && broken(after, 'flaps')))) continue;
+    for (const index of indices) points.set(index, damagedVertex(after, model.mesh[index], index, model));
+  }
+  const poseAt = fraction => ({
+    x: before.x + (after.x - before.x) * fraction,
+    y: before.y + (after.y - before.y) * fraction,
+    z: before.z + (after.z - before.z) * fraction,
+    yaw: before.yaw + wrapAngle(after.yaw - before.yaw) * fraction,
+    pitch: before.pitch + wrapAngle(after.pitch - before.pitch) * fraction,
+    bank: before.bank + wrapAngle(after.bank - before.bank) * fraction,
+  });
+  const contactAt = fraction => {
+    const pose = poseAt(fraction);
+    const transform = aircraftPose(pose, scale);
+    for (const vertex of points.values()) {
+      const point = transform(vertex);
+      if (point.y <= terrainHeight(point.x, point.z)) return { pose, point };
+    }
+    return null;
+  };
+  for (let step = 0; step <= 4; step++) {
+    let high = step / 4;
+    let contact = contactAt(high);
+    if (!contact) continue;
+    let low = Math.max(0, high - 0.25);
+    for (let i = 0; i < 5; i++) {
+      const middle = (low + high) / 2;
+      const earlier = contactAt(middle);
+      if (earlier) { high = middle; contact = earlier; } else low = middle;
+    }
+    return contact;
+  }
+  return null;
+}
+
+const insignia = {
+  USA: ['#244571', '#f0f0e4'], 'Soviet Union': ['#f2d6b9', '#b92d37'], China: ['#b83038', '#ffcc64'],
+  Iran: ['#387c50', '#f1e8da'], Ukraine: ['#3568a4', '#f4ca50'], 'Saudi Arabia': ['#2b6c4c', '#eeeeda'],
+  France: ['#2c518a', '#d64545'], Sweden: ['#2b5f9e', '#f5cc45'], UK: ['#29497a', '#d44242'],
+  Syria: ['#2b2f30', '#488c58'], Australia: ['#244575', '#e8ece6'], Japan: ['#f0f1ea', '#c92a35'], Germany: ['#f0f1ea', '#1d2024'],
+};
+
+function drawInsignia(nation, place, surface = ctx, paint = polygon) {
+  const [field, star] = insignia[nation];
+  const circle = Array.from({ length: 16 }, (_, i) => place(Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)));
+  const points = Array.from({ length: 10 }, (_, i) => {
+    const angle = i * Math.PI / 5 - Math.PI / 2;
+    const radius = i % 2 === 0 ? 0.86 : 0.35;
+    return place(Math.cos(angle) * radius, Math.sin(angle) * radius);
+  });
+  if ([...circle, ...points].some(p => !p)) return;
+  paint(circle, field, surface, 0);
+  const center = place(0, 0);
+  if (center) for (let i = 0; i < points.length; i++) paint([center, points[i], points[(i + 1) % points.length]], star, surface, 1);
+}
+
+function exhaustPlume(modelPoint, model) {
+  const segments = 10;
+  const pulse = 1 + Math.sin(elapsed * 28) * 0.065;
+  const layers = [
+    { rings: [[0,1],[7,1.12],[16,0.92],[29,0.66],[46,0.31],[58,0.04]],
+      colors: ['#ffc691ad','#e6acdc92','#fc985263','#ea643932','#ee582011'] },
+    { rings: [[0,0.52],[8,0.65],[16,0.42],[24,0.27],[34,0.03]],
+      colors: ['#fff6d9d9','#eee2ffd0','#ffcc8a99','#ff8a4744'] },
+  ];
+  for (const { point: [x, y, z], radius } of model.nozzles) {
+    for (const layer of layers) {
+      const rings = layer.rings.map(([distance, width]) => Array.from({ length: segments }, (_, i) => {
+        const angle = i * Math.PI * 2 / segments;
+        return modelPoint([x + Math.cos(angle) * radius * width, y + Math.sin(angle) * radius * width, z - distance * pulse]);
+      }));
+      const faces = [];
+      for (let ring = 0; ring < rings.length - 1; ring++) {
+        for (let i = 0; i < segments; i++) {
+          const next = (i + 1) % segments;
+          const points = [rings[ring][i], rings[ring][next], rings[ring+1][next], rings[ring+1][i]];
+          const clipped = clipGround(points);
+          if (clipped.length >= 3) faces.push({ points: clipped.map(project), color: layer.colors[ring],
+            depth: points.reduce((total, point) => total + point.depth, 0) / 4 });
+        }
+      }
+      for (const face of faces.sort((a,b) => b.depth - a.depth)) polygon(face.points, face.color);
+    }
+  }
+}
+
+function heatExhaust(modelPoint, model, actor) {
+  if (!actor.hp || broken(actor, 'engine')) return;
+  const throttle = actor === player ? actor.throttle : clamp(actor.speed / actor.stats.speed, 0.2, 1);
+  const heat = 0.35 + throttle * 0.65;
+  const shimmer = 1 + Math.sin(elapsed * 34 + actor.x * 0.1) * 0.08;
+  const segments = 6;
+  for (const { point: [x, y, z], radius } of model.nozzles) {
+    // Glowing hot inner turbine disc inside nozzle
+    const core = Array.from({ length: segments }, (_, i) => {
+      const a = i * Math.PI * 2 / segments;
+      return modelPoint([x + Math.cos(a) * radius * 0.76, y + Math.sin(a) * radius * 0.76, z - 0.5]);
+    });
+    const clippedCore = clipGround(core);
+    if (clippedCore.length >= 3) {
+      polygon(clippedCore.map(project), `rgba(255,${Math.round(145 + heat * 55)},72,${(0.38 + heat * 0.36).toFixed(2)})`);
+    }
+    // Translucent hot heat-haze / thermal distortion plume trailing behind engine
+    const rings = [
+      [0, 0.88], [8, 0.96], [19, 0.78], [32, 0.45],
+    ].map(([dist, w]) => Array.from({ length: segments }, (_, i) => {
+      const a = i * Math.PI * 2 / segments;
+      const wobble = 1 + Math.sin(elapsed * 26 + dist * 0.4 + i) * 0.07;
+      return modelPoint([x + Math.cos(a) * radius * w * wobble, y + Math.sin(a) * radius * w * wobble, z - dist * (0.75 + heat * 0.45) * shimmer]);
+    }));
+    const hazeColors = [
+      `rgba(255,192,128,${(0.18 * heat).toFixed(2)})`,
+      `rgba(255,214,176,${(0.11 * heat).toFixed(2)})`,
+      `rgba(235,232,226,${(0.06 * heat).toFixed(2)})`,
+    ];
+    for (let r = 0; r < rings.length - 1; r++) {
+      for (let i = 0; i < segments; i++) {
+        const next = (i + 1) % segments;
+        const pts = [rings[r][i], rings[r][next], rings[r + 1][next], rings[r + 1][i]];
+        const clipped = clipGround(pts);
+        if (clipped.length >= 3) polygon(clipped.map(project), hazeColors[r]);
+      }
+    }
+  }
+}
+
+function drawGear(actor, modelPoint, model) {
+  const deploy = actor.gearDeploy ?? 0;
+  if (deploy < 0.04) return;
+  const compress = (actor.gearCompression ?? 0) * 2.6;
+  const faces = [];
+  const pushFace = (pts, color, bias = 0, mat = 5) => {
+    const local = pts.map(modelPoint);
+    const clipped = clipGround(local);
+    if (clipped.length < 3) return;
+    faces.push({ points: clipped.map(project), color, bias, mat, depth: local.reduce((s, p) => s + p.depth, 0) / local.length });
+  };
+  const strut = (x1, y1, z1, x2, y2, z2, r, color) => {
+    pushFace([[x1 - r, y1, z1], [x1 + r, y1, z1], [x2 + r, y2, z2], [x2 - r, y2, z2]], color, 0, 5);
+    pushFace([[x1, y1, z1 - r], [x1, y1, z1 + r], [x2, y2, z2 + r], [x2, y2, z2 - r]], color, 0, 5);
+  };
+  // Smooth 16-sided round rubber tire with metallic alloy hub & sidewall bevel
+  const wheel = (cx, cy, cz, radius, widthW) => {
+    const sides = 16;
+    const left = [], right = [];
+    for (let i = 0; i < sides; i++) {
+      const a = i * Math.PI * 2 / sides;
+      left.push([cx - widthW, cy + Math.sin(a) * radius, cz + Math.cos(a) * radius]);
+      right.push([cx + widthW, cy + Math.sin(a) * radius, cz + Math.cos(a) * radius]);
+    }
+    pushFace(left, '#202326', 0, 3); pushFace(right, '#202326', 0, 3);
+    for (let i = 0; i < sides; i++) {
+      const j = (i + 1) % sides;
+      pushFace([left[i], left[j], right[j], right[i]], i % 2 ? '#16181a' : '#1d2023', 0, 3);
+    }
+    const rimSides = 12;
+    for (const sideDir of [-1, 1]) {
+      const hub = Array.from({ length: rimSides }, (_, i) => {
+        const a = i * Math.PI * 2 / rimSides;
+        return [cx + sideDir * (widthW + 0.14), cy + Math.sin(a) * radius * 0.48, cz + Math.cos(a) * radius * 0.48];
+      });
+      pushFace(hub, '#bcc3c7', 0.05, 5);
+      const cap = Array.from({ length: 8 }, (_, i) => {
+        const a = i * Math.PI / 4;
+        return [cx + sideDir * (widthW + 0.22), cy + Math.sin(a) * radius * 0.22, cz + Math.cos(a) * radius * 0.22];
+      });
+      pushFace(cap, '#596166', 0.08, 5);
+    }
+  };
+  const baseDrop = model.gear.drop ?? 11.4;
+  const baseNoseDrop = model.gear.noseDrop ?? baseDrop;
+  const drop = Math.max(2, baseDrop * deploy - compress);
+  const midDrop = drop * 0.58;
+  const noseDrop = Math.max(2, baseNoseDrop * deploy - compress);
+  const midNoseDrop = noseDrop * 0.58;
+  const [nx, , nz] = model.gear.nose;
+  const mx = model.gear.mainX, mz = model.gear.mainZ;
+  const wheelR = model.gear.wheelR ?? 3.05;
+  const noseWheelR = model.gear.noseWheelR ?? 2.35;
+  if (model.gear.taildragger) {
+    // WWII taildragger: compact steerable rear tailwheel under the tailcone
+    const tailDrop = Math.max(1.2, 4.2 * deploy - compress * 0.35);
+    strut(nx, 1.2, nz, nx, -tailDrop, nz - 0.8 * deploy, 0.45, '#9ea6aa');
+    wheel(nx, -tailDrop - noseWheelR * 0.7 * deploy, nz - 0.9 * deploy, noseWheelR * deploy, 0.6);
+  } else {
+    // Tricycle nose landing gear: upper housing + chrome oleo piston + scissor link + round nose wheel
+    strut(nx, 0.5, nz, nx, -midNoseDrop, nz + 0.8 * deploy, 0.85, '#c4cacd');
+    strut(nx, -midNoseDrop, nz + 0.8 * deploy, nx, -noseDrop, nz + 1.2 * deploy, 0.58, '#e3e8eb');
+    strut(nx, 0.5, nz - 4.8, nx, -midNoseDrop * 0.95, nz + 0.7 * deploy, 0.42, '#8f979b');
+    strut(nx, -midNoseDrop, nz + 0.1 * deploy, nx, -noseDrop * 0.82, nz - 0.9 * deploy, 0.26, '#757d82');
+    wheel(nx, -noseDrop - noseWheelR * 0.65 * deploy, nz + 1.2 * deploy, noseWheelR * deploy, 0.95);
+    pushFace([[nx + 1.5, 0.5, nz + 3.2], [nx + 1.5, 0.5, nz - 4.2], [nx + 1.5 + 3.2 * deploy, -2.6 * deploy, nz - 4.2], [nx + 1.5 + 3.2 * deploy, -2.6 * deploy, nz + 3.2]], '#565e61', 0, 0);
+  }
+  // Main landing gear (left & right): oleo strut + chrome piston + torque links + round tires + doors
+  for (const side of [-1, 1]) {
+    const gx = side * mx;
+    strut(gx * 0.72, 1.2, mz, gx * 0.92, -midDrop, mz, 1.0, '#c4cacd');
+    strut(gx * 0.92, -midDrop, mz, gx, -drop, mz, 0.68, '#e3e8eb');
+    strut(gx * 0.45, 1.2, mz + 4.4, gx * 0.92, -midDrop, mz, 0.48, '#8f979b');
+    strut(gx * 0.95, -midDrop, mz - 0.6, gx, -drop * 0.85, mz - 1.6, 0.28, '#757d82');
+    wheel(gx + side * 0.6, -drop - wheelR * 0.62 * deploy, mz, wheelR * deploy, 1.35);
+    pushFace([[gx * 0.72, 1.0, mz + 4.8], [gx * 0.72, 1.0, mz - 4.8], [gx * 0.72 + side * 3.9 * deploy, -2.9 * deploy, mz - 4.8], [gx * 0.72 + side * 3.9 * deploy, -2.9 * deploy, mz + 4.8]], '#565e61', 0, 0);
+  }
+  drawFaces(faces);
+}
+
+function drawPropeller(actor, modelPoint, model) {
+  if (!model.prop || !model.propPoint || !actor.hp) return;
+  const [px, py, pz] = model.propPoint;
+  if (broken(actor, 'propeller')) {
+    // Broken, bent, stationary propeller stubs after taking nose/propeller damage
+    const faces = [];
+    for (const [ang, len, bend] of [[0.45, 6.2, -1.6], [2.75, 4.4, -1.2]]) {
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const nx = -sa * 0.95, ny = ca * 0.95;
+      const pts = [
+        [px + nx * 0.45, py + ny * 0.45, pz],
+        [px - nx * 0.45, py - ny * 0.45, pz],
+        [px + ca * len - nx * 0.8, py + sa * len - ny * 0.8, pz + bend],
+        [px + ca * len + nx * 0.8, py + sa * len + ny * 0.8, pz + bend],
+      ].map(modelPoint);
+      const clipped = clipGround(pts);
+      if (clipped.length >= 3) {
+        faces.push({ points: clipped.map(project), color: '#2b2f33', mat: 5, depth: pts.reduce((s, p) => s + p.depth, 0) / 4 });
+      }
+    }
+    drawFaces(faces);
+    return;
+  }
+  const throttle = actor === player ? actor.throttle : 0.8;
+  const spin = elapsed * (18 + throttle * 28);
+  const radius = 14.5;
+  // Translucent spinning prop blur disc
+  const disc = Array.from({ length: 12 }, (_, i) => {
+    const a = i * Math.PI * 2 / 12;
+    return modelPoint([px + Math.cos(a) * radius, py + Math.sin(a) * radius, pz]);
+  });
+  const clippedDisc = clipGround(disc);
+  if (clippedDisc.length >= 3) polygon(clippedDisc.map(project), 'rgba(210,218,220,0.16)');
+  // Spinning dark propeller blades (3 or 4 blades per aircraft!)
+  const blades = model.propBlades ?? 3;
+  const faces = [];
+  for (let b = 0; b < blades; b++) {
+    const a = spin + b * Math.PI * 2 / blades;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const nx = -sa * 1.15, ny = ca * 1.15;
+    const pts = [
+      [px + nx * 0.5, py + ny * 0.5, pz],
+      [px - nx * 0.5, py - ny * 0.5, pz],
+      [px + ca * radius - nx, py + sa * radius - ny, pz],
+      [px + ca * radius + nx, py + sa * radius + ny, pz],
+    ].map(modelPoint);
+    const clipped = clipGround(pts);
+    if (clipped.length >= 3) {
+      faces.push({ points: clipped.map(project), color: '#222629', mat: 5, depth: pts.reduce((s, p) => s + p.depth, 0) / 4 });
+    }
+  }
+  drawFaces(faces);
+}
+
+function drawSonicCone(actor, modelPoint) {
+  const coneAlpha = actor.vaporCone ?? 0;
+  const boomT = actor.sonicBoomTime ?? 0;
+  if (coneAlpha < 0.04 && boomT < 0.04) return;
+  const segs = 14;
+  // Prandtl-Glauert 3D conical condensation cloud wrapping around fuselage/wings near Mach 1
+  if (coneAlpha >= 0.04) {
+    const apexZ = 18, baseZ = -22, baseR = 30 + coneAlpha * 16;
+    const midZ = -4, midR = baseR * 0.56;
+    const apex = modelPoint([0, 4.2, apexZ]);
+    const midRing = [], baseRing = [];
+    for (let i = 0; i < segs; i++) {
+      const a = i * Math.PI * 2 / segs;
+      const wobble = 1 + Math.sin(elapsed * 24 + i * 1.7) * 0.05;
+      midRing.push(modelPoint([Math.cos(a) * midR * wobble, 4.2 + Math.sin(a) * midR * 0.86 * wobble, midZ]));
+      baseRing.push(modelPoint([Math.cos(a) * baseR * wobble, 4.2 + Math.sin(a) * baseR * 0.86 * wobble, baseZ]));
+    }
+    const faces = [];
+    for (let i = 0; i < segs; i++) {
+      const j = (i + 1) % segs;
+      const c1 = clipGround([apex, midRing[i], midRing[j]]);
+      if (c1.length >= 3) {
+        faces.push({ points: c1.map(project), color: `rgba(244,250,255,${(coneAlpha * 0.34).toFixed(2)})`, depth: (apex.depth + midRing[i].depth + midRing[j].depth) / 3 });
+      }
+      const c2 = clipGround([midRing[i], baseRing[i], baseRing[j], midRing[j]]);
+      if (c2.length >= 3) {
+        faces.push({ points: c2.map(project), color: `rgba(225,242,255,${(coneAlpha * 0.22).toFixed(2)})`, depth: (midRing[i].depth + baseRing[i].depth + baseRing[j].depth + midRing[j].depth) / 4 });
+      }
+    }
+    for (const f of faces.sort((a, b) => b.depth - a.depth)) polygon(f.points, f.color);
+  }
+  // Expanding supersonic shockwave ring right after breaking Mach 1.0
+  if (boomT > 0.04) {
+    const progress = 1 - boomT / 1.35;
+    const ringR = 16 + progress * 95;
+    const ringZ = 8 - progress * 44;
+    const ringPts = [];
+    for (let i = 0; i < 20; i++) {
+      const a = i * Math.PI * 2 / 20;
+      const pt = modelPoint([Math.cos(a) * ringR, 4.2 + Math.sin(a) * ringR, ringZ]);
+      if (pt.depth > nearPlane) ringPts.push(project(pt));
+    }
+    if (ringPts.length >= 6) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(235,248,255,${((1 - progress) * 0.72).toFixed(2)})`;
+      ctx.lineWidth = Math.max(1.5, (1 - progress) * 6.5);
+      ctx.beginPath();
+      ctx.moveTo(ringPts[0].x, ringPts[0].y);
+      for (let i = 1; i < ringPts.length; i++) ctx.lineTo(ringPts[i].x, ringPts[i].y);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
+function drawWingAirflow(actor, modelPoint, model) {
+  const intensity = actor.wingVapor ?? 0;
+  if (intensity < 0.14 || !actor.hp || actor.grounded) return;
+  const flutter = 1 + Math.sin(elapsed * 32) * 0.08;
+  for (const [rootIdx, tipIdx, trailIdx, wingKey] of [[1, 4, 6, 'leftWing'], [2, 5, 7, 'rightWing']]) {
+    if (broken(actor, wingKey)) continue;
+    const rLead = damagedVertex(actor, model.mesh[rootIdx], rootIdx, model);
+    const tip = damagedVertex(actor, model.mesh[tipIdx], tipIdx, model);
+    const rTrail = damagedVertex(actor, model.mesh[trailIdx], trailIdx, model);
+    // Translucent over-wing condensation sheet hugging the upper wing surface when pulling up / high G
+    const sheet = [
+      [rLead[0] * 0.95, rLead[1] + 1.1, rLead[2] - 2],
+      [rLead[0] + (tip[0] - rLead[0]) * 0.72, rLead[1] + (tip[1] - rLead[1]) * 0.72 + 1.2, rLead[2] + (tip[2] - rLead[2]) * 0.72 - 1],
+      [rTrail[0] + (tip[0] - rTrail[0]) * 0.76, rTrail[1] + (tip[1] - rTrail[1]) * 0.76 + 1.5, rTrail[2] + (tip[2] - rTrail[2]) * 0.76 - 10 * flutter],
+      [rTrail[0] * 0.95, rTrail[1] + 1.4, rTrail[2] - 12 * flutter],
+    ].map(modelPoint);
+    const clippedSheet = clipGround(sheet);
+    if (clippedSheet.length >= 3) {
+      polygon(clippedSheet.map(project), `rgba(240,248,255,${(intensity * 0.28).toFixed(2)})`);
+    }
+    // Crisp aerodynamic airflow streaks sweeping back across the wing
+    for (const frac of [0.28, 0.56, 0.84]) {
+      const sx = rLead[0] + (tip[0] - rLead[0]) * frac;
+      const sy = rLead[1] + (tip[1] - rLead[1]) * frac + 1.0;
+      const sz = rLead[2] + (tip[2] - rLead[2]) * frac;
+      const ez = rTrail[2] + (tip[2] - rTrail[2]) * frac - (10 + intensity * 16) * flutter;
+      const p1 = modelPoint([sx, sy, sz]);
+      const p2 = modelPoint([sx, sy + 0.7, ez]);
+      if (p1.depth > nearPlane && p2.depth > nearPlane) {
+        const s1 = project(p1), s2 = project(p2);
+        ctx.strokeStyle = `rgba(245,252,255,${(intensity * 0.42).toFixed(2)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(s1.x, s1.y); ctx.lineTo(s2.x, s2.y); ctx.stroke();
+      }
+    }
+  }
+}
+
+function drawWingTrails(camera) {
+  if (wingTrails.length < 2) return;
+  for (const side of ['left', 'right']) {
+    for (let i = 1; i < wingTrails.length; i++) {
+      const prev = wingTrails[i - 1], curr = wingTrails[i];
+      if (!prev || !curr || !prev[side] || !curr[side]) continue;
+      const a = cameraPoint(prev[side], camera);
+      const b = cameraPoint(curr[side], camera);
+      if (a.depth <= nearPlane || b.depth <= nearPlane) continue;
+      const pa = project(a), pb = project(b);
+      const fade = clamp(curr.life / curr.duration, 0, 1) * curr.alpha;
+      ctx.strokeStyle = `rgba(242,248,255,${fade.toFixed(2)})`;
+      ctx.lineWidth = clamp(2.6 * fade + 0.7, 0.8, 3.2);
+      ctx.beginPath();
+      ctx.moveTo(pa.x, pa.y);
+      ctx.lineTo(pb.x, pb.y);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawMountedMissiles(count, projectPt, model, surface = ctx, cameraSpace = true, actor = null) {
+  if (!count || count <= 0 || !model?.profile?.wing) return;
+  const w = model.profile.wing;
+  const xScale = model.spanScale ?? 1;
+  const shown = Math.min(count, 8);
+  const faces = [];
+  const pushMsl = (pts, color, mat = 0) => {
+    const mapped = pts.map(projectPt);
+    const clipped = cameraSpace ? clipGround(mapped) : mapped;
+    if (clipped.length < 3) return;
+    const screenPts = cameraSpace ? clipped.map(project) : clipped;
+    faces.push({ points: screenPts, color, mat, depth: mapped.reduce((s, p) => s + p.depth, 0) / mapped.length });
+  };
+  const isSwingWing = Boolean(model.swingPivotX);
+  for (let i = 0; i < shown; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const wingKey = side < 0 ? 'leftWing' : 'rightWing';
+    if (!isSwingWing && actor && broken(actor, wingKey)) continue;
+    const slot = Math.floor(i / 2); // 0..3
+    let mx, my, mz, pylonTopY;
+    if (isSwingWing) {
+      // Real F-14 Tomcat loadout: fixed under-fuselage Phoenix pallets + fixed inboard wing-glove pylons (never detaches on wing sweep!)
+      const f14Hardpoints = [
+        [15.5, 0.2, 6.0, 3.8],   // Fixed wing-glove Sidewinder/Sparrow pylon
+        [6.8, -2.4, 8.5, 0.5],   // Forward under-fuselage Phoenix tunnel pallet
+        [6.8, -2.4, -10.5, 0.5], // Rear under-fuselage Phoenix tunnel pallet
+        [13.0, -1.2, -3.5, 2.2], // Mid-glove inboard pylon
+      ];
+      const [hx, hy, hz, topY] = f14Hardpoints[slot % f14Hardpoints.length];
+      mx = side * hx * xScale;
+      my = hy;
+      mz = hz;
+      pylonTopY = topY;
+    } else {
+      const frac = 0.28 + slot * 0.19;
+      mx = side * (w.rootX + (w.tipX - w.rootX) * frac) * xScale;
+      my = (w.rootY + (w.tipY - w.rootY) * frac) - 2.4;
+      mz = (w.rootLeadZ + (w.tipLeadZ - w.rootLeadZ) * frac) - 5.5;
+      pylonTopY = my + 2.4;
+    }
+    // Pylon connecting missile cleanly to underside of wing / fuselage glove
+    pushMsl([[mx - 0.35, pylonTopY, mz + 3.2], [mx + 0.35, pylonTopY, mz + 3.2], [mx + 0.35, my + 0.7, mz + 2.8], [mx - 0.35, my + 0.7, mz + 2.8]], '#5b6368', 5);
+    pushMsl([[mx, pylonTopY, mz + 3.5], [mx, pylonTopY, mz - 3.5], [mx, my + 0.6, mz - 3.0], [mx, my + 0.6, mz + 3.0]], '#4e5559', 5);
+    // Sleek white missile body + dark seeker tip + tail stabilizer fins
+    const r = 0.82, zF = mz + 7.2, zB = mz - 7.8, zTip = mz + 9.4;
+    const ringF = [[mx - r, my, zF], [mx, my + r, zF], [mx + r, my, zF], [mx, my - r, zF]];
+    const ringB = [[mx - r, my, zB], [mx, my + r, zB], [mx + r, my, zB], [mx, my - r, zB]];
+    const tip = [mx, my, zTip];
+    for (let k = 0; k < 4; k++) {
+      const nk = (k + 1) & 3;
+      pushMsl([ringF[k], ringF[nk], ringB[nk], ringB[k]], k % 2 ? '#edf1ef' : '#cfd7d4', 0);
+      pushMsl([tip, ringF[k], ringF[nk]], '#262b30', 5);
+    }
+    pushMsl([[mx - 2.3, my, zB - 0.2], [mx + 2.3, my, zB - 0.2], [mx, my, zB + 3.4]], '#41484d', 5);
+    pushMsl([[mx, my - 2.3, zB - 0.2], [mx, my + 2.3, zB - 0.2], [mx, my, zB + 3.4]], '#41484d', 5);
+  }
+  drawFaces(faces, surface);
+}
+
+function jet(actor, camera, model) {
+  const pose = aircraftPose(actor);
+  const modelPoint = vertex => cameraPoint(pose(vertex), camera);
+  const points = model.mesh.map((vertex, index) => modelPoint(damagedVertex(actor, vertex, index, model)));
+  const forward = heading(actor.yaw, actor.pitch);
+  const rearView = (camera.x - actor.x) * forward.x + (camera.y - actor.y) * forward.y + (camera.z - actor.z) * forward.z < 0;
+  if (actor.hp && !model.prop && !rearView) {
+    heatExhaust(modelPoint, model, actor);
+    if (actor.wep && actor.stats.hasAfterburner) exhaustPlume(modelPoint, model);
+  }
+  if (model.prop && actor.hp && rearView) drawPropeller(actor, modelPoint, model);
+  if ((actor.gearDeploy ?? 0) > 0.04 && actor.hp && camera.y >= actor.y - 2) drawGear(actor, modelPoint, model);
+  if (actor.hp && (actor.missiles ?? 0) > 0 && camera.y >= actor.y - 2) drawMountedMissiles(actor.missiles, modelPoint, model, ctx, true, actor);
+  const nation = aircraftInfo[actor === player ? selectedJet : actor.jetId].nation;
+  drawMesh(model, points, ctx, actor, actor === player ? liveries[selectedJet] : null, true, nation,
+    camera.y > actor.y + 5 && Math.cos(actor.bank) > 0.35);
+  if (actor.hp && (actor.missiles ?? 0) > 0 && camera.y < actor.y - 2) drawMountedMissiles(actor.missiles, modelPoint, model, ctx, true, actor);
+  if ((actor.gearDeploy ?? 0) > 0.04 && actor.hp && camera.y < actor.y - 2) drawGear(actor, modelPoint, model);
+  if (model.prop && actor.hp && !rearView) drawPropeller(actor, modelPoint, model);
+  if (actor.hp && !model.prop && rearView) {
+    heatExhaust(modelPoint, model, actor);
+    if (actor.wep && actor.stats.hasAfterburner) exhaustPlume(modelPoint, model);
+  }
+  if (actor === player && actor.hp) {
+    drawWingAirflow(actor, modelPoint, model);
+    drawSonicCone(actor, modelPoint);
+  }
+}
+
+function drawHangar(dt) {
+  previewAngle += dt * 0.85;
+  const model = airframes[previewJet];
+  const rect = ui.preview.getBoundingClientRect?.();
+  if (rect && rect.width > 60 && rect.height > 60) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const pw = Math.round(rect.width * dpr), ph = Math.round(rect.height * dpr);
+    if (ui.preview.width !== pw || ui.preview.height !== ph) {
+      ui.preview.width = pw;
+      ui.preview.height = ph;
+    }
+  }
+  const { width: w, height: h } = ui.preview;
+  const scaleUI = Math.min(w / 480, h / 200);
+  preview.clearRect(0, 0, w, h);
+  preview.strokeStyle = '#6ca6bc50'; preview.lineWidth = 1.5 * scaleUI;
+  preview.beginPath(); preview.ellipse(w / 2, h * 0.74, 140 * scaleUI, 25 * scaleUI, 0, 0, Math.PI * 2); preview.stroke();
+  const sin = Math.sin(previewAngle), cos = Math.cos(previewAngle);
+  const vertices = model.mesh.map(([x, y, z]) => {
+    const rotatedZ = z * cos - x * sin;
+    const depth = 260 + rotatedZ * 0.83;
+    const zoom = (525 * scaleUI) / depth;
+    return { x: w / 2 + (x * cos + z * sin) * zoom, y: h * 0.51 - (y + rotatedZ * 0.45) * zoom, depth };
+  });
+  const drawHangarProp = () => {
+    if (!model.prop || !model.propPoint) return;
+    const [px, py, pz] = model.propPoint;
+    const projectH = ([x, y, z]) => {
+      const rz = z * cos - x * sin;
+      const depth = 260 + rz * 0.83;
+      const zoom = (525 * scaleUI) / depth;
+      return { x: w / 2 + (x * cos + z * sin) * zoom, y: h * 0.51 - (y + rz * 0.45) * zoom, depth };
+    };
+    const r = 14;
+    const spin = previewAngle * 9;
+    const disc = Array.from({ length: 16 }, (_, i) => {
+      const a = i * Math.PI * 2 / 16;
+      return projectH([px + Math.cos(a) * r, py + Math.sin(a) * r, pz]);
+    });
+    polygon(disc, 'rgba(210,218,220,0.18)', preview);
+    const blades = model.propBlades ?? 3;
+    for (let b = 0; b < blades; b++) {
+      const a = spin + b * Math.PI * 2 / blades;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const nx = -sa * 1.1, ny = ca * 1.1;
+      polygon([
+        projectH([px + nx * 0.5, py + ny * 0.5, pz]),
+        projectH([px - nx * 0.5, py - ny * 0.5, pz]),
+        projectH([px + ca * r - nx, py + sa * r - ny, pz]),
+        projectH([px + ca * r + nx, py + sa * r + ny, pz]),
+      ], '#222629', preview);
+    }
+  };
+  const noseBehind = model.prop && model.propPoint && (model.propPoint[2] * cos - model.propPoint[0] * sin) > 0;
+  if (noseBehind) drawHangarProp();
+  const projectHangarPt = ([x, y, z]) => {
+    const rz = z * cos - x * sin;
+    const depth = 260 + rz * 0.83;
+    const zoom = (525 * scaleUI) / depth;
+    return { x: w / 2 + (x * cos + z * sin) * zoom, y: h * 0.51 - (y + rz * 0.45) * zoom, depth };
+  };
+  const hangarMissiles = statsFor(previewJet).missiles;
+  if (hangarMissiles > 0) drawMountedMissiles(hangarMissiles, projectHangarPt, model, preview, false, null);
+  drawMesh(model, vertices, preview, null, draftLivery, false, aircraftInfo[previewJet].nation);
+  if (!noseBehind) drawHangarProp();
+  drawInsignia(aircraftInfo[previewJet].nation, (x, y) => ({ x: 39 * scaleUI + x * 15 * scaleUI, y: h - 33 * scaleUI + y * 15 * scaleUI }), preview);
+}
+
+const fieldColors = ['#687b51', '#888e63', '#a29869', '#788b59', '#526e4a', '#879465'];
+const terrainCell = 360;
+const sectorSize = 6400;
+
+function siteKey(site) {
+  return `${site.x}:${site.z}`;
+}
+
+function isBaseDestroyed(site) {
+  return Boolean(site?.base && destroyedBases.has(siteKey(site)));
+}
+
+function sectorSite(x, z) {
+  if (homeBase && Math.floor(homeBase.x / sectorSize) === x && Math.floor(homeBase.z / sectorSize) === z) {
+    return homeBase;
+  }
+  const code = Math.abs((x + mapSeed) * 37 + (z - mapSeed) * 71 + x * z * 11 + mapSeed * 17);
+  const base = code % 4 === 3;
+  const allied = base && ((code >> 2) % 3 === 0);
+  return { x: x * sectorSize + 1450 + code % 3000, z: z * sectorSize + 2550 + code % 1700,
+    base, allied, seed: code, name: base ? (allied ? 'ALLIED AIRBASE' : 'ENEMY AIRBASE') : (currentMap.id === 'city' ? 'DOWNTOWN' : 'TOWN') };
+}
+
+function sitesAround(origin) {
+  const x = Math.floor(origin.x / sectorSize), z = Math.floor(origin.z / sectorSize);
+  const key = `${x}:${z}`;
+  let cached = siteSectorCache.get(key);
+  if (!cached) {
+    cached = [];
+    for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) cached.push(sectorSite(x + dx, z + dz));
+    if (siteSectorCache.size > 64) siteSectorCache.clear();
+    siteSectorCache.set(key, cached);
+  }
+  return cached;
+}
+
+function nearestBase(origin, maxDistance, alliedFilter = null, includeDestroyed = false) {
+  let base = null, closest = maxDistance;
+  for (const site of sitesAround(origin)) {
+    if (!site.base) continue;
+    if (alliedFilter !== null && site.allied !== alliedFilter) continue;
+    if (!includeDestroyed && isBaseDestroyed(site)) continue;
+    const distance = Math.hypot(site.x - origin.x, site.z - origin.z);
+    if (distance < closest) { base = site; closest = distance; }
+  }
+  return base;
+}
+
+function airbaseAt(point) {
+  for (const site of sitesAround(point)) {
+    if (!site.base) continue;
+    if (Math.abs(point.x - site.x) < 220 && Math.abs(point.z - site.z) < 560) return site;
+  }
+  return null;
+}
+
+function siteStructures(site) {
+  const bKey = siteKey(site);
+  const cached = structureCache.get(bKey);
+  if (cached) return cached;
+  const { x, z, seed } = site;
+  const list = [];
+  if (site.base) {
+    const roofTint = site.allied ? '#4b7fa8' : '#8b9695';
+    for (let i = 0; i < 3; i++) {
+      list.push({ id: `${bKey}:hangar${i}`, baseKey: bKey, kind: 'Hangar', x: x + 115, z: z - 112 + i * 74,
+        w: 25, d: 24, h: 20, wall: '#879590', roof: null, flatRoof: roofTint, maxHp: 36, points: 250, allied: site.allied, critical: true, wallMat: 5 });
+    }
+    list.push({ id: `${bKey}:aaa`, baseKey: bKey, kind: 'AAA Bunker', x: x + 100, z: z + 50,
+      w: 8, d: 8, h: 15, wall: site.allied ? '#4f6e82' : '#6f775d', roof: null, flatRoof: roofTint, maxHp: 22, points: 180, allied: site.allied, critical: true, isAAA: true, wallMat: 3 });
+    list.push({ id: `${bKey}:tower`, baseKey: bKey, kind: 'Control Tower', x: x + 175, z: z + 155,
+      w: 10, d: 11, h: 37, wall: '#9fa8a5', roof: null, flatRoof: roofTint, maxHp: 44, points: 300, allied: site.allied, critical: true, wallMat: 4 });
+  } else if (currentMap.id === 'city') {
+    // Massive 9x9 metropolitan skyline: soaring skyscrapers (up to 220m), mid-rises, and colorful street-level shops
+    let idx = 0;
+    const shopAwnings = ['#c94a3d', '#3a78a8', '#d49a3a', '#3f8a5c'];
+    for (let gx = -4; gx <= 4; gx++) {
+      for (let gz = -4; gz <= 4; gz++) {
+        if (gx === 0 || gz === 0 || (gx === 1 && gz === 1) || (gx === -2 && gz === 2)) continue;
+        const bx = x + gx * 96 + ((seed + idx * 17) % 15) - 7;
+        const bz = z + gz * 98 + ((seed + idx * 23) % 15) - 7;
+        const centerFactor = 1 - Math.min(1, Math.hypot(gx, gz) / 5.2);
+        const isShop = (Math.abs(gx) === 1 || Math.abs(gz) === 1) && (idx % 3 === 0);
+        const tall = isShop ? 14 + (idx % 4) * 2
+          : Math.round(36 + centerFactor * 115 + ((seed + idx * 29) % 72));
+        const w = isShop ? 14 : 16 + ((idx + seed) % 12);
+        const d = isShop ? 13 : 16 + ((idx * 3 + seed) % 12);
+        const wall = isShop ? '#d4cab8' : idx % 4 === 0 ? '#8a98a6' : idx % 4 === 1 ? '#a4acb2' : idx % 4 === 2 ? '#747f8a' : '#969da1';
+        list.push({ id: `${bKey}:city${idx}`, baseKey: bKey, kind: isShop ? 'Shop' : tall > 95 ? 'Skyscraper' : 'Building', x: bx, z: bz,
+          w, d, h: tall, wall, roof: null, flatRoof: isShop ? shopAwnings[idx % shopAwnings.length] : '#58626b',
+          awning: isShop ? shopAwnings[idx % shopAwnings.length] : null,
+          maxHp: isShop ? 16 : tall > 95 ? 42 : 26, points: isShop ? 80 : tall > 95 ? 180 : 110, allied: false, critical: false, wallMat: 4 });
+        idx++;
+      }
+    }
+  } else {
+    for (let i = 0; i < 13; i++) {
+      const side = i % 2 ? -1 : 1;
+      const bx = x + side * (20 + i % 3 * 26);
+      const bz = z - 115 + Math.floor(i / 2) * 35;
+      list.push({ id: `${bKey}:bldg${i}`, baseKey: bKey, kind: 'Building', x: bx, z: bz,
+        w: 9 + (i + seed) % 5, d: 11, h: 12 + i % 4 * 2, wall: currentMap.wall,
+        roof: i % 3 ? currentMap.roofA : currentMap.roofB, flatRoof: '#8b9695', maxHp: 18, points: 90, allied: false, critical: false, wallMat: 4 });
+    }
+  }
+  if (structureCache.size > 80) structureCache.clear();
+  structureCache.set(bKey, list);
+  return list;
+}
+
+function nearbyDestructibles(origin, onlyAllied = false, includeAllied = false) {
+  const targets = [];
+  for (const site of sitesAround(origin)) {
+    if (Math.hypot(site.x - origin.x, site.z - origin.z) > 2600) continue;
+    for (const s of siteStructures(site)) {
+      if (destroyedObjects.has(s.id)) continue;
+      if (onlyAllied ? !s.allied : (!includeAllied && s.allied)) continue;
+      const hp = objectHealth.get(s.id) ?? s.maxHp;
+      const frac = hp / s.maxHp;
+      const stageH = frac > 0.75 ? s.h : frac > 0.5 ? s.h * 0.78 : frac > 0.25 ? s.h * 0.52 : s.h * 0.28;
+      const ground = terrainHeight(s.x, s.z);
+      targets.push({
+        ...s, site,
+        minX: s.x - s.w - 1.5, maxX: s.x + s.w + 1.5,
+        minY: ground - 2, maxY: ground + stageH + 2,
+        minZ: s.z - s.d - 1.5, maxZ: s.z + s.d + 1.5,
+      });
+    }
+  }
+  return targets;
+}
+
+function firstStructureHit(start, end, targets) {
+  let closest = Infinity, hit = null;
+  for (const obj of targets) {
+    const entry = segmentBoxEntry(start, end, obj);
+    if (entry < closest) { closest = entry; hit = obj; }
+  }
+  return hit;
+}
+
+function damageStructure(obj, damage, impactPoint, byPlayer = true) {
+  if (destroyedObjects.has(obj.id)) return;
+  const currentHp = objectHealth.get(obj.id) ?? obj.maxHp;
+  const prevFrac = currentHp / obj.maxHp;
+  const nextHp = Math.max(0, currentHp - damage);
+  const nextFrac = nextHp / obj.maxHp;
+  objectHealth.set(obj.id, nextHp);
+  const baseY = terrainHeight(obj.x, obj.z);
+  const pct = Math.ceil(nextFrac * 100);
+  if (nextHp > 0) {
+    burst(impactPoint, '#ffdbc2', 6, false);
+    spawnBuildingDebris(impactPoint.x, impactPoint.y, impactPoint.z, obj.wall, 2, false);
+    if (obj.allied) {
+      showNotice(
+        byPlayer ? `FRIENDLY FIRE! DAMAGED ALLIED ${obj.kind.toUpperCase()} (${pct}%)`
+          : `ALLIED ${obj.kind.toUpperCase()} UNDER ATTACK (${pct}%)`,
+        2.2, '#ff6e5e'
+      );
+      return;
+    }
+    if (prevFrac > 0.75 && nextFrac <= 0.75) {
+      burst({ x: obj.x, y: baseY + obj.h * 0.9, z: obj.z }, '#ff9d4f', 20, true);
+      spawnBuildingDebris(obj.x, baseY + obj.h * 0.88, obj.z, obj.roof ?? obj.flatRoof, 8, true);
+      hitNotice = { text: `${obj.kind.toUpperCase()} ROOF COLLAPSED (${pct}%)`, until: elapsed + 2.0 };
+    } else if (prevFrac > 0.5 && nextFrac <= 0.5) {
+      burst({ x: obj.x, y: baseY + obj.h * 0.65, z: obj.z }, '#ff8d3d', 26, true);
+      spawnBuildingDebris(obj.x, baseY + obj.h * 0.65, obj.z, obj.wall, 11, true);
+      hitNotice = { text: `${obj.kind.toUpperCase()} UPPER SECTION COLLAPSED (${pct}%)`, until: elapsed + 2.0 };
+    } else if (prevFrac > 0.25 && nextFrac <= 0.25) {
+      burst({ x: obj.x, y: baseY + obj.h * 0.4, z: obj.z }, '#ff7b2e', 30, true);
+      spawnBuildingDebris(obj.x, baseY + obj.h * 0.42, obj.z, obj.wall, 13, true);
+      hitNotice = { text: `${obj.kind.toUpperCase()} CRITICAL (${pct}%)`, until: elapsed + 2.0 };
+    } else {
+      hitNotice = { text: `${obj.kind.toUpperCase()} HIT (${pct}%)`, until: elapsed + 1.3 };
+    }
+    return;
+  }
+  destroyedObjects.add(obj.id);
+  burst({ x: obj.x, y: baseY + obj.h * 0.35, z: obj.z }, '#ff9442', 48, true);
+  playExplosion(true);
+  spawnBuildingDebris(obj.x, baseY + obj.h * 0.35, obj.z, obj.wall, 16, true);
+  if (obj.allied) {
+    if (byPlayer) {
+      score = Math.max(0, score - obj.points);
+      killNotice = { text: `FRIENDLY FIRE! ALLIED ${obj.kind.toUpperCase()} DESTROYED  -${obj.points}`, until: elapsed + 3.2 };
+      showNotice(`PENALTY -${obj.points} PTS · DON'T SHOOT ALLIED AIRBASE!`, 3.2, '#ff5c5c');
+    } else {
+      showNotice(`ALLIED ${obj.kind.toUpperCase()} DESTROYED!`, 3.0, '#ff7d6b');
+    }
+    if (obj.site.base && !destroyedBases.has(obj.baseKey)) {
+      const remaining = siteStructures(obj.site).filter(s => s.critical && !destroyedObjects.has(s.id));
+      if (remaining.length === 0) {
+        destroyedBases.add(obj.baseKey);
+        if (byPlayer) {
+          score = Math.max(0, score - 500);
+          killNotice = { text: 'ALLIED AIRBASE DESTROYED BY FRIENDLY FIRE!  -500', until: elapsed + 4.5 };
+          showNotice('ALLIED AIRBASE DESTROYED — -500 PTS PENALTY!', 4.5, '#ff4757');
+        } else {
+          showNotice('ALLIED AIRBASE DESTROYED BY ENEMY!', 4.5, '#ff5c5c');
+        }
+      }
+    }
+    hud();
+    return;
+  }
+  score += obj.points;
+  killNotice = { text: `${obj.kind.toUpperCase()} DESTROYED  +${obj.points}`, until: elapsed + 2.6 };
+  if (obj.site.base && !obj.site.allied && !destroyedBases.has(obj.baseKey)) {
+    const remaining = siteStructures(obj.site).filter(s => s.critical && !destroyedObjects.has(s.id));
+    if (remaining.length === 0) {
+      destroyedBases.add(obj.baseKey);
+      score += 600;
+      killNotice = { text: 'ENEMY AIRBASE DESTROYED  +600', until: elapsed + 4.2 };
+      showNotice('ENEMY AIRBASE NEUTRALIZED', 3.6, '#ffe08a');
+    }
+  }
+  hud();
+}
+
+function updateGroundFire(dt) {
+  groundFire -= dt;
+  if (groundFire <= 0) {
+    const base = nearestBase(player, 1050, false);
+    const aaaDead = base && destroyedObjects.has(`${siteKey(base)}:aaa`);
+    const origin = base && !aaaDead && { x: base.x + 100, y: terrainHeight(base.x + 100, base.z) + 15, z: base.z + 50 };
+    if (!origin || range(origin, player) > 1120) { groundFire = 0.2; }
+    else {
+      const aim = offset(player, heading(player.yaw, player.pitch), 96);
+      const bearing = Math.atan2(aim.x - origin.x, aim.z - origin.z);
+      const pitch = Math.atan2(aim.y - origin.y, Math.hypot(aim.x - origin.x, aim.z - origin.z));
+      shots.push({ ...origin, direction: heading(bearing, pitch), speed: 1150, life: 1.6, friendly: false, ground: true, gun: guns.cannon });
+      groundFire = 2.6;
+    }
+  }
+  alliedFire -= dt;
+  if (alliedFire <= 0) {
+    let fired = false;
+    for (const enemy of enemies) {
+      if (!enemy.hp || enemy.falling) continue;
+      const base = nearestBase(enemy, 1250, true);
+      if (!base || destroyedObjects.has(`${siteKey(base)}:aaa`)) continue;
+      const origin = { x: base.x + 100, y: terrainHeight(base.x + 100, base.z) + 15, z: base.z + 50 };
+      const aim = offset(enemy, heading(enemy.yaw, enemy.pitch), 90);
+      const bearing = Math.atan2(aim.x - origin.x, aim.z - origin.z);
+      const pitch = Math.atan2(aim.y - origin.y, Math.hypot(aim.x - origin.x, aim.z - origin.z));
+      shots.push({ ...origin, direction: heading(bearing, pitch), speed: 1280, life: 1.6, friendly: true, ground: true, gun: guns.cannon });
+      fired = true;
+      break;
+    }
+    alliedFire = fired ? 2.1 : 0.3;
+  }
+}
+
+function riverColumn(z) {
+  return Math.round(Math.sin(z * 0.25 + mapSeed * 0.13) * 2.1);
+}
+
+function hill(x, z) {
+  const key = x * 100003 + z;
+  const cached = hillCache.get(key);
+  if (cached !== undefined) return cached;
+  const worldX = x * terrainCell, worldZ = z * terrainCell;
+  // Carve a wide, clean riverbed valley along the exact smooth riverCenter(worldZ) so terrain never pokes into the river
+  const distFromRiver = Math.abs(worldX - riverCenter(worldZ));
+  const valley = distFromRiver <= 480 ? 0 : clamp((distFromRiver - 480) / 760, 0, 1);
+  const site = sectorSite(Math.floor(worldX / sectorSize), Math.floor(worldZ / sectorSize));
+  const rolling = 72 + Math.sin(x * 0.52 + z * 0.28 + mapSeed * 0.11) * 44 + Math.cos(z * 0.48 - x * 0.31 + mapSeed * 0.07) * 32;
+  // Real 3D mountain ranges (ridged peaks rising naturally out of the hills)
+  const ridgeWave = Math.abs(Math.sin(x * 0.13 + z * 0.09 + mapSeed * 0.03) * Math.cos(z * 0.11 - x * 0.08 + mapSeed * 0.05));
+  const mountain = ridgeWave > 0.42 ? Math.pow((ridgeWave - 0.42) / 0.58, 1.55) * 420 : 0;
+  const rawHeight = valley * (rolling + mountain) * currentMap.hillScale;
+  const flattenSite = site.base ? 1 - clamp((Math.hypot(worldX - site.x, worldZ - site.z) - 820) / 690, 0, 1) : 0;
+  const flattenHome = homeBase ? 1 - clamp((Math.hypot(worldX - homeBase.x, worldZ - homeBase.z) - 820) / 690, 0, 1) : 0;
+  const flatten = distFromRiver <= 440 ? 0 : Math.max(flattenSite, flattenHome);
+  const baseElevation = currentMap.id === 'city' ? 22 : 42;
+  const val = rawHeight + (baseElevation - rawHeight) * flatten;
+  if (hillCache.size > 35000) hillCache.clear();
+  hillCache.set(key, val);
+  return val;
+}
+
+function terrainHeight(worldX, worldZ) {
+  const x = Math.floor(worldX / terrainCell), z = Math.floor(worldZ / terrainCell);
+  const u = worldX / terrainCell - x, v = worldZ / terrainCell - z;
+  const a = hill(x,z), b = hill(x+1,z), c = hill(x+1,z+1), d = hill(x,z+1);
+  return u >= v ? a + u * (b-a) + v * (c-b) : a + v * (d-a) + u * (c-d);
+}
+
+function addWorldFace(faces, vertices, color, camera, alpha = 1, shade = 1, bias = 0, mat = 2, shadow = false) {
+  if (shadow && !settings.shadows) return;
+  const vertical = Math.abs(vertices[0].y - (vertices[2]?.y ?? vertices[1].y)) > 2.5;
+  const local = vertices.map((vertex, i) => {
+    const p = cameraPoint(vertex, camera);
+    if (shadow) {
+      p.u = vertex.u ?? (i === 1 || i === 2 ? 1 : 0);
+      p.v = vertex.v ?? (i >= 2 ? 1 : 0);
+    } else if (vertex.u !== undefined) {
+      p.u = vertex.u; p.v = vertex.v;
+    } else if (vertical) {
+      p.u = vertex.x + vertex.z; p.v = vertex.y;
+    } else {
+      p.u = vertex.x; p.v = vertex.z;
+    }
+    return p;
+  });
+  const clipped = clipGround(local);
+  if (clipped.length < 3) return;
+  faces.push({ points: clipped.map(project), color, alpha, shade, bias, mat, shadow, depth: local.reduce((sum, p) => sum + p.depth, 0) / local.length });
+}
+
+const treeRing = [
+  { x: 1, z: 0 }, { x: 0, z: 1 }, { x: -1, z: 0 }, { x: 0, z: -1 },
+];
+
+function treeAt(x, z, size, camera, faces) {
+  const y = terrainHeight(x, z);
+  const foot = cameraPoint({ x, y, z }, camera);
+  if (foot.depth < 38 || foot.depth > 2600 || Math.abs(foot.x) > foot.depth * 1.42 + size) return;
+  const span = size * 0.27;
+  const base = y + size * 0.30;
+  // Distant tree LOD: fast 2-triangle pine silhouette (4x fewer faces for distant forests)
+  if (foot.depth > 1250) {
+    addWorldFace(faces, [
+      { x: x - span, y: base, z }, { x: x + span, y: base, z }, { x, y: base + size * 0.85, z },
+    ], currentMap.treeCanopy[0], camera, 1, 1, 0, 6);
+    addWorldFace(faces, [
+      { x, y: base, z: z - span }, { x, y: base, z: z + span }, { x, y: base + size * 0.85, z },
+    ], currentMap.treeCanopy[1], camera, 1, 1, 0, 6);
+    return;
+  }
+  const ground = y - 1.2;
+  // Soft directional ground cast shadow for near trees
+  const sdx = size * 0.48, sdz = -size * 0.36;
+  addWorldFace(faces, [
+    { x: x - span * 0.65, y: y + 0.9, z, u: 0.2, v: 0.5 },
+    { x: x + span * 0.65, y: y + 0.9, z, u: 0.8, v: 0.5 },
+    { x: x + sdx + span * 0.25, y: y + 0.9, z: z + sdz, u: 0.5, v: 0.95 },
+    { x: x + sdx - span * 0.25, y: y + 0.9, z: z + sdz, u: 0.5, v: 0.05 },
+  ], '#0e1314', camera, 0.38, 1, 0.14, 9, true);
+  for (let i = 0; i < 4; i++) {
+    const a = treeRing[i], b = treeRing[(i + 1) & 3];
+    const trunk = (p, h) => ({ x: x + p.x * 2.1, y: h, z: z + p.z * 2.1 });
+    addWorldFace(faces, [trunk(a, ground), trunk(b, ground), trunk(b, base + 3), trunk(a, base + 3)], currentMap.treeTrunk, camera, 1, 1, 0, 6);
+    for (const [lift, flare, height] of [[0, 1, 0.56], [0.24, 0.78, 0.50], [0.46, 0.52, 0.42]]) {
+      const edge = p => ({ x: x + p.x * span * flare, y: base + size * lift, z: z + p.z * span * flare });
+      addWorldFace(faces, [edge(a), edge(b), { x, y: base + size * (lift + height), z }], i < 2 ? currentMap.treeCanopy[0] : currentMap.treeCanopy[1], camera, 1, 1, 0, 6);
+    }
+    // Distinct 3D overhanging leaf clusters jutting out around the crown
+    if (foot.depth < 720) {
+      const lx = x + a.x * span * 0.85, lz = z + a.z * span * 0.85, ly = base + size * 0.22;
+      const lr = span * 0.36;
+      addWorldFace(faces, [
+        { x: lx - lr, y: ly, z: lz }, { x: lx + lr, y: ly, z: lz }, { x: lx, y: ly + lr * 1.15, z: lz + lr * 0.6 },
+      ], currentMap.treeCanopy[i % 2], camera, 1, 1.05, 0, 6);
+    }
+  }
+}
+
+function grassAt(x, z, seed, camera, faces) {
+  const y = terrainHeight(x, z);
+  const foot = cameraPoint({ x, y, z }, camera);
+  if (foot.depth < 30 || foot.depth > 1150 || Math.abs(foot.x) > foot.depth * 1.42 + 12) return;
+  const palette = currentMap.grass;
+  const h = 5.0 + (seed % 5);
+  const w = 3.2 + (seed % 3) * 0.6;
+  const col = palette[seed % palette.length];
+  const col2 = palette[(seed + 1) % palette.length];
+  const gy = y + 0.2;
+  addWorldFace(faces, [
+    { x: x - w, y: gy, z }, { x: x + w, y: gy, z }, { x: x + 0.8, y: gy + h, z: z + 0.9 },
+  ], col, camera, 1, 1, 0.04, 6);
+  addWorldFace(faces, [
+    { x, y: gy, z: z - w }, { x, y: gy, z: z + w }, { x: x - 0.7, y: gy + h * 0.92, z: z + 0.6 },
+  ], col2, camera, 1, 0.94, 0.04, 6);
+}
+
+function drawGroundTargets(camera, faces) {
+  for (const unit of groundTargets) {
+    if (unit.hp <= 0) continue;
+    const dist = Math.hypot(unit.x - camera.x, unit.z - camera.z);
+    if (dist > 3400) continue;
+    const localPt = cameraPoint(unit, camera);
+    if (localPt.depth < nearPlane) continue;
+    const { x, y, z, hullYaw, turretYaw } = unit;
+    const hc = Math.cos(hullYaw), hs = Math.sin(hullYaw);
+    const tc = Math.cos(turretYaw), ts = Math.sin(turretYaw);
+    const hullBox = (cx, cy, cz, hx, hy, hz, color, mat = 5) => {
+      const p = (lx, ly, lz) => ({ x: x + (cx + lx) * hc + (cz + lz) * hs, y: y + cy + ly, z: z + (cz + lz) * hc - (cx + lx) * hs });
+      addWorldFace(faces, [p(-hx, hy, -hz), p(hx, hy, -hz), p(hx, hy, hz), p(-hx, hy, hz)], color, camera, 1, 1.06, 0, mat);
+      addWorldFace(faces, [p(-hx, -hy, hz), p(hx, -hy, hz), p(hx, hy, hz), p(-hx, hy, hz)], color, camera, 1, 0.92, 0, mat);
+      addWorldFace(faces, [p(-hx, -hy, -hz), p(-hx, -hy, hz), p(-hx, hy, hz), p(-hx, hy, -hz)], color, camera, 1, 0.85, 0, mat);
+      addWorldFace(faces, [p(hx, -hy, hz), p(hx, -hy, -hz), p(hx, hy, -hz), p(hx, hy, hz)], color, camera, 1, 0.96, 0, mat);
+    };
+    const turretBox = (cx, cy, cz, hx, hy, hz, color, mat = 5) => {
+      const p = (lx, ly, lz) => ({ x: x + (cx + lx) * tc + (cz + lz) * ts, y: y + cy + ly, z: z + (cz + lz) * tc - (cx + lx) * ts });
+      addWorldFace(faces, [p(-hx, hy, -hz), p(hx, hy, -hz), p(hx, hy, hz), p(-hx, hy, hz)], color, camera, 1, 1.08, 0, mat);
+      addWorldFace(faces, [p(-hx, -hy, hz), p(hx, -hy, hz), p(hx, hy, hz), p(-hx, hy, hz)], color, camera, 1, 0.92, 0, mat);
+      addWorldFace(faces, [p(-hx, -hy, -hz), p(-hx, -hy, hz), p(-hx, hy, hz), p(-hx, hy, -hz)], color, camera, 1, 0.85, 0, mat);
+      addWorldFace(faces, [p(hx, -hy, hz), p(hx, -hy, -hz), p(hx, hy, -hz), p(hx, hy, hz)], color, camera, 1, 0.96, 0, mat);
+    };
+    // Cast shadow beneath vehicle
+    addWorldFace(faces, [
+      { x: x - 11, y: y + 0.9, z: z - 14, u: 0.1, v: 0.1 }, { x: x + 13, y: y + 0.9, z: z - 14, u: 0.9, v: 0.1 },
+      { x: x + 15, y: y + 0.9, z: z + 12, u: 0.9, v: 0.9 }, { x: x - 9, y: y + 0.9, z: z + 12, u: 0.1, v: 0.9 },
+    ], '#0d1214', camera, 0.45, 1, 0.14, 9, true);
+    if (unit.kind === 'tank') {
+      // Main Battle Tank: armored tracks, sloped hull, rotating turret, long main gun barrel
+      hullBox(-7.5, 2.2, 0, 2.3, 2.2, 12.5, '#2b2d2a', 3);
+      hullBox(7.5, 2.2, 0, 2.3, 2.2, 12.5, '#2b2d2a', 3);
+      hullBox(0, 3.6, 0, 6.2, 2.2, 11.8, '#55614a', 5);
+      turretBox(0, 7.2, -0.5, 4.8, 2.0, 5.8, '#626f55', 5);
+      turretBox(0, 7.6, 11.5, 0.75, 0.75, 8.5, '#3b4236', 5);
+    } else {
+      // Mobile AA Gun Vehicle: armored carrier, radar dish & twin AA autocannons
+      hullBox(-6.2, 2.0, 0, 1.8, 2.0, 11.5, '#292b28', 3);
+      hullBox(6.2, 2.0, 0, 1.8, 2.0, 11.5, '#292b28', 3);
+      hullBox(0, 4.2, 0, 5.4, 2.6, 11.0, '#636954', 5);
+      turretBox(0, 8.0, -1.5, 3.8, 1.8, 4.0, '#505645', 5);
+      turretBox(-1.4, 9.2, 5.8, 0.45, 0.45, 5.2, '#343830', 5);
+      turretBox(1.4, 9.2, 5.8, 0.45, 0.45, 5.2, '#343830', 5);
+      turretBox(0, 11.2, -3.5, 3.2, 1.4, 0.45, '#8b948c', 5);
+    }
+  }
+}
+
+function drawAircraftShadow(actor, model, camera, faces) {
+  if (!actor.hp) return;
+  const agl = actor.y - terrainHeight(actor.x, actor.z);
+  if (agl > 740 || agl < -10) return;
+  const alpha = clamp(0.52 * (1 - agl / 740), 0.06, 0.52);
+  const sunShift = Math.max(0, agl) * 0.28;
+  const sx = actor.x + sunShift * 0.48, sz = actor.z - sunShift * 0.36;
+  const size = playerModelScale;
+  const spread = 1 + agl / 1500;
+  const bankSquash = Math.max(0.32, Math.abs(Math.cos(actor.bank)));
+  const span = (model.mesh[5][0] - model.mesh[4][0]) * 0.5 * size * spread * bankSquash;
+  const nose = model.mesh[0][2] * size * spread;
+  const tail = -44 * size * spread;
+  const sinY = Math.sin(actor.yaw), cosY = Math.cos(actor.yaw);
+  const pt = (lx, lz, u, v) => {
+    const wx = sx + lx * cosY + lz * sinY;
+    const wz = sz + lz * cosY - lx * sinY;
+    return { x: wx, y: terrainHeight(wx, wz) + 1.25, z: wz, u, v };
+  };
+  // Fuselage shadow
+  addWorldFace(faces, [
+    pt(0, nose, 0.5, 0.08), pt(5.5 * size, 10 * size, 0.65, 0.35),
+    pt(6.5 * size, tail, 0.65, 0.92), pt(-6.5 * size, tail, 0.35, 0.92), pt(-5.5 * size, 10 * size, 0.35, 0.35),
+  ], '#0b0f12', camera, alpha, 1, 0.32, 9, true);
+  // Swept wing shadow
+  addWorldFace(faces, [
+    pt(-5 * size, 12 * size, 0.4, 0.35), pt(5 * size, 12 * size, 0.6, 0.35),
+    pt(span, -16 * size, 0.95, 0.65), pt(span * 0.92, -25 * size, 0.92, 0.72),
+    pt(-span * 0.92, -25 * size, 0.08, 0.72), pt(-span, -16 * size, 0.05, 0.65),
+  ], '#0b0f12', camera, alpha * 0.92, 1, 0.31, 9, true);
+  // Horizontal tail shadow
+  const tSpan = span * 0.52;
+  addWorldFace(faces, [
+    pt(-5 * size, -30 * size, 0.4, 0.75), pt(5 * size, -30 * size, 0.6, 0.75),
+    pt(tSpan, tail - 4 * size, 0.85, 0.92), pt(-tSpan, tail - 4 * size, 0.15, 0.92),
+  ], '#0b0f12', camera, alpha * 0.85, 1, 0.3, 9, true);
+}
+
+function drawBuildingDebris(camera, faces) {
+  for (const p of buildingDebris) {
+    if (cameraPoint(p, camera).depth < nearPlane) continue;
+    const s = p.size, c = Math.cos(p.yaw), sn = Math.sin(p.yaw);
+    const v = (dx, dy, dz) => ({ x: p.x + dx * c - dz * sn, y: p.y + dy, z: p.z + dz * c + dx * sn });
+    addWorldFace(faces, [v(-s, s, -s), v(s, s, -s), v(s, s, s), v(-s, s, s)], p.color, camera, 1, 1, 0, 8);
+    addWorldFace(faces, [v(-s, -s, -s), v(s, -s, -s), v(s, s, -s), v(-s, s, -s)], '#383532', camera, 1, 0.85, 0, 8);
+    addWorldFace(faces, [v(s, -s, -s), v(s, -s, s), v(s, s, s), v(s, s, -s)], p.color, camera, 1, 0.92, 0, 8);
+  }
+}
+
+function siteRand(seed, index) {
+  const v = Math.sin(seed * 12.9898 + index * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+function drawSites(camera, faces) {
+  const face = (vertices, color, bias = 0, mat = 3) => addWorldFace(faces, vertices, color, camera, 1, 1, bias, mat);
+  const surface = (x, z, w, d, color, bias = 0.06, lift = 0.9, mat = 3) => face([[-w, -d], [w, -d], [w, d], [-w, d]].map(([a, b]) => ({ x: x + a, y: terrainHeight(x + a, z + b) + lift, z: z + b })), color, bias, mat);
+  const patch = (cx, cz, radiusX, radiusZ, sides, color, seed, bias = 0.16, lift = 1.05, mat = 3) => {
+    const pts = [];
+    for (let i = 0; i < sides; i++) {
+      const a = i * Math.PI * 2 / sides;
+      const jitter = 0.65 + siteRand(seed, i + 1) * 0.65;
+      const px = cx + Math.cos(a) * radiusX * jitter;
+      const pz = cz + Math.sin(a) * radiusZ * jitter;
+      pts.push({ x: px, y: terrainHeight(px, pz) + lift, z: pz });
+    }
+    face(pts, color, bias, mat);
+  };
+  const building = (s) => {
+    const { x, z, w, d, h, wall, roof, flatRoof } = s;
+    const ground = terrainHeight(x, z) - 5;
+    const hp = objectHealth.get(s.id) ?? s.maxHp;
+    const frac = destroyedObjects.has(s.id) ? 0 : hp / s.maxHp;
+    if (frac <= 0) {
+      // Charred crater & glowing smoldering rubble pile
+      patch(x, z, w * 1.18, d * 1.18, 7, '#22211e', x * 13 + z * 7, 0.14, 1.0, 8);
+      patch(x - w * 0.25, z + d * 0.15, w * 0.58, d * 0.52, 5, '#474540', x * 7 + z * 11, 0.18, 3.0, 8);
+      patch(x + w * 0.3, z - d * 0.2, w * 0.48, d * 0.44, 5, '#595650', x * 19 + z * 3, 0.18, 2.4, 8);
+      return;
+    }
+    // Progressive structural height & jagged break profile as parts fall away
+    const stageH = frac > 0.75 ? h : frac > 0.5 ? h * 0.78 : frac > 0.25 ? h * 0.52 : h * 0.28;
+    const sdx = stageH * 0.5, sdz = -stageH * 0.38;
+    const shadowPts = [
+      { x: x - w, z: z - d, u: 0.15, v: 0.15 }, { x: x + w, z: z - d, u: 0.5, v: 0.15 },
+      { x: x + w + sdx, z: z - d + sdz, u: 0.9, v: 0.35 }, { x: x + w + sdx, z: z + d + sdz, u: 0.9, v: 0.85 },
+      { x: x - w + sdx, z: z + d + sdz, u: 0.45, v: 0.9 }, { x: x - w, z: z + d, u: 0.15, v: 0.75 },
+    ].map(p => ({ x: p.x, y: terrainHeight(p.x, p.z) + 0.9, z: p.z, u: p.u, v: p.v }));
+    addWorldFace(faces, shadowPts, '#0d1214', camera, 0.44, 1, 0.14, 9, true);
+    const outline = [[-w, -d], [w, -d], [w, d], [-w, d]];
+    const bottom = outline.map(([a, b]) => ({ x: x + a, y: ground, z: z + b }));
+    // Uneven broken heights on damaged upper corners
+    const cornerDrop = frac > 0.75 ? [0, 0, 0, 0] : [0, stageH * 0.18, stageH * 0.08, stageH * 0.24];
+    const top = bottom.map((p, i) => ({ ...p, y: p.y + stageH - cornerDrop[i] }));
+    const wallMat = frac <= 0.25 ? 8 : (s.wallMat ?? 4);
+    const sideTint = frac <= 0.5 ? '#59554d' : wall;
+    const shadedTint = frac <= 0.5 ? '#423f3a' : '#6d6c59';
+    for (let i = 0; i < 4; i++) face([bottom[i], bottom[(i + 1) % 4], top[(i + 1) % 4], top[i]], i % 2 ? shadedTint : sideTint, 0, wallMat);
+    if (frac > 0.75) {
+      if (roof) {
+        const ridge = [{ x, y: ground + stageH + 7, z: z - d }, { x, y: ground + stageH + 7, z: z + d }];
+        face([top[0], top[3], ridge[1], ridge[0]], roof, 0, 5);
+        face([ridge[0], ridge[1], top[2], top[1]], '#795647', 0, 5);
+        face([top[0], ridge[0], top[1]], wall, 0, wallMat); face([top[3], top[2], ridge[1]], wall, 0, wallMat);
+      } else {
+        face(top, flatRoof, 0, 5);
+        if (s.awning) {
+          // Colorful shop storefront awning projecting over the sidewalk
+          const awY = ground + 9.5;
+          face([{ x: x - w - 3.5, y: awY - 1.5, z: z - d - 3.5 }, { x: x + w + 3.5, y: awY - 1.5, z: z - d - 3.5 },
+            { x: x + w + 3.5, y: awY + 1.2, z: z - d }, { x: x - w - 3.5, y: awY + 1.2, z: z - d }], s.awning, 0.08, 5);
+          face([{ x: x - w - 3.5, y: awY + 1.2, z: z + d }, { x: x + w + 3.5, y: awY + 1.2, z: z + d },
+            { x: x + w + 3.5, y: awY - 1.5, z: z + d + 3.5 }, { x: x - w - 3.5, y: awY - 1.5, z: z + d + 3.5 }], s.awning, 0.08, 5);
+        }
+      }
+    } else {
+      // Exposed scorched interior floor & fallen rubble apron around damaged building
+      face(top, '#2d2b28', 0, 8);
+      patch(x + w * 0.75, z + d * 0.4, w * 0.45, d * 0.35, 5, '#4c4944', x * 5 + z * 9, 0.17, 1.4, 8);
+    }
+  };
+  const slabTones = ['#585d5c', '#505657', '#616460', '#4b5154', '#5c5e58'];
+  for (const site of sitesAround(camera)) {
+    const dist = Math.hypot(site.x - camera.x, site.z - camera.z);
+    if (dist > (site.base ? 4200 : 6200)) continue;
+    if (cameraPoint({ x: site.x, y: 0, z: site.z }, camera).depth < -650) continue;
+    const { x, z, seed } = site;
+    if (site.base) {
+      // Weathered concrete tarmac shoulder border
+      surface(x, z, 42, 498, '#3f4445', 0.04, 0.85);
+      // Segmented weathered concrete runway slabs with expansion seams
+      const rows = 20, slabD = 490 / rows;
+      for (let r = 0; r < rows; r++) {
+        const cz = z - 490 + (r + 0.5) * slabD * 2;
+        for (const col of [-1, 1]) {
+          const cx = x + col * 18.5;
+          const tone = slabTones[Math.floor(siteRand(seed, r * 3 + col + 7) * slabTones.length)];
+          surface(cx, cz, 18.1, slabD - 0.55, tone, 0.08, 0.92);
+        }
+        // Dark expansion joint seam across runway
+        surface(x, z - 490 + r * slabD * 2, 37, 0.45, '#2b2f31', 0.11, 0.96);
+      }
+      // Center longitudinal expansion joint
+      surface(x, z, 0.45, 490, '#2b2f31', 0.11, 0.96);
+
+      // Apron & taxiway concrete slabs
+      surface(x + 98, z + 150, 66, 92, '#4a5051', 0.05, 0.88);
+      surface(x + 48, z + 150, 18, 28, '#5a5f5d', 0.07, 0.92);
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 3; c++) {
+          const tone = slabTones[(r * 3 + c + seed) % slabTones.length];
+          surface(x + 56 + c * 42, z + 76 + r * 37, 20.3, 17.8, tone, 0.08, 0.93);
+        }
+      }
+
+      // Faded runway markings (threshold piano keys, aiming bars, centerline, edge lines)
+      for (const end of [-458, 458]) {
+        for (let k = -3; k <= 3; k++) {
+          if (k === 0) continue;
+          surface(x + k * 9.2, z + end, 1.9, 17, '#c7cac0', 0.13, 1.0);
+        }
+      }
+      for (const aimZ of [-355, 355]) {
+        surface(x - 16, z + aimZ, 4.2, 20, '#c2c5ba', 0.13, 1.0);
+        surface(x + 16, z + aimZ, 4.2, 20, '#c2c5ba', 0.13, 1.0);
+      }
+      for (let i = -4; i <= 4; i++) surface(x, z + i * 98, 1.35, 16, '#cccfc3', 0.13, 1.0);
+      for (const side of [-34.5, 34.5]) surface(x + side, z, 0.85, 486, '#b8bcb2', 0.12, 0.98);
+
+      // Dark rubber tire skid marks in both touchdown zones & centerline tracks
+      for (const zoneZ of [-365, 365]) {
+        for (let i = 0; i < 14; i++) {
+          const sx = x + (siteRand(seed + 11, i * 3) - 0.5) * 32;
+          const sz = z + zoneZ + (siteRand(seed + 11, i * 3 + 1) - 0.5) * 145;
+          const len = 12 + siteRand(seed + 11, i * 3 + 2) * 32;
+          const dark = i % 2 ? '#1c1f21' : '#26292c';
+          surface(sx - 2.6, sz, 1.15, len, dark, 0.16, 1.04);
+          surface(sx + 2.6, sz, 1.15, len, dark, 0.16, 1.04);
+        }
+      }
+
+      // Oil stains on apron, taxiway, and runway
+      for (let i = 0; i < 11; i++) {
+        const onApron = i < 7;
+        const ox = onApron ? x + 46 + siteRand(seed + 23, i * 4) * 102 : x + (siteRand(seed + 23, i * 4) - 0.5) * 44;
+        const oz = onApron ? z + 72 + siteRand(seed + 23, i * 4 + 1) * 155 : z + (siteRand(seed + 23, i * 4 + 1) - 0.5) * 760;
+        const r = 3.8 + siteRand(seed + 23, i * 4 + 2) * 6.5;
+        patch(ox, oz, r, r * 0.85, 7, i % 3 === 0 ? '#1b1915' : '#29241d', seed + 300 + i * 17, 0.17, 1.06);
+      }
+
+      // Close-up surface weathering: pavement cracks, weeds in cracks, scattered pebbles & FOD debris
+      if (dist < 3200) {
+        for (let i = 0; i < 18; i++) {
+          const onApron = i >= 14;
+          const cx = onApron ? x + 50 + siteRand(seed + 41, i * 5) * 95 : x + (siteRand(seed + 41, i * 5) - 0.5) * 68;
+          const cz = onApron ? z + 70 + siteRand(seed + 41, i * 5 + 1) * 160 : z + (siteRand(seed + 41, i * 5 + 1) - 0.5) * 920;
+          const ang = siteRand(seed + 41, i * 5 + 2) * Math.PI;
+          const len = 12 + siteRand(seed + 41, i * 5 + 3) * 24;
+          const dx = Math.cos(ang) * len, dz = Math.sin(ang) * len;
+          const nx = -Math.sin(ang) * 0.45, nz = Math.cos(ang) * 0.45;
+          const midX = cx + dx * 0.5 + nx * 5, midZ = cz + dz * 0.5 + nz * 5;
+          const y0 = terrainHeight(cx, cz) + 1.05;
+          face([
+            { x: cx - nx, y: y0, z: cz - nz }, { x: cx + nx, y: y0, z: cz + nz },
+            { x: midX + nx, y: y0, z: midZ + nz }, { x: midX - nx, y: y0, z: midZ - nz },
+          ], '#222526', 0.16);
+          face([
+            { x: midX - nx, y: y0, z: midZ - nz }, { x: midX + nx, y: y0, z: midZ + nz },
+            { x: cx + dx + nx, y: y0, z: cz + dz + nz }, { x: cx + dx - nx, y: y0, z: cz + dz - nz },
+          ], '#222526', 0.16);
+          // Weeds sprouting directly out of the pavement cracks
+          if (dist < 2600 && i % 2 === 0) {
+            const wy = y0;
+            for (const [ox, oz, h, col] of [[0, 0, 2.6, '#4f6635'], [1.2, 0.8, 2.0, '#667a42'], [-1.1, 0.5, 1.8, '#77854b']]) {
+              face([
+                { x: midX + ox - 0.9, y: wy, z: midZ + oz },
+                { x: midX + ox + 0.9, y: wy, z: midZ + oz },
+                { x: midX + ox + 0.3, y: wy + h, z: midZ + oz + 0.4 },
+              ], col, 0.22, 6);
+            }
+          }
+        }
+      }
+      if (dist < 2400) {
+        // Weeds along runway expansion joints and weathered tarmac edges
+        for (let i = 0; i < 24; i++) {
+          const edge = i % 2 === 0 ? -37.5 : 37.5;
+          const wx = x + edge + (siteRand(seed + 77, i * 3) - 0.5) * 4.5;
+          const wz = z + (siteRand(seed + 77, i * 3 + 1) - 0.5) * 940;
+          const wy = terrainHeight(wx, wz) + 0.95;
+          const h = 1.8 + siteRand(seed + 77, i * 3 + 2) * 2.4;
+          face([{ x: wx - 1.1, y: wy, z: wz }, { x: wx + 1.1, y: wy, z: wz }, { x: wx + 0.2, y: wy + h, z: wz + 0.6 }], i % 3 ? '#556c39' : '#6f7e46', 0.22, 6);
+        }
+        // Scattered pebbles & FOD debris along shoulders, cracks, and apron
+        const fodColors = ['#8f887a', '#6b665d', '#a8a091', '#4a4743', '#9d7d5b'];
+        for (let i = 0; i < 36; i++) {
+          const onApron = i >= 26;
+          const px = onApron ? x + 42 + siteRand(seed + 91, i * 4) * 112
+            : x + (i % 3 === 0 ? (siteRand(seed + 91, i * 4) - 0.5) * 70 : (i % 2 ? 1 : -1) * (31 + siteRand(seed + 91, i * 4) * 11));
+          const pz = onApron ? z + 65 + siteRand(seed + 91, i * 4 + 1) * 165
+            : z + (siteRand(seed + 91, i * 4 + 1) - 0.5) * 950;
+          const sz = 0.65 + siteRand(seed + 91, i * 4 + 2) * 1.15;
+          patch(px, pz, sz, sz * 0.8, 5, fodColors[i % fodColors.length], seed + 500 + i * 13, 0.25, 1.08);
+        }
+      }
+
+      // Hangars, AAA bunker, control tower (Allied bases get blue roof accents & blue edge beacons)
+      const beaconTint = site.allied ? '#5ec2ff' : isBaseDestroyed(site) ? '#55524d' : '#ebb562';
+      for (const s of siteStructures(site)) building(s);
+      for (const bz of [-490, 490]) {
+        for (const bx of [-40, 40]) surface(x + bx, z + bz, 2.2, 2.2, beaconTint, 0.24, 1.3);
+      }
+    } else {
+      if (currentMap.id === 'city') {
+        // Massive multi-avenue metropolitan grid, urban parks & animated cars on the roads
+        const roadCol = '#3b4046';
+        for (const offsetR of [-384, -288, -192, -96, 0, 96, 192, 288, 384]) {
+          const w = offsetR === 0 ? 16 : 8.5;
+          surface(x + offsetR, z, w, 460, roadCol, 0.06, 0.9, 3);
+          surface(x, z + offsetR, 460, w, roadCol, 0.06, 0.9, 3);
+        }
+        // Central avenue dashed lane markings
+        for (let i = -9; i <= 9; i++) {
+          surface(x, z + i * 46, 0.9, 10, '#c4c1ad', 0.11, 0.96, 3);
+          surface(x + i * 46, z, 10, 0.9, '#c4c1ad', 0.11, 0.96, 3);
+        }
+        // Urban green park blocks
+        surface(x + 96, z + 98, 40, 40, '#4e6f3d', 0.08, 0.94, 2);
+        surface(x - 192, z + 196, 40, 40, '#4e6f3d', 0.08, 0.94, 2);
+        // Animated 3D cars cruising along the city avenues
+        if (dist < 2600) {
+          const carColors = ['#c9443a', '#3d6ea3', '#e0d8c8', '#2c3238', '#d9a43b', '#4b8058'];
+          const drawCar = (cx, cz, alongZ, color) => {
+            const cy = terrainHeight(cx, cz) + 0.9;
+            const hw = alongZ ? 2.4 : 4.8, hd = alongZ ? 4.8 : 2.4;
+            const box3d = (y0, y1, bx, bz, col, mat = 0) => {
+              face([{ x: cx - bx, y: y1, z: cz - bz }, { x: cx + bx, y: y1, z: cz - bz }, { x: cx + bx, y: y1, z: cz + bz }, { x: cx - bx, y: y1, z: cz + bz }], col, 0.14, mat);
+              face([{ x: cx - bx, y: y0, z: cz + bz }, { x: cx + bx, y: y0, z: cz + bz }, { x: cx + bx, y: y1, z: cz + bz }, { x: cx - bx, y: y1, z: cz + bz }], col, 0.14, mat);
+              face([{ x: cx + bx, y: y0, z: cz - bz }, { x: cx - bx, y: y0, z: cz - bz }, { x: cx - bx, y: y1, z: cz - bz }, { x: cx + bx, y: y1, z: cz - bz }], col, 0.14, mat);
+              face([{ x: cx - bx, y: y0, z: cz - bz }, { x: cx - bx, y: y0, z: cz + bz }, { x: cx - bx, y: y1, z: cz + bz }, { x: cx - bx, y: y1, z: cz - bz }], '#2a2f33', 0.14, mat);
+              face([{ x: cx + bx, y: y0, z: cz + bz }, { x: cx + bx, y: y0, z: cz - bz }, { x: cx + bx, y: y1, z: cz - bz }, { x: cx + bx, y: y1, z: cz + bz }], '#363c42', 0.14, mat);
+            };
+            box3d(cy + 0.4, cy + 2.6, hw, hd, color, 0);
+            box3d(cy + 2.6, cy + 4.3, hw * 0.78, hd * 0.56, '#7f99a8', 1);
+          };
+          for (let c = 0; c < 14; c++) {
+            const lane = c % 2 ? 1 : -1;
+            const pos = (((elapsed * (34 + (c % 4) * 9) * lane + c * 137) % 860) + 860) % 860 - 430;
+            const col = carColors[(c + seed) % carColors.length];
+            if (c < 7) drawCar(x + (c % 3 - 1) * 96 + lane * 5.2, z + pos, true, col);
+            else drawCar(x + pos, z + ((c - 7) % 3 - 1) * 96 + lane * 5.2, false, col);
+          }
+        }
+      } else {
+        surface(x, z, 6, 145, '#818077', 0.06, 0.9, 3);
+        surface(x, z, 146, 6, '#818077', 0.06, 0.9, 3);
+      }
+      for (const s of siteStructures(site)) building(s);
+    }
+  }
+}
+
+function drawRiver(camera, faces) {
+  const step = 90;
+  const flow = elapsed * 42;
+  const waterY = 2.4;
+  const start = Math.floor((camera.z - 4550) / step) * step;
+  for (let z = start; z < camera.z + 4550; z += step) {
+    const next = z + step, middle = riverCenter(z);
+    const distant = Math.hypot(middle - camera.x, z - camera.z);
+    if (distant > 4800) continue;
+    const shore = (a, side, band) => {
+      const x = riverCenter(a) + side * (riverHalfWidth(a) + band);
+      return { x, z: a, y: band > 0 ? waterY - 0.25 : waterY };
+    };
+    const fog = Math.max(0.22, 1 - distant / 6000);
+    addWorldFace(faces, [shore(z, -1, 14), shore(z, 1, 14), shore(next, 1, 14), shore(next, -1, 14)], currentMap.shore, camera, fog, 1, 0.14, 2);
+    const water = [shore(z, -1, 0), shore(z, 1, 0), shore(next, 1, 0), shore(next, -1, 0)];
+    const shimmer = 0.92 + Math.sin(z / 110 - elapsed * 3.8) * 0.08;
+    const beforeLen = faces.length;
+    addWorldFace(faces, water, currentMap.water, camera, fog, shimmer, 0.22, 7);
+    // Scroll water texture UVs downstream so the river surface visibly flows
+    if (faces.length > beforeLen) {
+      for (const pt of faces[beforeLen].points) {
+        if (pt.v !== undefined) pt.v -= flow;
+      }
+    }
+    // Animated flowing current foam streaks drifting downstream
+    if (distant < 2600) {
+      const streamPhase = ((flow + (z * 0.37)) % step + step) % step;
+      const sz = z + streamPhase;
+      const hw = riverHalfWidth(sz);
+      for (const lane of [-0.45, 0.05, 0.48]) {
+        const sx = riverCenter(sz) + lane * hw + Math.sin(sz * 0.02 + elapsed * 2.2) * 3.5;
+        const sy = waterY + 0.12;
+        const len = 18 + Math.sin(sz * 0.05 + lane * 4) * 5;
+        addWorldFace(faces, [
+          { x: sx - 1.1, y: sy, z: sz - len * 0.5 },
+          { x: sx + 1.1, y: sy, z: sz - len * 0.5 },
+          { x: sx + 0.8, y: sy, z: sz + len * 0.5 },
+          { x: sx - 0.8, y: sy, z: sz + len * 0.5 },
+        ], '#d8eef7', camera, fog * 0.32, 1, 0.28, 7);
+      }
+    }
+  }
+  // Engine-wash track / wake on the river surface that spreads and recovers back to calm water
+  for (let i = 1; i < waterWakes.length; i++) {
+    const a = waterWakes[i - 1], b = waterWakes[i];
+    if (Math.hypot(b.x - a.x, b.z - a.z) > 130) continue;
+    const dist = Math.hypot(b.x - camera.x, b.z - camera.z);
+    if (dist > 3400) continue;
+    const fade = clamp(b.life / b.duration, 0, 1);
+    const ra = { x: Math.cos(a.yaw), z: -Math.sin(a.yaw) };
+    const rb = { x: Math.cos(b.yaw), z: -Math.sin(b.yaw) };
+    // Darker churned engine-wash trough in the center
+    const coreW = 0.48;
+    addWorldFace(faces, [
+      { x: a.x - ra.x * a.halfW * coreW, y: a.y + 0.04, z: a.z - ra.z * a.halfW * coreW },
+      { x: a.x + ra.x * a.halfW * coreW, y: a.y + 0.04, z: a.z + ra.z * a.halfW * coreW },
+      { x: b.x + rb.x * b.halfW * coreW, y: b.y + 0.04, z: b.z + rb.z * b.halfW * coreW },
+      { x: b.x - rb.x * b.halfW * coreW, y: b.y + 0.04, z: b.z - rb.z * b.halfW * coreW },
+    ], '#2b4f61', camera, fade * 0.58, 1, 0.08, 7);
+    // Twin bright white foamy wake edges that widen and gradually disappear
+    for (const side of [-1, 1]) {
+      const innerA = a.halfW * 0.45, outerA = a.halfW;
+      const innerB = b.halfW * 0.45, outerB = b.halfW;
+      addWorldFace(faces, [
+        { x: a.x + ra.x * side * innerA, y: a.y + 0.08, z: a.z + ra.z * side * innerA },
+        { x: a.x + ra.x * side * outerA, y: a.y + 0.08, z: a.z + ra.z * side * outerA },
+        { x: b.x + rb.x * side * outerB, y: b.y + 0.08, z: b.z + rb.z * side * outerB },
+        { x: b.x + rb.x * side * innerB, y: b.y + 0.08, z: b.z + rb.z * side * innerB },
+      ], '#e8f7ff', camera, fade * 0.72, 1, 0.10, 7);
+    }
+  }
+}
+
+function clipGround(points) {
+  const clipped = [];
+  let previous = points.at(-1);
+  for (const point of points) {
+    const inside = point.depth >= nearPlane, previousInside = previous.depth >= nearPlane;
+    if (inside !== previousInside) {
+      const fraction = (nearPlane - previous.depth) / (point.depth - previous.depth);
+      clipped.push({ x: previous.x + (point.x - previous.x) * fraction,
+        y: previous.y + (point.y - previous.y) * fraction, depth: nearPlane,
+        u: previous.u !== undefined && point.u !== undefined ? previous.u + (point.u - previous.u) * fraction : undefined,
+        v: previous.v !== undefined && point.v !== undefined ? previous.v + (point.v - previous.v) * fraction : undefined });
+    }
+    if (inside) clipped.push(point);
+    previous = point;
+  }
+  return clipped;
+}
+
+function drawClouds(camera) {
+  const cloudCell = 2200;
+  const cx = Math.floor(camera.x / cloudCell), cz = Math.floor(camera.z / cloudCell);
+  const drift = elapsed * 18;
+  const list = [];
+  for (let dz = -5; dz <= 5; dz++) {
+    for (let dx = -5; dx <= 5; dx++) {
+      const gx = cx + dx, gz = cz + dz;
+      const seed = Math.abs(gx * 47 + gz * 89 + gx * gz * 13 + mapSeed);
+      if (seed % 3 === 0 && currentWeather.id === 'sunny') continue;
+      const wx = gx * cloudCell + (seed % 1400) + drift;
+      const wz = gz * cloudCell + ((seed * 7) % 1400);
+      const wy = (currentWeather.id === 'foggy' ? 520 : 1080) + (seed % 520);
+      const pt = cameraPoint({ x: wx, y: wy, z: wz }, camera);
+      if (pt.depth < 180 || pt.depth > 14500) continue;
+      const p = project(pt);
+      const rx = (220 + (seed % 210)) * focal / pt.depth;
+      const ry = (62 + (seed % 55)) * focal / pt.depth;
+      if (p.x + rx * 1.6 < 0 || p.x - rx * 1.6 > width || p.y + ry * 2 < 0 || p.y - ry * 2 > height) continue;
+      list.push({ p, rx, ry, depth: pt.depth, seed });
+    }
+  }
+  list.sort((a, b) => b.depth - a.depth);
+  for (const c of list) {
+    const fade = clamp(1 - c.depth / 14500, 0.12, 1);
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = currentWeather.cloudShade;
+    ctx.beginPath(); ctx.ellipse(c.p.x, c.p.y + c.ry * 0.25, c.rx, c.ry * 0.72, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = currentWeather.cloudColor;
+    ctx.beginPath(); ctx.ellipse(c.p.x, c.p.y, c.rx * 0.92, c.ry * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(c.p.x - c.rx * 0.48, c.p.y + c.ry * 0.12, c.rx * 0.56, c.ry * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(c.p.x + c.rx * 0.5, c.p.y + c.ry * 0.08, c.rx * 0.58, c.ry * 0.64, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawWeatherEffects(camera) {
+  if (!settings.weatherFx) return;
+  if (lightningBolt) {
+    const projected = lightningBolt.pts.map(pt => cameraPoint(pt, camera)).filter(p => p.depth > nearPlane).map(project);
+    if (projected.length >= 2) {
+      ctx.beginPath(); ctx.moveTo(projected[0].x, projected[0].y);
+      for (const p of projected.slice(1)) ctx.lineTo(p.x, p.y);
+      ctx.strokeStyle = 'rgba(180,220,255,0.55)'; ctx.lineWidth = 7; ctx.stroke();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.2; ctx.stroke();
+    }
+  }
+  if (lightningFlash > 0.02) {
+    ctx.fillStyle = `rgba(225,240,255,${(lightningFlash * 0.34).toFixed(2)})`;
+    ctx.fillRect(0, 0, width, height);
+  }
+  if (currentWeather.rain > 0) {
+    ctx.strokeStyle = 'rgba(205,224,240,0.38)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    const t = elapsed * 1150;
+    for (let i = 0; i < currentWeather.rain; i++) {
+      const rx = ((i * 197 + t * 0.35) % (width + 80)) - 40;
+      const ry = (i * 131 + t * (0.9 + (i % 4) * 0.15)) % height;
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 7, ry + 26);
+    }
+    ctx.stroke();
+  }
+}
+
+function smoothTerrainColor(avgHeight, wx, wz) {
+  // Rocky upper mountain slopes (separate 3D snow caps are layered on top above 210m!)
+  if (avgHeight > 165) return currentMap.id === 'desert' ? '#9e8b74' : '#737b80';
+  const blend = (Math.sin(wx * 0.0014 + wz * 0.0009 + mapSeed * 0.1) + Math.cos(wz * 0.0013 - wx * 0.0008)) * 0.25 + 0.5;
+  const idx = clamp(Math.floor(blend * currentMap.fields.length), 0, currentMap.fields.length - 1);
+  return currentMap.fields[idx];
+}
+
+function addMountainSnowCap(faces, triCorners, triHeights, alpha, shade) {
+  const snowLine = 210;
+  if (triHeights[0] < snowLine && triHeights[1] < snowLine && triHeights[2] < snowLine) return;
+  const snowPts = [];
+  for (let i = 0; i < 3; i++) {
+    const a = triCorners[i], ha = triHeights[i];
+    const b = triCorners[(i + 1) % 3], hb = triHeights[(i + 1) % 3];
+    if (ha >= snowLine) snowPts.push(a);
+    if ((ha >= snowLine) !== (hb >= snowLine)) {
+      const t = (snowLine - ha) / (hb - ha);
+      snowPts.push({
+        x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, depth: a.depth + (b.depth - a.depth) * t,
+        u: a.u + (b.u - a.u) * t, v: a.v + (b.v - a.v) * t,
+      });
+    }
+  }
+  const clipped = clipGround(snowPts);
+  if (clipped.length >= 3) {
+    faces.push({
+      points: clipped.map(project), color: '#eef5fa', mat: 2, bias: 0.12,
+      alpha, shade: clamp(shade * 1.06, 0.85, 1.15),
+      depth: snowPts.reduce((s, p) => s + p.depth, 0) / snowPts.length,
+    });
+  }
+}
+
+function terrain(camera) {
+  const sky = ctx.createLinearGradient(0, 0, 0, height);
+  const altitudeTone = clamp(camera.y / 11000, 0, 1);
+  for (let i = 0; i <= 8; i++) {
+    const y = i / 8;
+    const ray = camera.pitch + Math.atan((0.5 - y) * height / focal);
+    const blue = Math.pow(clamp(Math.sin(ray), 0, 1), 0.52);
+    const horizonColor = currentWeather.horizon;
+    const zenithColor = [
+      Math.max(8, currentWeather.zenith[0] - 18 * altitudeTone),
+      Math.max(16, currentWeather.zenith[1] - 34 * altitudeTone),
+      Math.max(36, currentWeather.zenith[2] - 46 * altitudeTone),
+    ];
+    const tint = horizonColor.map((value, channel) => Math.round(value + (zenithColor[channel] - value) * blue));
+    sky.addColorStop(y, 'rgb(' + tint.join(',') + ')');
+  }
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, width, height);
+  drawClouds(camera);
+
+  const stride = Math.min(24, 2 ** Math.max(0, Math.floor(Math.log2(Math.max(1, camera.y / 780)))));
+  const cell = terrainCell * stride, cx = Math.floor(camera.x / cell), cz = Math.floor(camera.z / cell);
+  const trees = [], grasses = [], groundFaces = [];
+  const tileRadius = settings.quality === 'low' ? 8 : settings.quality === 'medium' ? 10 : 11;
+  const fogScale = currentWeather.fogMult;
+
+  // Far render-distance mountain & horizon ring (~17 km visibility, zero flat backdrop!)
+  const farStride = Math.max(stride * 4, 4);
+  const farCell = terrainCell * farStride;
+  const fcx = Math.floor(camera.x / farCell), fcz = Math.floor(camera.z / farCell);
+  const farRadius = settings.quality === 'low' ? 8 : settings.quality === 'medium' ? 10 : 12;
+  const innerWorldRadius = (tileRadius - 1.2) * cell;
+  for (let z = fcz - farRadius; z <= fcz + farRadius; z++) {
+    for (let x = fcx - farRadius; x <= fcx + farRadius; x++) {
+      const distCells = Math.hypot(x - fcx, z - fcz);
+      if (distCells > farRadius) continue;
+      const midX = (x + 0.5) * farCell, midZ = (z + 0.5) * farCell;
+      if (Math.hypot(midX - camera.x, midZ - camera.z) < innerWorldRadius) continue;
+      const h00 = hill(x * farStride, z * farStride), h10 = hill((x + 1) * farStride, z * farStride);
+      const h11 = hill((x + 1) * farStride, (z + 1) * farStride), h01 = hill(x * farStride, (z + 1) * farStride);
+      const corners = [[x, z, h00], [x + 1, z, h10], [x + 1, z + 1, h11], [x, z + 1, h01]].map(([a, b, hy]) => {
+        const pt = cameraPoint({ x: a * farCell, y: hy, z: b * farCell }, camera);
+        pt.u = a * farCell; pt.v = b * farCell;
+        return pt;
+      });
+      const clipped = clipGround(corners);
+      if (clipped.length < 3) continue;
+      const points = clipped.map(project);
+      if (points.every(point => point.x < 0) || points.every(point => point.x > width)) continue;
+      const avgH = (h00 + h10 + h11 + h01) * 0.25;
+      const color = smoothTerrainColor(avgH, midX, midZ);
+      const slope = (h10 - h01) / farCell;
+      const shade = clamp(0.94 + slope * 1.35, 0.68, 1.15);
+      const alpha = clamp(1 - (distCells / (farRadius + 0.5)) * 0.72 * fogScale, 0.14, 0.92);
+      const cornerHeights = [h00, h10, h11, h01];
+      const tris = ((x + z) & 1) ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 3], [1, 2, 3]];
+      for (const face of tris) {
+        const triC = face.map(i => corners[i]);
+        const clippedFace = clipGround(triC);
+        if (clippedFace.length >= 3) {
+          groundFaces.push({ points: clippedFace.map(project), color, mat: 2, alpha, shade,
+            depth: face.reduce((sum, i) => sum + corners[i].depth, 0) / 3 });
+          addMountainSnowCap(groundFaces, triC, face.map(i => cornerHeights[i]), alpha, shade);
+        }
+      }
+    }
+  }
+
+  for (let z = cz - tileRadius; z <= cz + tileRadius; z++) {
+    for (let x = cx - tileRadius; x <= cx + tileRadius; x++) {
+      const distance = Math.hypot(x - cx, z - cz);
+      if (distance > tileRadius) continue;
+      const h00 = hill(x * stride, z * stride), h10 = hill((x + 1) * stride, z * stride);
+      const h11 = hill((x + 1) * stride, (z + 1) * stride), h01 = hill(x * stride, (z + 1) * stride);
+      const corners = [[x, z, h00], [x + 1, z, h10], [x + 1, z + 1, h11], [x, z + 1, h01]].map(([a, b, hy]) => {
+        const pt = cameraPoint({ x: a * cell, y: hy, z: b * cell }, camera);
+        pt.u = a * cell; pt.v = b * cell;
+        return pt;
+      });
+      const clipped = clipGround(corners);
+      if (clipped.length < 3) continue;
+      const points = clipped.map(project);
+      if (points.every(point => point.x < 0) || points.every(point => point.x > width)) continue;
+      const river = riverColumn(z * stride) / stride;
+      const seed = Math.abs(x * 23 + z * 53 + x * z * 7 + mapSeed);
+      const avgH = (h00 + h10 + h11 + h01) * 0.25;
+      const color = smoothTerrainColor(avgH, (x + 0.5) * cell, (z + 0.5) * cell);
+      const slope = (h10 - h01) / cell;
+      const shade = clamp(0.94 + slope * 1.2 + 0.03 * Math.sin(seed * 0.13), 0.74, 1.12);
+      const nearAlpha = clamp(1 - (distance / (tileRadius + 4)) * 0.42 * fogScale, 0.28, 1);
+      const cornerHeights = [h00, h10, h11, h01];
+      const tris = ((x + z) & 1) ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 3], [1, 2, 3]];
+      for (const face of tris) {
+        const triC = face.map(i => corners[i]);
+        const clippedFace = clipGround(triC);
+        if (clippedFace.length >= 3) {
+          groundFaces.push({ points: clippedFace.map(project), color, mat: 2,
+            alpha: nearAlpha, shade, depth: face.reduce((sum, i) => sum + corners[i].depth, 0) / 3 });
+          addMountainSnowCap(groundFaces, triC, face.map(i => cornerHeights[i]), nearAlpha, shade);
+        }
+      }
+      if (stride === 1 && distance < (settings.quality === 'low' ? 4.2 : 6.4)) {
+        const list = tileTrees(x, z);
+        const cap = settings.quality === 'low' ? 4 : settings.quality === 'medium' ? 7 : list.length;
+        for (let i = 0; i < Math.min(cap, list.length); i++) trees.push(list[i]);
+      }
+      if (stride === 1 && x !== river && settings.quality !== 'low' && distance < 3.6) {
+        const baseGrass = currentMap.id === 'temperate' ? 14 : currentMap.id === 'desert' ? 4 : 6;
+        const grassCount = settings.quality === 'medium' ? Math.ceil(baseGrass * 0.6) : baseGrass;
+        for (let i = 0; i < grassCount; i++) {
+          const gx = (x + 0.05 + ((seed * 19 + i * 41) % 90) / 100) * cell;
+          const gz = (z + 0.05 + ((seed * 23 + i * 37) % 90) / 100) * cell;
+          if (airbaseAt({ x: gx, z: gz })) continue;
+          grasses.push({ x: gx, z: gz, seed: seed + i * 13 });
+        }
+      }
+    }
+  }
+  for (const grass of grasses) grassAt(grass.x, grass.z, grass.seed, camera, groundFaces);
+  for (const tree of trees) treeAt(tree.x, tree.z, tree.size, camera, groundFaces);
+  if (stride <= 2) drawRiver(camera, groundFaces);
+  drawSites(camera, groundFaces);
+  if (groundTargets.length) drawGroundTargets(camera, groundFaces);
+  if (buildingDebris.length) drawBuildingDebris(camera, groundFaces);
+  if (player?.hp) drawAircraftShadow(player, airframes[selectedJet], camera, groundFaces);
+  for (const enemy of enemies) {
+    if (enemy.hp > 0 && range(enemy, camera) < 2600) drawAircraftShadow(enemy, airframes[enemy.jetId], camera, groundFaces);
+  }
+  drawFaces(groundFaces);
+}
+
+function radar(camera) {
+  const x = width - 86, y = 86, radius = 64;
+  ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fillStyle = '#162a2bbd'; ctx.fill(); ctx.strokeStyle = '#e0eddd'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, radius * 0.5, 0, Math.PI * 2);
+  ctx.strokeStyle = '#e0eddd38'; ctx.lineWidth = 1; ctx.stroke();
+  polygon([{ x, y: y - 6 }, { x: x + 4.5, y: y + 4.5 }, { x: x - 4.5, y: y + 4.5 }], '#edf5de');
+  let enemyNear = false;
+  for (const enemy of enemies) {
+    const dx = enemy.x - player.x, dz = enemy.z - player.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 2200) enemyNear = true;
+    const sideways = dx * Math.cos(camera.yaw) - dz * Math.sin(camera.yaw);
+    const forward = dx * Math.sin(camera.yaw) + dz * Math.cos(camera.yaw);
+    const scale = Math.min(radius / radarRange, (radius - 4) / Math.max(1, dist));
+    const px = x + sideways * scale, py = y - forward * scale;
+    ctx.beginPath(); ctx.arc(px, py, 2.8, 0, Math.PI * 2);
+    ctx.fillStyle = '#eb8265'; ctx.fill();
+    if (dist < 2200) {
+      ctx.beginPath(); ctx.arc(px, py, 6 + Math.sin(elapsed * 10) * 1.5, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ff986e'; ctx.lineWidth = 1.2; ctx.stroke();
+    }
+  }
+  // Missile Radar / RWR: draw incoming enemy missiles as flashing crimson diamonds with threat vector
+  for (const m of missiles) {
+    if (m.friendly) continue;
+    const dx = m.x - player.x, dz = m.z - player.z;
+    const sideways = dx * Math.cos(camera.yaw) - dz * Math.sin(camera.yaw);
+    const forward = dx * Math.sin(camera.yaw) + dz * Math.cos(camera.yaw);
+    const scale = Math.min(radius / radarRange, (radius - 4) / Math.max(1, Math.hypot(dx, dz)));
+    const mx = x + sideways * scale, my = y - forward * scale;
+    ctx.strokeStyle = '#ff405f99'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(mx, my); ctx.stroke();
+    ctx.fillStyle = Math.sin(elapsed * 24) > 0 ? '#ff2e55' : '#ffd2d9';
+    ctx.beginPath(); ctx.moveTo(mx, my - 4.5); ctx.lineTo(mx + 4.5, my); ctx.lineTo(mx, my + 4.5); ctx.lineTo(mx - 4.5, my); ctx.closePath(); ctx.fill();
+  }
+  if (enemyNear) {
+    ctx.strokeStyle = '#ff8a5e88'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(x, y, radius + 3, 0, Math.PI * 2); ctx.stroke();
+  }
+  for (const unit of groundTargets) {
+    if (unit.hp <= 0) continue;
+    const dx = unit.x - player.x, dz = unit.z - player.z;
+    const sideways = dx * Math.cos(camera.yaw) - dz * Math.sin(camera.yaw);
+    const forward = dx * Math.sin(camera.yaw) + dz * Math.cos(camera.yaw);
+    const scale = Math.min(radius / radarRange, (radius - 5) / Math.max(1, Math.hypot(dx, dz)));
+    ctx.fillStyle = '#ff7b47';
+    ctx.fillRect(x + sideways * scale - 2, y - forward * scale - 2, 4, 4);
+  }
+  const alliedBase = nearestBase(player, 12000, true);
+  const enemyBase = nearestBase(player, 12000, false);
+  let labelY = 166;
+  for (const [base, color, prefix] of [[alliedBase, '#62beff', 'Allied Base'], [enemyBase, '#f0d37d', 'Enemy Base']]) {
+    if (!base) continue;
+    const dx = base.x - player.x, dz = base.z - player.z;
+    const sideways = dx * Math.cos(camera.yaw) - dz * Math.sin(camera.yaw);
+    const forward = dx * Math.sin(camera.yaw) + dz * Math.cos(camera.yaw);
+    const scale = Math.min(radius / radarRange, (radius - 6) / Math.max(1, Math.hypot(dx, dz)));
+    ctx.fillStyle = color; ctx.fillRect(x + sideways * scale - 2.5, y - forward * scale - 2.5, 5, 5);
+    ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'right';
+    ctx.fillText(`${prefix} ${(Math.hypot(dx, dz) / 1000).toFixed(1)} km`, width - 18, labelY);
+    labelY += 14;
+  }
+  ctx.textAlign = 'start';
+}
+
+function gunsight(camera) {
+  const mark = project(cameraPoint(offset(player, heading(player.yaw, player.pitch), 800), camera));
+  ctx.strokeStyle = '#142222'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(mark.x, mark.y, 11, 0, Math.PI * 2);
+  for (const side of [-1, 1]) { ctx.moveTo(mark.x + side * 13, mark.y); ctx.lineTo(mark.x + side * 20, mark.y); }
+  ctx.stroke(); ctx.strokeStyle = '#ededcf'; ctx.lineWidth = 1; ctx.stroke();
+  // Gun & Missile ammo count right next to the crosshair
+  const hasMsl = player.maxMissiles > 0;
+  const isMsl = hasMsl && player.weapon === 'missile';
+  const ammoRatio = player.ammo / Math.max(1, player.maxAmmo);
+  const primaryText = isMsl ? `MSL ${player.missiles}` : `${player.ammo}`;
+  const secondaryText = hasMsl ? (isMsl ? `GUN ${player.ammo}` : `MSL ${player.missiles}`) : '';
+  ctx.font = 'bold 12px ui-monospace, monospace';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#142222';
+  ctx.fillStyle = isMsl ? (player.missiles === 0 ? '#ff7d6b' : '#9eeefa')
+    : (player.ammo === 0 ? '#ff7d6b' : ammoRatio < 0.25 ? '#ffd27a' : '#e8f5d6');
+  ctx.strokeText(primaryText, mark.x + 24, mark.y + 4);
+  ctx.fillText(primaryText, mark.x + 24, mark.y + 4);
+  if (secondaryText) {
+    ctx.font = 'bold 10px ui-monospace, monospace';
+    ctx.fillStyle = '#b9ccc2';
+    ctx.strokeText(secondaryText, mark.x + 24, mark.y + 16);
+    ctx.fillText(secondaryText, mark.x + 24, mark.y + 16);
+  }
+  // Gun barrel heat gauge arc around crosshair when heating up or overheated
+  if (player.gunHeat > 0.12) {
+    const hotColor = player.gunOverheated ? (Math.sin(elapsed * 20) > 0 ? '#ff3b4a' : '#ff9c8a')
+      : player.gunHeat > 0.7 ? '#ff8b42' : '#ffd573';
+    ctx.strokeStyle = hotColor;
+    ctx.lineWidth = player.gunOverheated ? 2.6 : 2;
+    ctx.beginPath();
+    ctx.arc(mark.x, mark.y, 16, Math.PI * 0.75, Math.PI * 0.75 + player.gunHeat * Math.PI * 1.5);
+    ctx.stroke();
+    if (player.gunOverheated) {
+      ctx.font = 'bold 10px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = hotColor;
+      ctx.strokeText('OVERHEAT', mark.x, mark.y + 30);
+      ctx.fillText('OVERHEAT', mark.x, mark.y + 30);
+      ctx.textAlign = 'start';
+    }
+  }
+  if (isMsl) {
+    const redFlash = Math.sin(elapsed * 22) > 0;
+    ctx.strokeStyle = lockProgress >= 1 ? (redFlash ? '#ff2e48' : '#ff8a96') : lockProgress > 0 ? '#ffd27a88' : '#9eeefa88';
+    ctx.lineWidth = lockProgress >= 1 ? 2 : 1.4;
+    ctx.beginPath(); ctx.arc(mark.x, mark.y, 26, 0, Math.PI * 2); ctx.stroke();
+  }
+  if (lockedTarget && player.missiles > 0 && lockProgress > 0) {
+    const lp = cameraPoint({ x: lockedTarget.ref.x, y: lockedTarget.ref.y + (lockedTarget.type === 'ground' ? 6 : 0), z: lockedTarget.ref.z }, camera);
+    if (lp.depth > nearPlane) {
+      const sp = project(lp);
+      const isLocked = lockProgress >= 1;
+      if (isLocked) {
+        const flash = Math.sin(elapsed * 22) > 0;
+        const boxColor = flash ? '#ff2b45' : '#ff8593';
+        const lockDist = (range(player, { x: lockedTarget.ref.x, y: lockedTarget.ref.y, z: lockedTarget.ref.z }) / 1000).toFixed(1);
+        ctx.strokeStyle = boxColor; ctx.lineWidth = flash ? 2.6 : 1.8;
+        ctx.strokeRect(sp.x - 14, sp.y - 14, 28, 28);
+        ctx.font = 'bold 10px ui-monospace, monospace';
+        ctx.fillStyle = boxColor;
+        ctx.textAlign = 'center';
+        ctx.fillText(`LOCKED · ${lockDist} km`, sp.x, sp.y - 18);
+      } else {
+        const ringR = 26 - lockProgress * 11;
+        ctx.strokeStyle = '#ffd27a99'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(sp.x, sp.y, ringR, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.textAlign = 'start';
+    }
+  }
+  if (steeringTarget) {
+    const { x, y } = steeringTarget;
+    ctx.beginPath(); ctx.arc(width / 2 + x * width / 2, height / 2 - y * height / 2, 4, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+function drawFlightHud() {
+  const agl = Math.round(Math.max(0, player.y - terrainHeight(player.x, player.z) - (player.grounded ? planeGearClearance() : 0)));
+  const machTag = (player.mach ?? 0) >= 0.75 ? `  M${player.mach.toFixed(2)}` : '';
+  const speedText = `${Math.round(player.speed * 3.6)} km/h${machTag}${player.stalled ? '  STALL' : ''}`;
+  const altText = player.grounded ? 'ALT  0 m  ON GROUND' : `ALT  ${agl} m AGL`;
+  const propDead = broken(player, 'propeller');
+  const thrPart = propDead ? 'PROP BROKEN · GLIDING'
+    : player.grounded && player.throttle === 0 && keys.has('s') ? 'BRAKING'
+    : `THR  ${Math.round(player.throttle * 100)}%`;
+  const canWep = (player.stats.hasAfterburner || airframes[selectedJet].prop) && !propDead;
+  const wepPart = propDead ? 'NO ENGINE'
+    : !canWep ? 'NO AB'
+    : player.wepCooldown > 0 ? `WEP COOL ${Math.ceil(player.wepCooldown)}s`
+    : player.wep ? `WEP ACTIVE ${Math.ceil(player.wepRemaining)}s`
+    : `WEP ${Math.ceil(player.wepRemaining)}s`;
+  const flapText = broken(player, 'flaps') ? 'FLAPS DMG' : `FLAPS ${flapModes[player.flapIndex].name}`;
+  const gearText = player.gearDeploy >= 0.95 ? 'GEAR DOWN'
+    : player.gearDeploy <= 0.05 ? 'GEAR UP'
+    : player.gearDown ? 'GEAR EXT...' : 'GEAR RET...';
+  const parts = Object.keys(partNames).filter(part => broken(player, part));
+  const upset = player.upset?.kind === 'spin' ? 'FLAT SPIN' : player.upset ? 'NOSE DIVE' : '';
+  const dmgText = [upset, ...parts.map(part => `${partNames[part]} DMG`)].filter(Boolean).join(' · ');
+
+  const gunReloadTag = player.gunOverheated ? ' (OVERHEAT)' : player.gunReload > 0 ? ` (RLD ${Math.ceil(player.gunReload)}s)` : player.gunHeat > 0.45 ? ` (HEAT ${Math.round(player.gunHeat * 100)}%)` : '';
+  const mslReloadTag = player.missileReload > 0 ? ` (+1 ${Math.ceil(player.missileReload)}s)` : (missileCooldown > 0 ? ` (${missileCooldown.toFixed(1)}s)` : '');
+  const cmReloadTag = player.flareReload > 0 ? ` (+6 ${Math.ceil(player.flareReload)}s)` : '';
+  const gColor = player.gForce > 6 || player.gForce < -2.2 ? '#ff8e72' : '#dcebd4';
+  const mslName = player.stats.missile?.name ?? 'NO MSL';
+  const weaponLabel = player.maxMissiles > 0 ? (player.weapon === 'missile' ? `[2] ${mslName}` : '[1] GUN') : 'GUNS ONLY';
+  const rows = [
+    { text: `SPD  ${speedText}  ·  ${player.gForce.toFixed(1)}G`, color: player.stalled ? '#ff9173' : (player.mach >= 1.0 ? '#9ef2ff' : gColor) },
+    { text: altText, color: '#dcebd4' },
+    { text: `${thrPart}  ·  ${wepPart}`, color: propDead ? '#ff8e72' : player.wep ? '#ffd27a' : '#dcebd4' },
+    { text: `${flapText}  ·  ${gearText}${selectedJet === 'f14' ? `  ·  WINGS ${wingSweepModes[player.wingSweepIndex ?? 0].name} [I]` : ''}`, color: (player.flapIndex > 0 || player.gearDown || (selectedJet === 'f14' && (player.wingSweepIndex ?? 0) > 0)) ? '#9eeefa' : '#c6d6c4' },
+    { text: `HULL  ${player.hp}/${player.maxHp}  ·  ${weaponLabel}`, color: player.hp <= 2 ? '#ffb090' : '#dcebd4' },
+    { text: `GUN  ${player.ammo}/${player.maxAmmo}${gunReloadTag}`, color: player.gunReload > 0 ? '#ffd27a' : '#dcebd4' },
+  ];
+  if (player.maxMissiles > 0 || player.maxFlares > 0) {
+    const mslPart = player.maxMissiles > 0 ? `${mslName}  ${player.missiles}/${player.maxMissiles}${mslReloadTag}` : 'NO MISSILES';
+    const cmPart = player.maxFlares > 0 ? `  ·  CM ${player.flares}/${player.maxFlares}${cmReloadTag}` : '';
+    rows.push({ text: `${mslPart}${cmPart}`, color: player.weapon === 'missile' ? '#9eeefa' : '#dcebd4' });
+  }
+  if (dmgText) rows.push({ text: dmgText, color: '#ff9c7e' });
+
+  const boxW = 310, lineH = 18, padX = 12, padY = 9;
+  const boxH = rows.length * lineH + padY * 2;
+  const bx = width - boxW - 14, by = height - boxH - 14;
+  ctx.fillStyle = 'rgba(16, 26, 28, 0.72)';
+  ctx.fillRect(bx, by, boxW, boxH);
+  ctx.strokeStyle = 'rgba(182, 206, 194, 0.45)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(bx, by, boxW, boxH);
+  ctx.font = 'bold 12px ui-monospace, monospace';
+  ctx.textAlign = 'right';
+  rows.forEach((row, idx) => {
+    ctx.fillStyle = row.color;
+    ctx.fillText(row.text, bx + boxW - padX, by + padY + 13 + idx * lineH);
+  });
+  ctx.textAlign = 'start';
+}
+
+function drawImpact(camera) {
+  const center = cameraPoint(wreck.impact, camera);
+  if (center.depth <= nearPlane || crashTime > 0.72) return;
+  const point = project(center);
+  const radius = (wreck.ground ? 9 + crashTime * 55 : 27 + crashTime * 165) * focal / center.depth;
+  const glow = ctx.createRadialGradient(point.x, point.y, 0, point.x, point.y, radius);
+  glow.addColorStop(0, '#fff8da'); glow.addColorStop(0.27, '#ffd578');
+  glow.addColorStop(0.65, '#e35822b0'); glow.addColorStop(1, '#e3582200');
+  ctx.globalAlpha = Math.max(0, 1 - crashTime / 0.72);
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.ellipse(point.x, point.y, radius, radius * (wreck.ground ? 0.56 : 1), 0, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+function drawDebris(camera) {
+  const visible = [];
+  for (const piece of wreck.pieces) {
+    const yawSin = Math.sin(piece.yaw), yawCos = Math.cos(piece.yaw);
+    const rollSin = Math.sin(piece.bank), rollCos = Math.cos(piece.bank);
+    for (const { points, color } of piece.faces) {
+      const local = points.map(point => {
+        const x = point.x * rollCos + point.y * rollSin;
+        return cameraPoint({ x: piece.x + x * yawCos + point.z * yawSin, y: piece.y + point.y * rollCos - point.x * rollSin,
+          z: piece.z + point.z * yawCos - x * yawSin }, camera);
+      });
+      const clipped = clipGround(local);
+      if (clipped.length >= 3) visible.push({ points: clipped.map(project), color, mat: 0, depth: local.reduce((sum, p) => sum + p.depth, 0) / local.length });
+    }
+  }
+  drawFaces(visible);
+}
+
+function drawMissile3D(m, camera) {
+  const fwd = heading(m.yaw, m.pitch);
+  const right = { x: Math.cos(m.yaw), y: 0, z: -Math.sin(m.yaw) };
+  const up = heading(m.yaw + Math.PI, Math.PI / 2 - m.pitch);
+  const pt = (lx, ly, lz) => offset(offset(offset(m, fwd, lz), right, lx), up, ly);
+  const faces = [];
+  const nose = pt(0, 0, 10), r = 1.1;
+  const ring = [pt(-r, 0, -9), pt(0, r, -9), pt(r, 0, -9), pt(0, -r, -9)];
+  for (let i = 0; i < 4; i++) {
+    addWorldFace(faces, [nose, ring[i], ring[(i + 1) & 3]], i % 2 ? '#e6ebe6' : '#cfd6d2', camera, 1, 1, 0, 0);
+  }
+  // 4 tail stabilizer fins
+  addWorldFace(faces, [pt(-3.2, 0, -9.5), pt(3.2, 0, -9.5), pt(0, 0, -4.5)], '#555d62', camera, 1, 1, 0, 5);
+  addWorldFace(faces, [pt(0, -3.2, -9.5), pt(0, 3.2, -9.5), pt(0, 0, -4.5)], '#555d62', camera, 1, 1, 0, 5);
+  drawFaces(faces);
+  const tail = cameraPoint(pt(0, 0, -10.5), camera);
+  if (tail.depth > nearPlane) {
+    const ep = project(tail);
+    ctx.beginPath(); ctx.arc(ep.x, ep.y, clamp(3.4 * focal / tail.depth, 2, 7), 0, Math.PI * 2);
+    ctx.fillStyle = '#ffbc5e'; ctx.fill();
+  }
+}
+
+function drawEjection(camera) {
+  if (!ejection) return;
+  const { x, y, z, chuteOpen, time } = ejection;
+  const sway = Math.sin(time * 2.6) * 1.4 * chuteOpen;
+  const faces = [];
+  const p = (dx, dy, dz) => ({ x: x + dx, y: y + dy, z: z + dz });
+  // 3D Pilot figure (olive flight suit, legs, white helmet, dark visor)
+  const addPilotBox = (cx, cy, cz, hw, hh, hd, col) => {
+    addWorldFace(faces, [p(cx - hw, cy - hh, cz + hd), p(cx + hw, cy - hh, cz + hd), p(cx + hw, cy + hh, cz + hd), p(cx - hw, cy + hh, cz + hd)], col, camera, 1, 1, 0, 5);
+    addWorldFace(faces, [p(cx + hw, cy - hh, cz - hd), p(cx - hw, cy - hh, cz - hd), p(cx - hw, cy + hh, cz - hd), p(cx + hw, cy + hh, cz - hd)], col, camera, 1, 0.9, 0, 5);
+    addWorldFace(faces, [p(cx - hw, cy - hh, cz - hd), p(cx - hw, cy - hh, cz + hd), p(cx - hw, cy + hh, cz + hd), p(cx - hw, cy + hh, cz - hd)], col, camera, 1, 0.85, 0, 5);
+    addWorldFace(faces, [p(cx + hw, cy - hh, cz + hd), p(cx + hw, cy - hh, cz - hd), p(cx + hw, cy + hh, cz - hd), p(cx + hw, cy + hh, cz + hd)], col, camera, 1, 0.95, 0, 5);
+    addWorldFace(faces, [p(cx - hw, cy + hh, cz - hd), p(cx + hw, cy + hh, cz - hd), p(cx + hw, cy + hh, cz + hd), p(cx - hw, cy + hh, cz + hd)], col, camera, 1, 1.05, 0, 5);
+  };
+  addPilotBox(0, 0.8, 0, 0.85, 1.2, 0.65, '#465742'); // torso
+  addPilotBox(-0.4, -1.0, 0, 0.35, 0.9, 0.4, '#364234'); // left leg
+  addPilotBox(0.4, -1.0, 0, 0.35, 0.9, 0.4, '#364234'); // right leg
+  addPilotBox(0, 2.55, 0, 0.65, 0.65, 0.65, '#f0f3f5'); // white helmet
+  addPilotBox(0, 2.55, 0.55, 0.52, 0.28, 0.22, '#1d2226'); // dark visor
+
+  // Blooming 12-panel white & orange hemispherical 3D parachute canopy + shroud lines
+  if (chuteOpen > 0.05) {
+    const r = 9.5 * chuteOpen;
+    const domeBaseY = y + 12.5 * chuteOpen;
+    const domeTopY = domeBaseY + 5.2 * chuteOpen;
+    const segs = 12;
+    const rim = [];
+    for (let i = 0; i < segs; i++) {
+      const a = i * Math.PI * 2 / segs;
+      rim.push({ x: x + sway + Math.cos(a) * r, y: domeBaseY, z: z + Math.sin(a) * r });
+    }
+    const apex = { x: x + sway, y: domeTopY, z };
+    for (let i = 0; i < segs; i++) {
+      const next = (i + 1) % segs;
+      const col = i % 2 === 0 ? '#f4f7f5' : '#eb6a34';
+      addWorldFace(faces, [rim[i], rim[next], apex], col, camera, 0.96, 1, 0, 0);
+    }
+    // Draw suspension shroud lines connecting canopy rim to pilot harness
+    const harness = cameraPoint({ x, y: y + 1.8, z }, camera);
+    if (harness.depth > nearPlane) {
+      const hp = project(harness);
+      ctx.strokeStyle = 'rgba(235, 240, 238, 0.72)';
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < segs; i += 2) {
+        const rp = cameraPoint(rim[i], camera);
+        if (rp.depth <= nearPlane) continue;
+        const sp = project(rp);
+        ctx.beginPath(); ctx.moveTo(hp.x, hp.y); ctx.lineTo(sp.x, sp.y); ctx.stroke();
+      }
+    }
+  }
+  drawFaces(faces);
+}
+
+function draw() {
+  const camera = chaseCamera();
+  terrain(camera);
+  if (wreck && !wreck.water) drawDebris(camera);
+  if (ejection) drawEjection(camera);
+  if (mode === 'crashing' && !wreck?.water) drawImpact(camera);
+  drawWingTrails(camera);
+  const actors = [...enemies.filter(actor => actor.hp > 0).map(actor => ({ actor, type: 'enemy' })), ...shots.map(actor => ({ actor, type: 'shot' })),
+    ...missiles.map(actor => ({ actor, type: 'missile' })), ...flares.map(actor => ({ actor, type: 'flare' })),
+    ...sparks.map(actor => ({ actor, type: 'spark' }))];
+  if (player.hp || wreck?.water) actors.push({ actor: player, type: 'player' });
+  const visible = actors.map(item => ({ ...item, point: cameraPoint(item.actor, camera) }))
+    .filter(item => item.point.depth > (item.type === 'enemy' || item.type === 'player' ? -26 : nearPlane))
+    .sort((a, b) => b.point.depth - a.point.depth);
+  for (const { actor, type, point } of visible) {
+    const p = point.depth > nearPlane ? project(point) : null;
+    if (type === 'flare') {
+      const sz = clamp((actor.kind === 'flare' ? 6.5 : 2.6) * focal / point.depth, 1.5, 20);
+      if (actor.kind === 'flare') {
+        ctx.fillStyle = '#fff5c4';
+        ctx.beginPath(); ctx.arc(p.x, p.y, sz, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,180,70,0.45)';
+        ctx.beginPath(); ctx.arc(p.x, p.y, sz * 1.9, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = Math.sin(elapsed * 40 + actor.x) > 0 ? '#e3edf5' : '#95a7b5';
+        ctx.fillRect(p.x - sz, p.y - sz * 0.6, sz * 2, sz * 1.2);
+      }
+    } else if (type === 'missile') {
+      drawMissile3D(actor, camera);
+    } else if (type === 'shot') {
+      const tail = cameraPoint(offset(actor, actor.direction, -24), camera);
+      if (tail.depth <= nearPlane) continue;
+      const end = project(tail);
+      ctx.beginPath(); ctx.moveTo(end.x, end.y); ctx.lineTo(p.x, p.y);
+      ctx.strokeStyle = actor.friendly ? (actor.tracerOuter ?? '#f5a13f77') : actor.ground ? '#edbe6899' : '#e2592d88'; ctx.lineWidth = 3.3 * actor.gun.weight; ctx.stroke();
+      ctx.strokeStyle = actor.friendly ? (actor.tracerCore ?? '#fff4c6') : '#ffc692'; ctx.lineWidth = 1.1 * actor.gun.weight; ctx.stroke();
+    } else if (type === 'spark') {
+      const progress = 1 - actor.life / actor.duration;
+      const size = clamp(actor.size * focal / point.depth * (actor.smoke ? 1 + progress * (actor.water ? 1.8 : 2.8) : 1), 1, 82);
+      ctx.globalAlpha = (1 - progress) * (actor.water ? (actor.smoke ? 0.52 : 0.85) : actor.smoke ? 0.39 : 1);
+      ctx.fillStyle = actor.water ? actor.color : (actor.smoke ? '#343532' : actor.color);
+      ctx.beginPath(); ctx.arc(p.x, p.y, size, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    } else if (type === 'enemy') {
+      jet(actor, camera, airframes[actor.jetId]);
+      if (p && mode === 'playing' && point.depth < 2100 && p.x > 25 && p.x < width - 25 && p.y > 30 && p.y < height - 10) {
+        const y = p.y - clamp(19 * focal / point.depth, 16, 53);
+        const tag = airframes[actor.jetId].name;
+        ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3;
+        ctx.strokeStyle = '#242528'; ctx.strokeText(tag, p.x + 8, y);
+        ctx.fillStyle = '#ffd7bd'; ctx.fillText(tag, p.x + 8, y);
+        const badgeX = p.x - ctx.measureText(tag).width / 2 - 2;
+        drawInsignia(aircraftInfo[actor.jetId].nation, (x,v) => ({ x: badgeX + x * 6, y: y - 4 + v * 6 }));
+        ctx.textAlign = 'start';
+      }
+    } else jet(actor, camera, airframes[selectedJet]);
+  }
+  drawWeatherEffects(camera);
+  if (mode === 'playing') {
+    // Draw floating 3D titles for Allied (blue) and Enemy (amber) airbases
+    for (const site of sitesAround(camera)) {
+      if (!site.base) continue;
+      const dist = Math.hypot(site.x - player.x, site.z - player.z);
+      if (dist > 4200) continue;
+      const marker = cameraPoint({ x: site.x, y: terrainHeight(site.x, site.z) + 75, z: site.z }, camera);
+      if (marker.depth <= nearPlane) continue;
+      const p = project(marker);
+      if (p.x < 30 || p.x > width - 30 || p.y < 30 || p.y > height - 20) continue;
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      const dead = isBaseDestroyed(site);
+      ctx.strokeStyle = site.allied ? '#0c1f33' : '#291c14';
+      ctx.fillStyle = dead ? '#b0a69c' : site.allied ? '#6ec8ff' : '#f0b36e';
+      ctx.font = 'bold 13px system-ui';
+      const title = site.allied ? (dead ? 'ALLIED AIRBASE (DESTROYED)' : 'ALLIED AIRBASE')
+        : (dead ? 'ENEMY AIRBASE (DESTROYED)' : 'ENEMY AIRBASE');
+      ctx.strokeText(title, p.x, p.y - 10);
+      ctx.fillText(title, p.x, p.y - 10);
+      ctx.font = '11px system-ui';
+      const sub = `${(dist / 1000).toFixed(1)} km`;
+      ctx.strokeText(sub, p.x, p.y + 4);
+      ctx.fillText(sub, p.x, p.y + 4);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y + 10); ctx.lineTo(p.x + 5, p.y + 15); ctx.lineTo(p.x, p.y + 20); ctx.lineTo(p.x - 5, p.y + 15); ctx.closePath();
+      ctx.fill();
+      ctx.textAlign = 'start';
+    }
+    // Floating target markers for enemy ground targets (Tanks & AA Guns)
+    for (const unit of groundTargets) {
+      if (unit.hp <= 0) continue;
+      const dist = range(unit, player);
+      if (dist > 2500) continue;
+      const marker = cameraPoint({ x: unit.x, y: unit.y + 18, z: unit.z }, camera);
+      if (marker.depth <= nearPlane) continue;
+      const p = project(marker);
+      if (p.x < 25 || p.x > width - 25 || p.y < 25 || p.y > height - 20) continue;
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#241814';
+      ctx.fillStyle = '#ff9975';
+      ctx.font = 'bold 11px system-ui';
+      ctx.strokeText(unit.name, p.x, p.y - 6);
+      ctx.fillText(unit.name, p.x, p.y - 6);
+      ctx.strokeRect(p.x - 5, p.y, 10, 10);
+      ctx.textAlign = 'start';
+    }
+    if (!keys.has('c') && !camera.isMissileCam) gunsight(camera);
+    if (camera.isMissileCam && camera.missile) {
+      const m = camera.missile;
+      // Military Missile Camera HUD overlay
+      ctx.save();
+      ctx.fillStyle = 'rgba(18, 42, 34, 0.14)';
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = 'rgba(130, 245, 195, 0.65)';
+      ctx.lineWidth = 2;
+      const pad = 34, br = 28;
+      // Corner viewfinder brackets
+      for (const [cx, cy, sx, sy] of [[pad, pad, 1, 1], [width - pad, pad, -1, 1], [pad, height - pad, 1, -1], [width - pad, height - pad, -1, -1]]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + sx * br, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + sy * br);
+        ctx.stroke();
+      }
+      // Center targeting reticle
+      ctx.beginPath();
+      ctx.moveTo(width / 2 - 18, height / 2); ctx.lineTo(width / 2 - 6, height / 2);
+      ctx.moveTo(width / 2 + 6, height / 2); ctx.lineTo(width / 2 + 18, height / 2);
+      ctx.moveTo(width / 2, height / 2 - 18); ctx.lineTo(width / 2, height / 2 - 6);
+      ctx.moveTo(width / 2, height / 2 + 6); ctx.lineTo(width / 2, height / 2 + 18);
+      ctx.stroke();
+      const tgtDist = m.target?.ref ? `${Math.round(range(m, m.target.ref))} m` : 'UNGUIDED';
+      const mName = player.stats.missile?.name ?? 'MISSILE';
+      ctx.font = 'bold 14px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#8ef5c8';
+      ctx.strokeStyle = '#091812';
+      ctx.lineWidth = 3;
+      const header = `MISSILE CAM · ${mName} · ${Math.round(m.speed * 3.6)} km/h · TGT ${tgtDist}`;
+      ctx.strokeText(header, width / 2, 56);
+      ctx.fillText(header, width / 2, 56);
+      ctx.font = 'bold 11px ui-monospace, monospace';
+      ctx.fillStyle = '#c8f5e0';
+      ctx.strokeText('PRESS N TO RETURN TO AIRCRAFT', width / 2, 74);
+      ctx.fillText('PRESS N TO RETURN TO AIRCRAFT', width / 2, 74);
+      ctx.restore();
+      ctx.textAlign = 'start';
+    }
+    radar(camera);
+    drawFlightHud();
+    const combatNotice = killNotice && elapsed < killNotice.until ? killNotice : (hitNotice && elapsed < hitNotice.until ? hitNotice : null);
+    if (combatNotice) {
+      ctx.textAlign = 'center'; ctx.font = 'bold 15px system-ui'; ctx.lineWidth = 3;
+      ctx.strokeStyle = '#27201c'; ctx.strokeText(combatNotice.text, width / 2, 36);
+      ctx.fillStyle = '#ffe4ab'; ctx.fillText(combatNotice.text, width / 2, 36); ctx.textAlign = 'start';
+    }
+    if (systemNotice && elapsed < systemNotice.until) {
+      const y = combatNotice ? 62 : 38;
+      ctx.textAlign = 'center'; ctx.font = 'bold 15px system-ui'; ctx.lineWidth = 3;
+      ctx.strokeStyle = '#13202a'; ctx.strokeText(systemNotice.text, width / 2, y);
+      ctx.fillStyle = systemNotice.color ?? '#d8f3ff'; ctx.fillText(systemNotice.text, width / 2, y); ctx.textAlign = 'start';
+    }
+    if ((player.repairProgress ?? 0) > 0) {
+      const bw = 240, bh = 12, bx = width / 2 - bw / 2, by = height - 92;
+      ctx.fillStyle = 'rgba(12, 24, 30, 0.78)';
+      ctx.fillRect(bx - 6, by - 22, bw + 12, bh + 30);
+      ctx.strokeStyle = '#7cd6ff';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(bx - 6, by - 22, bw + 12, bh + 30);
+      ctx.fillStyle = '#253944';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = '#7cff9b';
+      ctx.fillRect(bx, by, bw * player.repairProgress, bh);
+      ctx.font = 'bold 11px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#d8f6ff';
+      ctx.fillText(`ALLIED AIRBASE · REPAIRING & REARMING ${Math.round(player.repairProgress * 100)}%`, width / 2, by - 7);
+      ctx.textAlign = 'start';
+    }
+    if (keys.has('c')) {
+      ctx.fillStyle = '#edf5de'; ctx.font = 'bold 13px system-ui';
+      ctx.fillText('FREE LOOK', width - 103, 204);
+    }
+    if (zoomed) {
+      ctx.fillStyle = '#9eeefa'; ctx.font = 'bold 12px ui-monospace, monospace';
+      ctx.fillText('ZOOM 2.2x', width - 103, keys.has('c') ? 220 : 204);
+    }
+    // MISSILE INCOMING warning banner when an enemy missile is homing on the player
+    const incoming = missiles.filter(m => !m.friendly && m.target?.ref === player);
+    if (incoming.length) {
+      const closestMsl = incoming.reduce((a, b) => range(a, player) < range(b, player) ? a : b);
+      const nearestDist = Math.round(range(closestMsl, player));
+      const flash = Math.sin(elapsed * 18) > -0.25;
+      if (flash) {
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 22px system-ui';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#29070c';
+        ctx.fillStyle = '#ff3b56';
+        ctx.strokeText(`MISSILE INCOMING  (${nearestDist} m)`, width / 2, 108);
+        ctx.fillText(`MISSILE INCOMING  (${nearestDist} m)`, width / 2, 108);
+        ctx.font = 'bold 12px ui-monospace, monospace';
+        ctx.fillStyle = '#ffd59e';
+        ctx.strokeText('PRESS X TO DEPLOY FLARES & CHAFF', width / 2, 128);
+        ctx.fillText('PRESS X TO DEPLOY FLARES & CHAFF', width / 2, 128);
+        // Directional edge arrow pointing toward incoming missile
+        const mp = cameraPoint(closestMsl, camera);
+        const ang = Math.atan2(-mp.y, mp.x);
+        const ix = width / 2 + Math.cos(ang) * (width * 0.36);
+        const iy = height / 2 + Math.sin(ang) * (height * 0.34);
+        ctx.fillStyle = '#ff3b56';
+        ctx.beginPath(); ctx.arc(ix, iy, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.font = 'bold 11px ui-monospace, monospace';
+        ctx.fillText('MSL', ix, iy - 10);
+        ctx.textAlign = 'start';
+      }
+    }
+    // G-Force Blackout / Redout vignette overlay
+    if (Math.abs(player.gStrain) > 0.08) {
+      const intensity = Math.min(0.92, Math.abs(player.gStrain));
+      const isBlackout = player.gStrain > 0;
+      const grad = ctx.createRadialGradient(width / 2, height / 2, Math.max(40, width * (0.45 - intensity * 0.34)), width / 2, height / 2, width * 0.65);
+      grad.addColorStop(0, isBlackout ? `rgba(0,0,0,${(intensity * 0.52).toFixed(2)})` : `rgba(175,18,18,${(intensity * 0.38).toFixed(2)})`);
+      grad.addColorStop(1, isBlackout ? `rgba(0,0,0,${intensity.toFixed(2)})` : `rgba(165,12,12,${(intensity * 0.85).toFixed(2)})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+      if (intensity > 0.45) {
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 18px ui-monospace, monospace';
+        ctx.fillStyle = isBlackout ? '#cfd4d8' : '#ff9999';
+        ctx.fillText(isBlackout ? (intensity > 0.78 ? 'G-LOC · BLACKOUT' : 'HIGH G · BLACKING OUT') : 'NEGATIVE G · REDOUT', width / 2, height - 48);
+        ctx.textAlign = 'start';
+      }
+    }
+  }
+}
+
+document.addEventListener('keydown', event => {
+  const key = event.key.toLowerCase();
+  if (mode === 'hangar' && key === 'escape') { closeHangar(); return; }
+  if (mode === 'settings' && key === 'escape') { closeSettings(); return; }
+  if (event.target.tagName === 'BUTTON' && (mode !== 'playing' || key === 'enter' || (key === ' ' && event.target === ui.pause))) return;
+  if (key === 'p' || key === 'escape') { if (!event.repeat) togglePause(); return; }
+  if (mode === 'playing' && key === 'f') { if (!event.repeat) { event.preventDefault(); cycleFlaps(); } return; }
+  if (mode === 'playing' && key === 'g') { if (!event.repeat) { event.preventDefault(); toggleGear(); } return; }
+  if (mode === 'playing' && key === 'z') { if (!event.repeat) { event.preventDefault(); zoomed = !zoomed; } return; }
+  if (mode === 'playing' && key === 'x') { if (!event.repeat) { event.preventDefault(); deployCountermeasures(player, true); } return; }
+  if (mode === 'playing' && key === 'i') { if (!event.repeat) { event.preventDefault(); toggleWingSweep(); } return; }
+  if (mode === 'playing' && key === 'e') { if (!event.repeat) { event.preventDefault(); beginEject('Ejected safely'); } return; }
+  if (mode === 'playing' && key === 'n') {
+    if (!event.repeat) {
+      event.preventDefault();
+      if (missileCam) {
+        missileCam = false;
+        showNotice('CAMERA: AIRCRAFT VIEW', 1.4, '#c8f0ff');
+      } else if (activePlayerMissile()) {
+        missileCam = true;
+        playUiBeep(920, 0.07, 0.08, 'sine');
+      } else {
+        showNotice('NO ACTIVE MISSILE IN FLIGHT', 1.6, '#ffd27a');
+      }
+    }
+    return;
+  }
+  if (mode === 'playing' && key === '1') {
+    if (!event.repeat) { event.preventDefault(); player.weapon = 'gun'; showNotice('WEAPON: GUN [1]', 1.6, '#e8f5d6'); }
+    return;
+  }
+  if (mode === 'playing' && key === '2') {
+    if (!event.repeat) {
+      event.preventDefault();
+      if (!player.stats.missile || player.maxMissiles === 0) showNotice('NO MISSILES ON THIS AIRCRAFT', 1.8, '#ffd27a');
+      else { player.weapon = 'missile'; showNotice(`WEAPON: ${player.stats.missile.name} [2] (${player.missiles} LEFT)`, 1.6, '#9eeefa'); }
+    }
+    return;
+  }
+  if (mode === 'playing' && ['arrowleft','arrowright','arrowup','arrowdown','w','a','s','d','c',' '].includes(key)) {
+    if (key === 'c' && !keys.has('c')) steeringTarget = null;
+    event.preventDefault(); keys.add(key);
+  }
+});
+document.addEventListener('keyup', event => {
+  const key = event.key.toLowerCase();
+  keys.delete(key);
+  if (key === 'c') lookTarget = null;
+});
+window.addEventListener('blur', () => { if (mode === 'playing') changeMode('paused'); });
+ui.pause.onclick = () => { ui.pause.blur(); togglePause(); };
+ui.action.onclick = () => { if (mode !== 'paused') reset(true); changeMode('playing'); };
+
+function renderTechTree() {
+  const rows = techTrees[ui.nation.value].map((ids, index) => {
+    const row = document.createElement('div');
+    row.className = 'tier-row airframes';
+    const title = document.createElement('span');
+    title.textContent = `Tier ${index + 1} · ${['WWII Props', 'Early Jets', 'Early Supersonic', 'Modern', 'Advanced'][index]}`;
+    row.append(title);
+    for (const id of ids) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.dataset.jet = id;
+      const best = planeBest(id);
+      button.textContent = best > 0 ? `${airframes[id].name} ★ ${best}` : airframes[id].name;
+      button.title = `Best score with ${airframes[id].name}: ${best}`;
+      button.setAttribute('aria-pressed', String(id === previewJet));
+      button.onclick = () => showAirframe(id);
+      row.append(button);
+    }
+    return row;
+  });
+  ui.techTree.replaceChildren(...rows);
+}
+
+function showAirframe(id) {
+  previewJet = id;
+  const model = airframes[id];
+  const { nation, tier } = aircraftInfo[id];
+  const stats = statsFor(id);
+  const mslDesc = stats.missiles > 0 && stats.missile ? `${stats.missiles}× ${stats.missile.name}` : 'Guns only';
+  const cmDesc = stats.flares > 0 ? ` · ${stats.flares} Flares/Chaff` : '';
+  const bestDesc = `Best ${planeBest(id)}`;
+  ui.airframe.textContent = `${model.name} · Tier ${tier} · ${bestDesc} · ${stats.reference} · Hull ${stats.hull} · ${stats.gun.name} (${stats.ammo}) · ${mslDesc}${cmDesc}`;
+  ui.airframe.title = 'Published speeds depend on variant, altitude and loadout. Flight handling and damage use arcade tuning.';
+  ui.equip.textContent = id === selectedJet ? 'Equipped' : 'Equip jet';
+  ui.equip.disabled = id === selectedJet;
+  draftLivery = { ...defaultLivery, ...(liveries[id] ?? {}) };
+  ui.livery.value = draftLivery.preset;
+  ui.accent.value = draftLivery.accent;
+  if (ui.stickerPreset) ui.stickerPreset.value = draftLivery.sticker;
+  if (ui.stickerColor) ui.stickerColor.value = draftLivery.stickerColor;
+  applyCustomStickers(id, draftLivery);
+  ui.saveStatus.textContent = '';
+  if (ui.nation.value !== nation || !ui.techTree.children.length) {
+    ui.nation.value = nation;
+    renderTechTree();
+  } else {
+    for (const button of ui.techTree.querySelectorAll('[data-jet]')) button.setAttribute('aria-pressed', String(button.dataset.jet === id));
+  }
+}
+
+function closeHangar() {
+  applyCustomStickers(previewJet, liveries[previewJet]);
+  applyCustomStickers(selectedJet, liveries[selectedJet]);
+  changeMode(hangarFrom);
+  ui.hangar.focus();
+}
+
+ui.hangar.onclick = () => {
+  hangarFrom = mode;
+  changeMode('hangar');
+  showAirframe(selectedJet);
+  ui.nation.focus();
+};
+ui.nation.onchange = () => { const [first] = techTrees[ui.nation.value][0]; renderTechTree(); showAirframe(first); };
+ui.livery.onchange = () => { draftLivery.preset = ui.livery.value; ui.saveStatus.textContent = ''; };
+ui.accent.oninput = () => { draftLivery.accent = ui.accent.value; ui.saveStatus.textContent = ''; };
+if (ui.stickerPreset) ui.stickerPreset.onchange = () => {
+  draftLivery.sticker = ui.stickerPreset.value;
+  applyCustomStickers(previewJet, draftLivery);
+  ui.saveStatus.textContent = '';
+};
+if (ui.stickerColor) ui.stickerColor.oninput = () => {
+  draftLivery.stickerColor = ui.stickerColor.value;
+  applyCustomStickers(previewJet, draftLivery);
+  ui.saveStatus.textContent = '';
+};
+ui.savePaint.onclick = () => {
+  liveries[previewJet] = { ...draftLivery };
+  applyCustomStickers(previewJet, liveries[previewJet]);
+  ui.saveStatus.textContent = saveHangar() ? 'Paint & stickers saved' : 'Saved for this session';
+};
+ui.equip.onclick = () => {
+  selectedJet = previewJet;
+  liveries[selectedJet] = { ...draftLivery };
+  applyCustomStickers(selectedJet, liveries[selectedJet]);
+  saveHangar();
+  if (ui.best) ui.best.textContent = `BEST ${planeBest(selectedJet)}`;
+  closeHangar();
+};
+ui.back.onclick = closeHangar;
+
+function closeSettings() {
+  saveSettings();
+  changeMode(settingsFrom);
+  ui.settingsBtn?.focus();
+}
+
+if (ui.settingsBtn) ui.settingsBtn.onclick = () => {
+  settingsFrom = mode;
+  applySettings();
+  changeMode('settings');
+  ui.setQuality?.focus();
+};
+if (ui.settingsBack) ui.settingsBack.onclick = closeSettings;
+if (ui.settingsReset) ui.settingsReset.onclick = () => {
+  settings = { ...defaultSettings };
+  applySettings();
+  saveSettings();
+};
+if (ui.setQuality) ui.setQuality.onchange = () => { settings.quality = ui.setQuality.value; applySettings(); saveSettings(); };
+if (ui.setFov) ui.setFov.oninput = () => { settings.fov = Number(ui.setFov.value); applySettings(); saveSettings(); };
+if (ui.setShadows) ui.setShadows.onchange = () => { settings.shadows = ui.setShadows.checked; applySettings(); saveSettings(); };
+if (ui.setWeatherFx) ui.setWeatherFx.onchange = () => { settings.weatherFx = ui.setWeatherFx.checked; applySettings(); saveSettings(); };
+if (ui.setSens) ui.setSens.oninput = () => { settings.sensitivity = Number(ui.setSens.value); applySettings(); saveSettings(); };
+if (ui.setInvertY) ui.setInvertY.onchange = () => { settings.invertY = ui.setInvertY.checked; applySettings(); saveSettings(); };
+if (ui.setSfx) ui.setSfx.onchange = () => { settings.sfx = ui.setSfx.checked; applySettings(); saveSettings(); };
+if (ui.setMusic) ui.setMusic.onchange = () => { settings.music = ui.setMusic.checked; applySettings(); saveSettings(); };
+document.addEventListener('pointerdown', () => ensureAudio(), { passive: true });
+document.addEventListener('keydown', () => ensureAudio(), { passive: true });
+
+let mouseSensitivity = 1.32;
+
+function aim(event) {
+  const rect = ui.flight.getBoundingClientRect();
+  const x = ((event.clientX - rect.left) / rect.width * 2 - 1) * mouseSensitivity;
+  const rawY = (1 - (event.clientY - rect.top) / rect.height * 2) * mouseSensitivity;
+  const y = settings.invertY ? -rawY : rawY;
+  const target = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) };
+  if (keys.has('c')) lookTarget = target; else steeringTarget = target;
+}
+ui.flight.addEventListener('pointerdown', event => {
+  if (mode !== 'playing' || firePointer !== null || event.button !== 0) return;
+  firePointer = event.pointerId;
+  ui.flight.setPointerCapture(event.pointerId);
+  aim(event);
+});
+ui.flight.addEventListener('pointermove', event => {
+  if (mode === 'playing' && (event.pointerType === 'mouse' || firePointer === event.pointerId)) aim(event);
+});
+for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  ui.flight.addEventListener(eventName, event => { if (firePointer === event.pointerId) firePointer = null; });
+}
+
+function isFullscreen() {
+  return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+}
+
+function updateFullscreenButtons() {
+  const label = isFullscreen() ? 'Exit Fullscreen' : 'Fullscreen';
+  if (ui.fullscreenBtn) ui.fullscreenBtn.textContent = label;
+  if (ui.menuFullscreen) ui.menuFullscreen.textContent = label;
+}
+
+function toggleFullscreen() {
+  try {
+    if (isFullscreen()) {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) exit.call(document);
+    } else {
+      const root = document.documentElement || ui.main;
+      const req = root.requestFullscreen || root.webkitRequestFullscreen;
+      if (req) req.call(root);
+    }
+  } catch { /* ignore fullscreen rejection */ }
+}
+
+function resizeFlightCanvas() {
+  const w = Math.max(640, Math.round(window.innerWidth || 1280));
+  const h = Math.max(360, Math.round(window.innerHeight || 720));
+  if (ui.flight.width !== w || ui.flight.height !== h) {
+    ui.flight.width = w;
+    ui.flight.height = h;
+    width = w;
+    height = h;
+  }
+  applySettings();
+}
+
+window.addEventListener('resize', resizeFlightCanvas);
+document.addEventListener('fullscreenchange', () => { updateFullscreenButtons(); resizeFlightCanvas(); });
+document.addEventListener('webkitfullscreenchange', () => { updateFullscreenButtons(); resizeFlightCanvas(); });
+if (ui.fullscreenBtn) ui.fullscreenBtn.onclick = () => { ui.fullscreenBtn.blur(); toggleFullscreen(); };
+if (ui.menuFullscreen) ui.menuFullscreen.onclick = () => { ui.menuFullscreen.blur(); toggleFullscreen(); };
+
+loadHangar();
+loadHighScores();
+loadSettings();
+resizeFlightCanvas();
+updateFullscreenButtons();
+reset();
+changeMode('menu');
+let previous = performance.now();
+function frame(now) {
+  const dt = clamp((now - previous) / 1000, 0, 0.035);
+  previous = now;
+  if (mode === 'playing') update(dt);
+  else if (mode === 'crashing' || mode === 'crashed') {
+    if (wreck) updateWreck(dt);
+    else if (ejection) updateEjection(dt);
+  } else if (mode === 'ejecting') updateEjection(dt);
+  updateAudio(dt);
+  if (mode === 'hangar') drawHangar(dt); else draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);

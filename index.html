@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vector Skies</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#060b14;color:#dff7ff;font:15px system-ui,sans-serif;padding:16px}main{width:min(100%,960px)}header,footer,.stats{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{margin-bottom:12px}h1{margin:0;letter-spacing:.18em;text-transform:uppercase;font-size:clamp(20px,4vw,34px)}.stats{font:700 13px ui-monospace,monospace;color:#9eeefa}.stage{position:relative;border:1px solid #3a586d;border-radius:14px;overflow:hidden;background:#0c2032}canvas{display:block;width:100%;max-height:72dvh;object-fit:contain;touch-action:none}.panel{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:#070f20bd;padding:20px}.panel[hidden]{display:none}h2{font-size:clamp(26px,6vw,58px);margin:0;text-transform:uppercase;letter-spacing:.12em}.panel p{color:#b6d2e7;max-width:32ch;margin:12px auto 20px}button{border:1px solid #70e1ef;background:#133449;color:#e8fbff;border-radius:8px;padding:9px 16px;font:700 14px system-ui;cursor:pointer}.panel button{background:#9eeefa;color:#091724;justify-self:center}footer{margin-top:12px;color:#a8becd;font-size:13px}
+.menu-actions,.airframes{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}.menu-actions button+button,.airframes button{background:#133449;color:#e8fbff}.hangar{background:radial-gradient(ellipse at 50% 45%,#223851,#091423 72%);place-content:stretch;grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:8px;overflow:auto;padding:clamp(8px,2vw,20px)}.hangar h2{font-size:clamp(18px,4vw,35px)}.hangar p{margin:0 auto;max-width:none;font:700 12px ui-monospace,monospace}.hangar canvas{width:100%;height:100%;min-height:0}.hangar .airframes button{padding:5px 9px;font-size:clamp(11px,2.2vw,14px)}.hangar .airframes button[aria-pressed=true]{background:#9eeefa;color:#091724}.hangar .menu-actions button{padding:5px 10px;font-size:13px}
+body{background:#151b1d;color:#edf0e8}h1{letter-spacing:.12em}.stats{color:#dce6d4}.stage{border-color:#68736b;border-radius:6px}.panel{background:#171e20ba}.panel p,footer{color:#cbd4ce}button,.menu-actions button+button,.airframes button{background:#343f3b;color:#f0f3ea;border-color:#849587;border-radius:4px}.panel button,.hangar .airframes button[aria-pressed=true]{background:#dde6cf;color:#263328}.hangar{background:radial-gradient(ellipse at 50% 44%,#58635f,#222b2c 73%)}button:disabled{opacity:.65}
+html,body{padding:0;margin:0;width:100%;height:100%;overflow:hidden;display:block}main{width:100vw;height:100dvh;position:fixed;inset:0}.stage{position:fixed;inset:0;width:100vw;height:100dvh;border:0;border-radius:0;box-shadow:none}#flight{position:fixed;inset:0;width:100%;height:100%;max-height:none;object-fit:fill}header{position:fixed;top:12px;left:16px;right:auto;z-index:2;margin:0;pointer-events:none;text-shadow:0 2px 6px #000d;flex-direction:column;align-items:flex-start;gap:6px}header h1{font-size:clamp(15px,1.8vw,20px);opacity:.88}.stats{justify-content:flex-start;gap:14px;font:800 clamp(16px,1.9vw,22px) ui-monospace,monospace;color:#eef7e6;background:#101a1cb8;padding:7px 14px;border-radius:6px;border:1px solid #84958766;letter-spacing:.03em}#score{color:#ffe694}#best{color:#9eeefa}#wave{color:#b8f0be}#map{color:#d2e2da;font-size:clamp(13px,1.4vw,16px)}footer{position:fixed;bottom:10px;left:14px;z-index:2;margin:0;gap:10px;background:#101a1cb0;padding:5px 10px;border-radius:4px;border:1px solid #84958755;font-size:12px}footer button{padding:4px 10px;font-size:12px}@media(max-width:600px){footer span{display:none}}
+.panel{background:radial-gradient(ellipse at 50% 42%,#152229d4,#0b1116ec 74%);backdrop-filter:blur(6px)}
+.menu-card{background:linear-gradient(160deg,#1a262cd9,#10171be6);border:1px solid #84958766;border-radius:10px;padding:clamp(22px,3.5vw,38px) clamp(24px,4.5vw,48px);box-shadow:0 20px 60px #000a,inset 0 1px 0 #ffffff18;max-width:min(92vw,540px);margin:auto}
+.menu-eyebrow{font:700 11px ui-monospace,monospace;letter-spacing:.26em;text-transform:uppercase;color:#8ed4e6;margin-bottom:6px}
+.menu-card h2{letter-spacing:.14em;background:linear-gradient(180deg,#f5faef,#b7c9be);-webkit-background-clip:text;color:transparent}
+.menu-divider{height:1px;background:linear-gradient(90deg,transparent,#84958788,transparent);margin:14px auto;width:75%}
+.menu-card p{color:#c9d6cf;margin:8px auto 20px;line-height:1.45;font-size:14px}
+.menu-card .menu-actions{gap:10px}
+.menu-card .menu-actions button{min-width:112px;padding:10px 18px;font-size:14px;letter-spacing:.04em;transition:transform .12s ease,background .15s ease,border-color .15s ease}
+.menu-card .menu-actions button:hover{transform:translateY(-1px);border-color:#b8e6d5}
+.menu-card #action{background:linear-gradient(180deg,#e4f0d5,#bfd4ab);color:#172219;border-color:#e4f0d5;box-shadow:0 4px 16px #9eeefa22}
+.settings-grid{display:grid;gap:14px;text-align:left;margin:12px 0 20px}
+.settings-group{background:#121b20b8;border:1px solid #84958744;border-radius:6px;padding:12px 14px;display:grid;gap:10px}
+.settings-group h3{margin:0;font:700 11px ui-monospace,monospace;letter-spacing:.18em;text-transform:uppercase;color:#9eeefa}
+.setting-row{display:flex;align-items:center;justify-content:space-between;gap:14px;font-size:13px;color:#dce6df}
+.setting-row select,.setting-row input[type=range]{background:#222d30;color:#eef3ea;border:1px solid #84958788;border-radius:4px;padding:4px 8px;font-size:13px}
+.setting-row input[type=range]{width:150px;padding:0;accent-color:#9eeefa}
+.setting-row input[type=checkbox]{width:17px;height:17px;accent-color:#9eeefa;cursor:pointer}
+.setting-val{font:700 12px ui-monospace,monospace;color:#9eeefa;min-width:44px;text-align:right;display:inline-block}
+.setting-ctrl{display:flex;align-items:center;gap:8px}
+.hangar{grid-template-rows:auto auto auto minmax(66px,1fr) auto auto auto;gap:5px}.tier-row,.hangar-controls{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}.tier-row>span{color:#cbd4ce;font:12px ui-monospace,monospace;min-width:78px}.tier-row+.tier-row{margin-top:4px}.hangar-controls label{font-size:12px}.hangar-controls select,.hangar-controls input{background:#29332f;color:#f0f3ea;border:1px solid #849587;border-radius:3px;padding:3px}.hangar-controls input{width:38px;height:24px;padding:1px}.hangar #saveStatus{min-height:1em;color:#d5e4c9;font-size:11px}.hangar .airframes button{padding:3px 8px}
+#airspeed.stall{color:#ff9c7e}
+#flaps.active,#gear.active{color:#9eeefa}
+.flight-stat{display:none}
+</style>
+<main id="main">
+  <header><h1>Vector Skies</h1><div class="stats" aria-label="Flight stats"><span id="score">SCORE 0</span><span id="best">BEST 0</span><span id="wave">WAVE 1</span><span id="map">MAP TEMPERATE</span><span id="hull" class="flight-stat">HULL 5/5</span><span id="throttle" class="flight-stat">THROTTLE 65%</span><span id="altitude" class="flight-stat" title="Height above local ground">ALT 1000 m AGL</span><span id="airspeed" class="flight-stat" title="Simulated airspeed"></span><span id="flaps" class="flight-stat">FLAPS RAISED</span><span id="gear" class="flight-stat">GEAR UP</span><span id="damage" class="flight-stat" aria-live="polite" style="color:#f7b496"></span></div></header>
+  <div class="stage">
+    <canvas id="flight" width="1280" height="720" aria-label="3D chase-view jet combat"></canvas>
+    <div class="panel" id="panel">
+      <div class="menu-card">
+        <div class="menu-eyebrow">Tactical Air Combat Simulator</div>
+        <h2 id="heading">Vector Skies</h2>
+        <div class="menu-divider"></div>
+        <p id="message">Intercept enemy jets, dodge their fire, and see how long you can hold the line.</p>
+        <div class="menu-actions"><button id="action">Launch</button><button id="hangar">Hangar</button><button id="settingsBtn">Settings</button><button id="menuFullscreen" type="button">Fullscreen</button></div>
+      </div>
+    </div>
+    <section class="panel" id="settingsPanel" aria-labelledby="settingsTitle" hidden>
+      <div class="menu-card">
+        <div class="menu-eyebrow">System Configuration</div>
+        <h2 id="settingsTitle">Settings</h2>
+        <div class="menu-divider"></div>
+        <div class="settings-grid">
+          <div class="settings-group">
+            <h3>Graphics</h3>
+            <label class="setting-row"><span>Graphics Quality</span><select id="setQuality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+            <label class="setting-row"><span>Field of View (FOV)</span><span class="setting-ctrl"><input id="setFov" type="range" min="75" max="105" step="1" value="92"><span id="setFovVal" class="setting-val">92°</span></span></label>
+            <label class="setting-row"><span>Cast Shadows</span><input id="setShadows" type="checkbox" checked></label>
+            <label class="setting-row"><span>Weather Effects (Rain &amp; Lightning)</span><input id="setWeatherFx" type="checkbox" checked></label>
+          </div>
+          <div class="settings-group">
+            <h3>Controls</h3>
+            <label class="setting-row"><span>Mouse Sensitivity</span><span class="setting-ctrl"><input id="setSens" type="range" min="0.6" max="2.2" step="0.05" value="1.32"><span id="setSensVal" class="setting-val">1.32×</span></span></label>
+            <label class="setting-row"><span>Invert Pitch (Y-Axis)</span><input id="setInvertY" type="checkbox"></label>
+          </div>
+          <div class="settings-group">
+            <h3>Audio</h3>
+            <label class="setting-row"><span>Sound Effects &amp; Engine</span><input id="setSfx" type="checkbox" checked></label>
+            <label class="setting-row"><span>Main Menu Music</span><input id="setMusic" type="checkbox" checked></label>
+          </div>
+        </div>
+        <div class="menu-actions"><button id="settingsReset" type="button">Reset Defaults</button><button id="settingsBack" type="button">Done</button></div>
+      </div>
+    </section>
+    <section class="panel hangar" id="hangarPanel" aria-labelledby="hangarTitle" hidden>
+      <h2 id="hangarTitle">Hangar</h2>
+      <div class="hangar-controls"><label for="nation">Tech tree</label><select id="nation"><option value="USA">USA</option><option value="Soviet Union">Soviet Union</option><option value="China">China</option><option value="Japan">Japan</option><option value="Sweden">Sweden</option><option value="Germany">Germany</option></select></div>
+      <p id="airframe" aria-live="polite"></p>
+      <canvas id="preview" width="1280" height="560" aria-label="Rotating 3D jet preview"></canvas>
+      <div class="airframes-list" id="techTree" aria-label="Aircraft tiers"></div>
+      <div class="hangar-controls"><label for="livery">Livery</label><select id="livery"><option value="stock">Factory</option><option value="forest">Forest</option><option value="desert">Desert</option><option value="arctic">Arctic</option><option value="night">Night</option></select><label for="accent">Trim</label><input id="accent" type="color" value="#b8c4c3"><label for="stickerPreset">Stickers</label><select id="stickerPreset"><option value="none">None (Clean)</option><option value="default">Historical Squadron</option><option value="pixel">Su-57 Blue/White Checkered</option><option value="checkered">Checkered Nose</option><option value="shark">Shark Mouth</option><option value="lightning">Lightning Bolt</option><option value="invasion">Invasion Stripes</option><option value="ace">Ace Squadron</option><option value="tigers">Tiger Stripes</option></select><label for="stickerColor">Sticker Color</label><input id="stickerColor" type="color" value="#f5ce38"><button id="savePaint">Save paint</button><span id="saveStatus" role="status"></span></div>
+      <div class="menu-actions"><button id="equip">Equip jet</button><button id="back">Back</button></div>
+    </section>
+  </div>
+  <footer><span>Mouse steers · W/S throttle · A/D roll · F flaps · G gear · Z zoom · X flares/chaff · 1/2 gun/missile · N missile cam · E eject · Space missile</span><button id="fullscreenBtn" type="button">Fullscreen</button><button id="pause" type="button">Pause</button></footer>
+</main>
+<script src="depth.js"></script>
+<script src="game.js"></script>
+</html>
