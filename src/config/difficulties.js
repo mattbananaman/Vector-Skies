@@ -41,6 +41,13 @@
       missileReloadMult: 999, missileChance: 0, flareChance: 0,
       maxGround: 0, startGround: 0, groundSpawnSec: 999, groundFireMult: 999,
     },
+    groundAttack: {
+      name: 'GROUND ATTACK FORCE', color: '#ffb86c', groundAttack: true,
+      enemyCapAdd: -1, startEnemies: 1, spawnIntervalMult: 1.85,
+      aiSkillMult: 0.78, leadMult: 0.65, fireIntervalMult: 1.55,
+      missileReloadMult: 1.85, missileChance: 0.45, flareChance: 0.5,
+      maxGround: 0, startGround: 0, groundSpawnSec: 999, groundFireMult: 1.35,
+    },
   });
 
   VS.getDifficultyConfig = id => VS.DIFFICULTIES[id] || VS.DIFFICULTIES.normal;

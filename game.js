@@ -1,6 +1,6 @@
 'use strict';
 
-const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'mainMenuBtn', 'map', 'score', 'best', 'wave', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'menuHangarCanvas', 'menuPbrCanvas', 'menuPlaneName', 'menuPlaneSub', 'difficultyPanel', 'diffEasy', 'diffNormal', 'diffHard', 'diffInsane', 'diffFlight', 'diffBack', 'hangar', 'hangarPanel', 'airframe', 'preview', 'hangarPbrCanvas', 'equip', 'back', 'nation', 'nationTabs', 'techTree', 'livery', 'accent', 'stickerPreset', 'stickerColor', 'savePaint', 'resetPaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'settingsTabGeneral', 'settingsTabControls', 'settingsGeneralPane', 'settingsControlsPane', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setMobileControls', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack', 'mobileHud', 'mobThrottle', 'mobThrottleFill', 'mobThrottleKnob', 'mobThrottleVal', 'mobStick', 'mobStickKnob', 'mobZoom', 'mobGear', 'mobFlaps', 'mobFlares', 'mobEject', 'mobPause', 'mobMissile', 'mobAttack'].map(id => [id, document.getElementById(id)]));
+const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'specialModeBtn', 'specialModePanel', 'gafPlaneGrid', 'gafLaunch', 'gafBack', 'mainMenuBtn', 'map', 'score', 'best', 'wave', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'menuHangarCanvas', 'menuPbrCanvas', 'menuPlaneName', 'menuPlaneSub', 'difficultyPanel', 'diffEasy', 'diffNormal', 'diffHard', 'diffInsane', 'diffFlight', 'diffBack', 'hangar', 'hangarPanel', 'airframe', 'preview', 'hangarPbrCanvas', 'equip', 'back', 'nation', 'nationTabs', 'techTree', 'livery', 'accent', 'stickerPreset', 'stickerColor', 'savePaint', 'resetPaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'settingsTabGeneral', 'settingsTabControls', 'settingsGeneralPane', 'settingsControlsPane', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setMobileControls', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack', 'mobileHud', 'mobThrottle', 'mobThrottleFill', 'mobThrottleKnob', 'mobThrottleVal', 'mobStick', 'mobStickKnob', 'mobZoom', 'mobBomb', 'mobGear', 'mobFlaps', 'mobFlares', 'mobEject', 'mobPause', 'mobMissile', 'mobAttack'].map(id => [id, document.getElementById(id)]));
 const ctx = ui.flight.getContext('2d');
 const preview = ui.preview.getContext('2d');
 const menuHangarCtx = ui.menuHangarCanvas?.getContext('2d');
@@ -51,6 +51,12 @@ let destroyedBases = new Set();
 let buildingDebris = [];
 let groundTargets = [];
 let groundTargetSpawn = 0;
+let bombs = [];
+let bombCooldown = 0;
+let gafMission = null;
+let gafSelectedJet = 'a10';
+let lastStandardJet = 'f16';
+const isHarrier = (id = selectedJet) => id === 'harrier' || id === 'baeharrier';
 let hillCache = new Map();
 let siteSectorCache = new Map();
 let structureCache = new Map();
@@ -173,8 +179,8 @@ function reset(changeMap = false) {
   const spawnZ = (Math.random() - 0.5) * 9000;
   const spawnYaw = (Math.random() - 0.5) * Math.PI * 2;
   // Place a guaranteed Allied Airbase ahead in a randomized direction & distance
-  const baseAngle = spawnYaw + (Math.random() - 0.5) * 0.7;
-  const baseDist = 4400 + Math.random() * 1800;
+  const baseAngle = spawnYaw + (diffCfg().groundAttack ? (Math.random() < 0.5 ? -0.9 : 0.9) : (Math.random() - 0.5) * 0.7);
+  const baseDist = diffCfg().groundAttack ? (2400 + Math.random() * 800) : (4400 + Math.random() * 1800);
   const baseX = Math.round(spawnX + Math.sin(baseAngle) * baseDist);
   const baseZ = Math.round(spawnZ + Math.cos(baseAngle) * baseDist);
   homeBase = { ...dryAirfield(baseX, baseZ), base: true, allied: true, seed: mapSeed + 77, name: 'ALLIED AIRBASE', home: true };
@@ -185,6 +191,7 @@ function reset(changeMap = false) {
     speed: (airframes[selectedJet]?.prop ? 72 : 135) + (stats.speed - (airframes[selectedJet]?.prop ? 72 : 135)) * 0.65, stalled: false,
     ammo: stats.ammo, maxAmmo: stats.ammo, gunReload: 0, gunHeat: 0, gunOverheated: false,
     missiles: stats.missiles, maxMissiles: stats.missiles, missileReload: 0, weapon: 'gun', missileSide: 1,
+    bombs: stats.bombs ?? 0, maxBombs: stats.bombs ?? 0, bombReload: 0,
     flares: stats.flares, maxFlares: stats.flares, flareCooldown: 0, flareReload: 0,
     gForce: 1, gStrain: 0, bulletHoles: [], grime: 0, dust: 0, wetness: 0,
     mach: 0, supersonic: false, sonicBoomTime: 0, vaporCone: 0, wingVapor: 0,
@@ -194,8 +201,9 @@ function reset(changeMap = false) {
   wingTrails = [];
   waterWakes = [];
   dirtTracks.length = 0;
-  enemies = []; shots = []; missiles = []; flares = []; sparks = [];
-  elapsed = score = cooldown = missileCooldown = shield = crashTime = 0;
+  enemies = []; shots = []; missiles = []; flares = []; sparks = []; bombs = [];
+  elapsed = score = cooldown = missileCooldown = bombCooldown = shield = crashTime = 0;
+  gafMission = null;
   lockedTarget = null; lockProgress = 0;
   wave = 1; spawn = 0.55; contactTime = 0; hitNotice = null; killNotice = null; systemNotice = null; wreck = null;
   groundFire = 0; alliedFire = 0; siteLaunches = 0;
@@ -203,7 +211,12 @@ function reset(changeMap = false) {
   camZoom = 1; camZoomTarget = 1;
   missileCam = false;
   const dCfg = diffCfg();
-  if (!dCfg.freeFlight) {
+  if (dCfg.groundAttack) {
+    spawnGafMission();
+    if (gafMission?.hasEnemyAir) {
+      for (let i = 0; i < dCfg.startEnemies; i++) spawnEnemy();
+    }
+  } else if (!dCfg.freeFlight) {
     for (let i = 0; i < dCfg.startGround; i++) spawnGroundTarget();
     spawnGroundTarget(true);
     const initialEnemies = aircraftInfo[selectedJet]?.tier === 1 ? Math.max(2, dCfg.startEnemies) : dCfg.startEnemies;
@@ -270,8 +283,8 @@ function toggleWingSweep() {
 
 function toggleVtol() {
   if (mode !== 'playing') return;
-  if (selectedJet !== 'harrier') {
-    showNotice('VTOL JUMP JET: SEA HARRIER ONLY [H]', 1.8, '#ffd27a');
+  if (!isHarrier()) {
+    showNotice('VTOL JUMP JET: HARRIER ONLY [H]', 1.8, '#ffd27a');
     return;
   }
   player.vtol = !player.vtol;
@@ -301,7 +314,7 @@ function updateFlightSystems(dt) {
   }
   const targetSweep = selectedJet === 'f14' ? wingSweepModes[player.wingSweepIndex ?? 0].sweep : 0;
   player.wingSweep += (targetSweep - player.wingSweep) * (1 - Math.exp(-3.8 * dt));
-  const targetVtol = (selectedJet === 'harrier' && player.vtol) ? 1 : 0;
+  const targetVtol = (isHarrier() && player.vtol) ? 1 : 0;
   player.vtolBlend = (player.vtolBlend ?? 0) + (targetVtol - (player.vtolBlend ?? 0)) * (1 - Math.exp(-4.5 * dt));
   const targetGear = player.gearDown ? 1 : 0;
   const previousGear = player.gearDeploy;
@@ -380,15 +393,19 @@ function hud() {
 }
 
 function changeMode(next) {
+  if (next === 'menu' && aircraftInfo[selectedJet]?.specialOnly) {
+    selectedJet = lastStandardJet;
+  }
   mode = next;
   keys.clear(); steeringTarget = null; lookTarget = null; firePointer = null; mobileCtrl?.resetTransient();
   ui.main?.classList?.toggle('playing', next === 'playing');
   ui.main?.classList?.toggle('menu-open', next === 'menu');
   ui.panel?.classList?.toggle('menu-home', next === 'menu');
-  ui.panel.hidden = next === 'playing' || next === 'hangar' || next === 'settings' || next === 'difficulty' || next === 'crashing' || next === 'ejecting';
+  ui.panel.hidden = next === 'playing' || next === 'hangar' || next === 'settings' || next === 'difficulty' || next === 'special' || next === 'crashing' || next === 'ejecting';
   ui.hangarPanel.hidden = next !== 'hangar';
   if (ui.settingsPanel) ui.settingsPanel.hidden = next !== 'settings';
   if (ui.difficultyPanel) ui.difficultyPanel.hidden = next !== 'difficulty';
+  if (ui.specialModePanel) ui.specialModePanel.hidden = next !== 'special';
   ui.hangar.hidden = next === 'paused' || next === 'crashing' || next === 'ejecting';
   if (ui.mainMenuBtn) ui.mainMenuBtn.hidden = next === 'menu' || next === 'playing' || next === 'hangar' || next === 'settings' || next === 'difficulty' || next === 'crashing' || next === 'ejecting';
   if (ui.settingsBtn) ui.settingsBtn.hidden = next === 'crashing' || next === 'ejecting';
@@ -883,7 +900,7 @@ function steer(dt) {
   player.ctrlRoll = (player.ctrlRoll ?? 0) + (clamp(roll || turn * 0.75, -1, 1) - (player.ctrlRoll ?? 0)) * smoothCtrl;
   if (player.grounded) {
     const steerInput = roll || turn;
-    if (player.vtol && selectedJet === 'harrier') {
+    if (player.vtol && isHarrier()) {
       // Polished VTOL ground sequence: smooth Pegasus turbine spool-up, strut decompression, swirling dust ring, then gentle vertical liftoff
       player.yaw = wrapAngle(player.yaw + steerInput * 0.95 * dt);
       player.bank *= Math.exp(-6 * dt);
@@ -940,7 +957,7 @@ function steer(dt) {
     }
     return;
   }
-  if (player.vtol && selectedJet === 'harrier') {
+  if (player.vtol && isHarrier()) {
     // Sea Harrier Pegasus VTOL hover & vertical flight control
     const yawIn = roll || turn;
     if (!looking) {
@@ -1059,7 +1076,7 @@ function updateAirspeed(before, dt) {
     player.stalled = false;
     return;
   }
-  if (player.vtol && selectedJet === 'harrier') {
+  if (player.vtol && isHarrier()) {
     // VTOL vertical lift capped smoothly at 150m AGL + gentle hover/transition speed control
     const vGround = terrainHeight(player.x, player.z);
     const vAgl = Math.max(0, player.y - vGround - planeGearClearance());
@@ -1782,7 +1799,7 @@ function updateGroundTargets(dt) {
   for (const unit of groundTargets) {
     if (unit.hp <= 0) continue;
     const dist = range(unit, player);
-    if (dist > 6200) { unit.hp = 0; continue; }
+    if (dist > 6200 && !unit.gafMissionUnit) { unit.hp = 0; continue; }
     if (unit.kind === 'supplyTruck') {
       // Moving supply convoy truck: drives across terrain and steers around rivers, lakes & steep slopes
       const aheadX = unit.x + Math.sin(unit.hullYaw) * 95;
@@ -1798,25 +1815,26 @@ function updateGroundTargets(dt) {
       unit.turretYaw = unit.hullYaw;
       continue;
     }
+    if (unit.allied) continue;
     const desiredYaw = Math.atan2(player.x - unit.x, player.z - unit.z);
-    unit.turretYaw = wrapAngle(unit.turretYaw + clamp(wrapAngle(desiredYaw - unit.turretYaw), -1.6 * dt, 1.6 * dt));
+    unit.turretYaw = wrapAngle(unit.turretYaw + clamp(wrapAngle(desiredYaw - unit.turretYaw), -0.9 * dt, 0.9 * dt));
     unit.fire -= dt;
-    const maxRange = unit.kind === 'aaTruck' ? 1550 : 1380;
+    const maxRange = unit.kind === 'aaTruck' ? 980 : 850;
     if (dist < maxRange && unit.fire <= 0 && !player.grounded && !airbaseAt(player)?.allied) {
       const origin = { x: unit.x, y: unit.y + 8, z: unit.z };
-      const lead = offset(player, heading(player.yaw, player.pitch), clamp(dist * 0.14, 0, 140));
+      const lead = offset(player, heading(player.yaw, player.pitch), clamp(dist * 0.04, 0, 45));
       const bearing = Math.atan2(lead.x - origin.x, lead.z - origin.z);
       const pitch = Math.atan2(lead.y - origin.y, Math.max(40, Math.hypot(lead.x - origin.x, lead.z - origin.z)));
-      if (pitch > 0.02) {
+      if (pitch > 0.04) {
         shots.push({
           ...origin,
-          direction: heading(bearing + (Math.random() - 0.5) * 0.04, pitch + (Math.random() - 0.5) * 0.03),
-          speed: unit.kind === 'aaTruck' ? 1280 : 1120,
-          life: 1.65, friendly: false, ground: true,
+          direction: heading(bearing + (Math.random() - 0.5) * 0.24, pitch + (Math.random() - 0.5) * 0.16),
+          speed: unit.kind === 'aaTruck' ? 840 : 760,
+          life: 1.3, friendly: false, ground: true,
           gun: unit.kind === 'aaTruck' ? guns.rapid : guns.cannon,
         });
       }
-      unit.fire = (unit.kind === 'aaTruck' ? (0.45 + Math.random() * 0.35) : (2.3 + Math.random() * 0.9)) * dCfg.groundFireMult;
+      unit.fire = (unit.kind === 'aaTruck' ? (1.35 + Math.random() * 0.9) : (4.5 + Math.random() * 1.8)) * dCfg.groundFireMult;
     }
   }
   groundTargets = groundTargets.filter(u => u.hp > 0);
@@ -1849,6 +1867,674 @@ function damageGroundTarget(unit, damage, impactPoint) {
     killNotice = { text: `${unit.name} DESTROYED  +${unit.points}`, until: elapsed + 2.8 };
   }
   hud();
+}
+
+// ============================================================================
+// SPECIAL GAMEMODE: GROUND ATTACK FORCE (Bombs, CCIP Sight & 4 Mission Types)
+// ============================================================================
+const BOMB_GRAVITY = 145;
+
+function findFlatDryZone(x0, z0, radius = 230, avoidPoints = []) {
+  const isFlatDry = (cx, cz) => {
+    // Keep every strike zone well clear of the Allied Airfield, procedural airbases, and other strike zones!
+    if (homeBase && Math.hypot(cx - homeBase.x, cz - homeBase.z) < 1600) return null;
+    if (nearestBase({ x: cx, z: cz }, 1400)) return null;
+    for (const ap of avoidPoints) {
+      if (Math.hypot(cx - ap.x, cz - ap.z) < 1200) return null;
+    }
+    if (isOverRiver(cx, cz)) return null;
+    const cY = terrainHeight(cx, cz);
+    if (cY > 44) return null;
+    let minY = cY, maxY = cY;
+    for (const r of [radius * 0.55, radius]) {
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const px = cx + Math.cos(a) * r, pz = cz + Math.sin(a) * r;
+        if (isOverRiver(px, pz)) return null;
+        const py = terrainHeight(px, pz);
+        if (py > 48) return null;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+      }
+    }
+    const slope = maxY - minY;
+    return slope <= 15 ? { x: Math.round(cx), z: Math.round(cz), score: slope + cY * 0.15 } : null;
+  };
+  let best = isFlatDry(x0, z0);
+  if (best) return best;
+  for (let step = 1; step <= 64; step++) {
+    const dist = 320 + step * 180;
+    const ang = step * 1.15;
+    const cand = isFlatDry(x0 + Math.cos(ang) * dist, z0 + Math.sin(ang) * dist);
+    if (cand && (!best || cand.score < best.score)) {
+      best = cand;
+      if (cand.score < 6) break;
+    }
+  }
+  return best || dryAirfield(Math.round(x0), Math.round(z0));
+}
+
+function buildGafZone(zoneId, kind, cx, cz) {
+  const targets = [];
+  const addTarget = (name, shape, ox, oz, w, h, d, hp, points, colors) => {
+    const tx = cx + ox, tz = cz + oz;
+    if (isOverRiver(tx, tz)) return;
+    const ty = terrainHeight(tx, tz);
+    targets.push({ zoneId, name, shape, x: tx, y: ty, z: tz, w, h, d, hp, maxHp: hp, points, colors, smokeTimer: Math.random() * 0.8 });
+  };
+  const addUnit = (ox, oz, unitKind, allied = false, primary = false) => {
+    const tx = cx + ox, tz = cz + oz;
+    if (isOverRiver(tx, tz)) return;
+    const ty = terrainHeight(tx, tz);
+    groundTargets.push({
+      kind: unitKind,
+      name: allied ? 'ALLIED MBT' : (unitKind === 'aaTruck' ? 'ENEMY AA GUN' : 'ENEMY TANK'),
+      allied,
+      gafMissionUnit: true,
+      gafZoneId: zoneId,
+      gafPrimary: primary,
+      x: tx, y: ty, z: tz,
+      hp: allied ? 140 : (unitKind === 'aaTruck' ? 30 : 48),
+      maxHp: allied ? 140 : (unitKind === 'aaTruck' ? 30 : 48),
+      points: allied ? 160 : (unitKind === 'aaTruck' ? 200 : 250),
+      hullYaw: allied ? Math.atan2(cx - tx, cz - tz) : Math.atan2(tx - cx, tz - cz),
+      turretYaw: Math.random() * Math.PI * 2,
+      fire: 1.4 + Math.random() * 1.8,
+      radius: 22,
+    });
+  };
+
+  let title = '';
+  if (kind === 'factory') {
+    title = 'BIG INDUSTRIAL FACTORY';
+    addTarget('MAIN ASSEMBLY HALL', 'factoryHall', -85, 0, 56, 30, 88, 110, 320, ['#5f6468', '#42474b', '#7b6252']);
+    addTarget('TURBINE PLANT', 'factoryHall', 80, -25, 50, 28, 76, 105, 300, ['#5c6366', '#3d4447', '#755b4b']);
+    addTarget('SMOKESTACK #1', 'smokestack', -138, -70, 11, 78, 11, 55, 220, ['#7a4d3c', '#5e382b', '#2c2c2c']);
+    addTarget('SMOKESTACK #2', 'smokestack', -105, -70, 11, 72, 11, 55, 220, ['#7a4d3c', '#5e382b', '#2c2c2c']);
+    addTarget('CHEMICAL SILO A', 'silo', 20, 92, 22, 34, 22, 65, 260, ['#b8b3a6', '#8d877b', '#c95e32']);
+    addTarget('CHEMICAL SILO B', 'silo', 78, 92, 22, 34, 22, 65, 260, ['#b8b3a6', '#8d877b', '#c95e32']);
+    addTarget('FUEL REFINERY', 'silo', -45, 95, 24, 38, 24, 70, 280, ['#adb5b8', '#7e868a', '#d4862e']);
+    addUnit(-165, 110, 'aaTruck');
+    addUnit(175, -90, 'aaTruck');
+    addUnit(10, -145, 'tank');
+    // Allied armored support squad pushing the factory perimeter!
+    addUnit(-140, -230, 'tank', true);
+    addUnit(-45, -245, 'tank', true);
+    addUnit(65, -235, 'tank', true);
+  } else if (kind === 'city') {
+    title = 'BIG ENEMY CITY';
+    addTarget('CENTRAL COMMAND HQ', 'skyscraper', 0, 0, 42, 92, 42, 135, 420, ['#5a626b', '#3f474f', '#7a8a99']);
+    addTarget('INTELLIGENCE TOWER', 'skyscraper', -100, -65, 34, 74, 34, 110, 340, ['#666e75', '#495057', '#8998a6']);
+    addTarget('COMMS ARRAY TOWER', 'tower', 105, -80, 22, 82, 22, 80, 300, ['#a8afb5', '#767e85', '#d44c38']);
+    addTarget('ARMORED BUNKER NORTH', 'bunker', 0, 120, 46, 22, 36, 100, 290, ['#5d615c', '#404540', '#7c807a']);
+    addTarget('GARRISON BARRACKS', 'factoryHall', 115, 80, 44, 28, 62, 95, 280, ['#7a746c', '#59534c', '#948b80']);
+    addTarget('CITY FUEL STORAGE', 'silo', -145, -5, 24, 34, 24, 65, 260, ['#b6b8b4', '#868a86', '#cf5c36']);
+    addTarget('AMMO DEPOT', 'bunker', 145, 5, 38, 20, 38, 85, 280, ['#63685e', '#464a42', '#d48c32']);
+    addUnit(-165, 150, 'aaTruck');
+    addUnit(175, -145, 'aaTruck');
+    addUnit(-20, -155, 'tank');
+    // Allied tanks assaulting the city outskirts
+    addUnit(-110, -240, 'tank', true);
+    addUnit(0, -250, 'tank', true);
+    addUnit(110, -235, 'tank', true);
+  } else if (kind === 'town') {
+    title = 'ENEMY-OCCUPIED TOWN';
+    addTarget('TOWN HALL HQ', 'tower', 0, 0, 28, 44, 28, 85, 290, ['#9c8a78', '#6e5e4f', '#8c4438']);
+    addTarget('TOWN DEPOT NORTH', 'factoryHall', -82, 52, 38, 20, 46, 75, 240, ['#8e8274', '#63594e', '#7a5140']);
+    addTarget('TOWN BARRACKS EAST', 'factoryHall', 86, -42, 36, 18, 44, 75, 240, ['#857c70', '#5e564d', '#734b3c']);
+    addTarget('TOWN GARAGE WEST', 'bunker', -90, -58, 34, 16, 30, 70, 230, ['#737870', '#50544e', '#9c8c72']);
+    addTarget('FUEL STATION', 'silo', 74, 72, 20, 22, 20, 60, 220, ['#b8b4a8', '#888479', '#d45c34']);
+    // Enemy tanks & AA stationed right inside the town streets (primary targets to bomb!)
+    addUnit(-35, 38, 'tank', false, true);
+    addUnit(42, 22, 'tank', false, true);
+    addUnit(-28, -54, 'tank', false, true);
+    addUnit(36, -78, 'tank', false, true);
+    addUnit(0, 96, 'tank', false, true);
+    addUnit(-120, 8, 'aaTruck', false, true);
+    addUnit(125, 16, 'aaTruck', false, true);
+    // Allied tanks rolling in to liberate the town!
+    addUnit(-95, -210, 'tank', true);
+    addUnit(0, -220, 'tank', true);
+    addUnit(95, -205, 'tank', true);
+    addUnit(-45, -255, 'tank', true);
+  } else if (kind === 'airfield') {
+    title = 'BIG ENEMY AIRFIELD';
+    addTarget('STRATEGIC HANGAR 1', 'hangar', -100, -110, 48, 26, 56, 100, 300, ['#646b68', '#474e4b', '#7b827d']);
+    addTarget('STRATEGIC HANGAR 2', 'hangar', -100, 0, 48, 26, 56, 100, 300, ['#646b68', '#474e4b', '#7b827d']);
+    addTarget('STRATEGIC HANGAR 3', 'hangar', -100, 110, 48, 26, 56, 100, 300, ['#646b68', '#474e4b', '#7b827d']);
+    addTarget('AIR TRAFFIC TOWER', 'tower', 90, -35, 20, 62, 20, 75, 280, ['#c4c8c6', '#898f8d', '#3e6273']);
+    addTarget('AIRFIELD RADAR', 'radar', 105, 70, 22, 34, 22, 65, 250, ['#b6bcbd', '#838a8c', '#d45032']);
+    addTarget('AVIATION FUEL DEPOT', 'silo', 112, -135, 24, 28, 24, 65, 260, ['#cfd4d2', '#959c9a', '#d94832']);
+    addTarget('MUNITIONS BUNKER', 'bunker', 85, 145, 40, 18, 34, 90, 290, ['#5e6358', '#42473e', '#767a6d']);
+    addUnit(-180, -155, 'aaTruck');
+    addUnit(175, 165, 'aaTruck');
+    // Allied tanks pushing the enemy airfield perimeter
+    addUnit(-115, -245, 'tank', true);
+    addUnit(0, -255, 'tank', true);
+    addUnit(115, -245, 'tank', true);
+  } else {
+    title = 'FRONTLINE WARZONE';
+    const enemyOffsets = [[-160, 80, 'tank'], [-80, 115, 'tank'], [0, 95, 'tank'], [85, 125, 'tank'], [165, 85, 'tank'], [-115, 175, 'aaTruck'], [115, 175, 'aaTruck'], [0, 195, 'tank']];
+    for (const [ox, oz, uk] of enemyOffsets) addUnit(ox, oz, uk, false, true);
+    const alliedOffsets = [[-145, -125, 'tank'], [-55, -105, 'tank'], [30, -115, 'tank'], [115, -110, 'tank'], [-95, -175, 'tank'], [85, -170, 'tank']];
+    for (const [ox, oz, uk] of alliedOffsets) addUnit(ox, oz, uk, true);
+    addTarget('ENEMY FIELD HQ', 'bunker', -45, 235, 42, 20, 32, 85, 300, ['#555d4c', '#3c4236', '#747c69']);
+    addTarget('ENEMY AMMO DUMP', 'silo', 55, 240, 24, 24, 24, 65, 260, ['#6b6a58', '#4c4b3e', '#d46232']);
+  }
+
+  const primaryUnits = groundTargets.filter(u => u.gafZoneId === zoneId && u.gafPrimary && u.hp > 0).length;
+  return {
+    id: zoneId, kind, title, x: cx, z: cz,
+    targets,
+    totalTargets: targets.length + primaryUnits,
+    remaining: targets.length + primaryUnits,
+    cleared: false,
+  };
+}
+
+function spawnGafMission() {
+  const pool = ['factory', 'city', 'town', 'airfield', 'warzone'];
+  // Shuffle so all 3 strike zones on the map are different types!
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const chosen = pool.slice(0, 3);
+  const zones = [];
+  const placements = [
+    [2500 + Math.random() * 550, (Math.random() - 0.5) * 0.45],
+    [4100 + Math.random() * 700, 0.85 + Math.random() * 0.55],
+    [4400 + Math.random() * 800, -0.85 - Math.random() * 0.55],
+  ];
+  for (let i = 0; i < chosen.length; i++) {
+    const [dist, angOff] = placements[i];
+    const rawX = player.x + Math.sin(player.yaw + angOff) * dist;
+    const rawZ = player.z + Math.cos(player.yaw + angOff) * dist;
+    const spot = findFlatDryZone(rawX, rawZ, 230, zones);
+    zones.push(buildGafZone(i + 1, chosen[i], spot.x, spot.z));
+  }
+  const hasEnemyAir = Math.random() < 0.35;
+  gafMission = {
+    zones,
+    hasEnemyAir,
+    completed: false,
+    nextTimer: 0,
+    battleFireTimer: 0.4,
+  };
+  const airNote = hasEnemyAir ? ' · ENEMY AIRCRAFT IN AIRSPACE!' : ' · CLEAR SKIES (NO ENEMY JETS)';
+  showNotice(`GROUND ATTACK FORCE: 3 TARGET ZONES (${zones.map(z => z.title).join(' / ')})${airNote}`, 5.2, '#ffb86c');
+}
+
+function predictBombImpact() {
+  if (!player || player.grounded || (player.maxBombs ?? 0) <= 0) return null;
+  const dir = heading(player.yaw, player.pitch);
+  const spd = flightSpeed();
+  let x = player.x, y = player.y - 3, z = player.z;
+  let vx = dir.x * spd, vy = dir.y * spd - 4, vz = dir.z * spd;
+  const step = 0.08;
+  for (let i = 0; i < 140; i++) {
+    vy -= BOMB_GRAVITY * step;
+    x += vx * step;
+    y += vy * step;
+    z += vz * step;
+    const g = terrainHeight(x, z);
+    if (y <= g) return { x, y: g + 1.5, z, t: (i + 1) * step };
+  }
+  return null;
+}
+
+function dropBomb() {
+  if (mode !== 'playing' || !player || player.hp <= 0) return;
+  if ((player.maxBombs ?? 0) <= 0) {
+    showNotice('NO BOMBS ON THIS AIRCRAFT', 1.6, '#ffd27a');
+    return;
+  }
+  if (player.grounded) {
+    showNotice('CANNOT DROP BOMBS ON GROUND', 1.6, '#ffd27a');
+    return;
+  }
+  if (player.bombs <= 0) {
+    showNotice(`BOMB BAY EMPTY · REARMING (${Math.ceil(player.bombReload || 14)}s)`, 1.8, '#ffd27a');
+    return;
+  }
+  if (bombCooldown > 0) return;
+  const dir = heading(player.yaw, player.pitch);
+  const spd = flightSpeed();
+  bombs.push({
+    x: player.x, y: player.y - 3.5, z: player.z,
+    vx: dir.x * spd, vy: dir.y * spd - 6, vz: dir.z * spd,
+    damage: player.stats.bombDamage || 160,
+    radius: player.stats.bombRadius || 105,
+    name: player.stats.bombName || 'BOMB',
+    life: 16,
+  });
+  player.bombs -= 1;
+  bombCooldown = 0.24;
+  if (player.bombs <= 0 && player.bombReload <= 0) player.bombReload = 14;
+  playUiBeep(280, 0.07, 0.09, 'triangle');
+  hud();
+}
+
+function detonateBomb(bomb) {
+  const gx = bomb.x, gz = bomb.z, gy = terrainHeight(gx, gz);
+  const water = isOverRiver(gx, gz);
+  // Massive fiery blast + rising dark mushroom smoke column
+  burst({ x: gx, y: gy + 5, z: gz }, water ? '#d8f2ff' : '#ff9838', 48, true);
+  burst({ x: gx, y: gy + 14, z: gz }, water ? '#eef9ff' : '#ffd87a', 26, true);
+  for (let i = 0; i < 18; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 14 + Math.random() * 52;
+    sparks.push({
+      x: gx + Math.cos(a) * (4 + Math.random() * 14), y: gy + 6 + Math.random() * 16, z: gz + Math.sin(a) * (4 + Math.random() * 14),
+      vx: Math.cos(a) * sp, vy: 28 + Math.random() * 56, vz: Math.sin(a) * sp,
+      life: 1.4 + Math.random() * 1.1, duration: 2.5, smoke: true,
+      color: water ? '#e6f5ff' : (i % 2 ? '#2c2927' : '#4a3d33'), size: 12 + Math.random() * 12,
+    });
+  }
+  playExplosion(true);
+
+  const R = bomb.radius;
+  // 1. Damage Ground Attack Force mission buildings/installations across all active zones
+  if (gafMission && gafMission.zones?.length) {
+    for (const zone of gafMission.zones) {
+      for (const t of zone.targets) {
+        if (t.hp <= 0) continue;
+        const d = Math.hypot(t.x - gx, t.z - gz);
+        if (d <= R + Math.max(t.w, t.d) * 0.6) {
+          const falloff = clamp(1 - Math.max(0, d - Math.max(t.w, t.d) * 0.5) / (R * 1.1), 0.35, 1);
+          const dmg = Math.round(bomb.damage * falloff);
+          t.hp = Math.max(0, t.hp - dmg);
+          if (t.hp <= 0) {
+            score += t.points;
+            burst({ x: t.x, y: t.y + t.h * 0.5, z: t.z }, '#ff9c3b', 44, true);
+            spawnBuildingDebris(t.x, t.y + t.h * 0.4, t.z, t.colors[0], 12, true);
+            killNotice = { text: `${t.name} DESTROYED  +${t.points}`, until: elapsed + 2.8 };
+          } else {
+            hitNotice = { text: `${t.name} DAMAGED (${Math.ceil(t.hp / t.maxHp * 100)}%)`, until: elapsed + 1.6 };
+          }
+        }
+      }
+    }
+  }
+  // 2. Damage ground units (enemy tanks, AA, warzone armor)
+  for (const unit of groundTargets) {
+    if (unit.hp <= 0) continue;
+    const d = Math.hypot(unit.x - gx, unit.z - gz);
+    if (d <= R + unit.radius) {
+      const falloff = clamp(1 - d / (R + unit.radius + 10), 0.3, 1);
+      damageGroundTarget(unit, Math.round(bomb.damage * falloff), { x: unit.x, y: unit.y + 4, z: unit.z });
+    }
+  }
+  hud();
+}
+
+function updateBombs(dt) {
+  bombCooldown = Math.max(0, bombCooldown - dt);
+  if (player && (player.maxBombs ?? 0) > 0 && player.bombs < player.maxBombs) {
+    if (player.bombs <= 0) {
+      player.bombReload = Math.max(0, (player.bombReload || 14) - dt);
+      if (player.bombReload <= 0) {
+        player.bombs = Math.min(player.maxBombs, player.bombs + Math.max(2, Math.ceil(player.maxBombs * 0.35)));
+        player.bombReload = player.bombs < player.maxBombs ? 14 : 0;
+        showNotice(`BOMBS REARMED (${player.bombs}/${player.maxBombs})`, 2.0, '#ffd894');
+      }
+    }
+  }
+  for (const b of bombs) {
+    b.life -= dt;
+    b.vy -= BOMB_GRAVITY * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.z += b.vz * dt;
+    if (Math.random() < dt * 24) {
+      sparks.push({ x: b.x, y: b.y, z: b.z, vx: 0, vy: 2, vz: 0, life: 0.35, duration: 0.35, smoke: true, color: '#d8d4cc', size: 2.2 });
+    }
+    const g = terrainHeight(b.x, b.z);
+    if (b.y <= g + 1.2 || b.life <= 0) {
+      b.life = 0;
+      detonateBomb(b);
+    }
+  }
+  bombs = bombs.filter(b => b.life > 0);
+}
+
+function updateGafMission(dt) {
+  if (!gafMission || !gafMission.zones?.length) return;
+  let activeZones = 0;
+  for (const zone of gafMission.zones) {
+    for (const t of zone.targets) {
+      if (t.hp <= 0) continue;
+      t.smokeTimer -= dt;
+      if (t.smokeTimer <= 0 && (t.shape === 'smokestack' || t.hp < t.maxHp * 0.7)) {
+        t.smokeTimer = t.shape === 'smokestack' ? 0.24 : 0.38;
+        sparks.push({
+          x: t.x + (Math.random() - 0.5) * 6, y: t.y + t.h + 2, z: t.z + (Math.random() - 0.5) * 6,
+          vx: (Math.random() - 0.5) * 8, vy: 18 + Math.random() * 14, vz: (Math.random() - 0.5) * 8,
+          life: 1.8, duration: 1.8, smoke: true, color: t.shape === 'smokestack' ? '#3a3e42' : '#2b2523', size: 9 + Math.random() * 6,
+        });
+      }
+    }
+    const remB = zone.targets.filter(t => t.hp > 0).length;
+    const remU = groundTargets.filter(u => u.hp > 0 && !u.allied && u.gafZoneId === zone.id && u.gafPrimary).length;
+    zone.remaining = remB + remU;
+    if (!zone.cleared && zone.remaining === 0) {
+      zone.cleared = true;
+      score += 1500;
+      player.bombs = player.maxBombs;
+      player.bombReload = 0;
+      const leftCount = gafMission.zones.filter(z => !z.cleared).length;
+      hud();
+      showNotice(
+        leftCount > 0
+          ? `ZONE CLEARED: ${zone.title} (+1,500) · ${leftCount} TARGET ZONE${leftCount > 1 ? 'S' : ''} REMAINING!`
+          : `ALL TARGET ZONES DESTROYED! +2,500 CAMPAIGN BONUS — NEW OBJECTIVES INCOMING!`,
+        4.4,
+        '#7cff9b'
+      );
+      if (leftCount === 0) score += 1000;
+    }
+    if (!zone.cleared) activeZones++;
+  }
+  // Allied ground forces actively fight enemy armor & targets in every active zone!
+  gafMission.battleFireTimer -= dt;
+  if (gafMission.battleFireTimer <= 0) {
+    gafMission.battleFireTimer = 0.55 + Math.random() * 0.55;
+    for (const zone of gafMission.zones) {
+      if (zone.cleared || Math.hypot(zone.x - player.x, zone.z - player.z) > 4200) continue;
+      const allies = groundTargets.filter(u => u.hp > 0 && u.allied && u.gafZoneId === zone.id);
+      const foes = groundTargets.filter(u => u.hp > 0 && !u.allied && u.gafZoneId === zone.id);
+      if (allies.length && foes.length) {
+        const allyFires = Math.random() < 0.62;
+        const shooter = allyFires ? allies[Math.floor(Math.random() * allies.length)] : foes[Math.floor(Math.random() * foes.length)];
+        const victim = allyFires ? foes[Math.floor(Math.random() * foes.length)] : allies[Math.floor(Math.random() * allies.length)];
+        const ang = Math.atan2(victim.x - shooter.x, victim.z - shooter.z);
+        shooter.turretYaw = ang;
+        shots.push({
+          x: shooter.x, y: shooter.y + 7.5, z: shooter.z,
+          direction: heading(ang + (Math.random() - 0.5) * 0.06, 0.025 + Math.random() * 0.02),
+          speed: 980, life: 0.72, friendly: allyFires, ground: true, gun: guns.cannon,
+        });
+        burst({ x: shooter.x + Math.sin(ang) * 11, y: shooter.y + 7.5, z: shooter.z + Math.cos(ang) * 11 }, allyFires ? '#9ef5ff' : '#ffd68a', 5, false);
+        if (allyFires && Math.random() < 0.22) {
+          victim.hp = Math.max(1, victim.hp - 4);
+          burst({ x: victim.x, y: victim.y + 5, z: victim.z }, '#ff9d47', 8, false);
+        }
+      }
+    }
+  }
+  if (!gafMission.completed && activeZones === 0) {
+    gafMission.completed = true;
+    gafMission.nextTimer = 4.5;
+    wave += 1;
+    hud();
+  } else if (gafMission.completed) {
+    gafMission.nextTimer -= dt;
+    if (gafMission.nextTimer <= 0) {
+      groundTargets = groundTargets.filter(u => !u.gafMissionUnit);
+      spawnGafMission();
+    }
+  }
+}
+
+function drawGafMission(camera, faces) {
+  if (!gafMission || !gafMission.zones?.length) return;
+  const box = (x, y, z, hx, hy, hz, colTop, colSide, mat = 0) => {
+    const p = (lx, ly, lz) => ({ x: x + lx, y: y + ly, z: z + lz });
+    addWorldFace(faces, [p(-hx, hy, -hz), p(hx, hy, -hz), p(hx, hy, hz), p(-hx, hy, hz)], colTop, camera, 1, 1.08, 0, mat);
+    addWorldFace(faces, [p(-hx, -hy, hz), p(hx, -hy, hz), p(hx, hy, hz), p(-hx, hy, hz)], colSide, camera, 1, 0.94, 0, mat);
+    addWorldFace(faces, [p(hx, -hy, -hz), p(-hx, -hy, -hz), p(-hx, hy, -hz), p(hx, hy, -hz)], colSide, camera, 1, 0.84, 0, mat);
+    addWorldFace(faces, [p(-hx, -hy, -hz), p(-hx, -hy, hz), p(-hx, hy, hz), p(-hx, hy, -hz)], colSide, camera, 1, 0.88, 0, mat);
+    addWorldFace(faces, [p(hx, -hy, hz), p(hx, -hy, -hz), p(hx, hy, -hz), p(hx, hy, hz)], colSide, camera, 1, 0.98, 0, mat);
+  };
+  for (const zone of gafMission.zones) {
+    if (Math.hypot(zone.x - camera.x, zone.z - camera.z) > 4800) continue;
+    if (zone.kind === 'airfield') {
+      const rx = zone.x, rz = zone.z, ry = terrainHeight(rx, rz) + 0.8;
+      addWorldFace(faces, [
+        { x: rx - 34, y: ry, z: rz - 210 }, { x: rx + 34, y: ry, z: rz - 210 },
+        { x: rx + 34, y: ry, z: rz + 210 }, { x: rx - 34, y: ry, z: rz + 210 },
+      ], '#3b4042', camera, 1, 1.0, 0.05, 0);
+    }
+    for (const t of zone.targets) {
+      if (t.hp <= 0) continue;
+      if (cameraPoint(t, camera).depth < nearPlane) continue;
+      const [cMain, cDark, cAccent] = t.colors;
+      const hx = t.w * 0.5, hy = t.h * 0.5, hz = t.d * 0.5;
+      box(t.x, t.y + hy, t.z, hx, hy, hz, cAccent, cMain, 0);
+      if (t.shape === 'tower' || t.shape === 'skyscraper') {
+        box(t.x, t.y + t.h + 4, t.z, hx * 0.72, 4, hz * 0.72, cDark, cAccent, 1);
+      } else if (t.shape === 'radar') {
+        box(t.x, t.y + t.h + 7, t.z, hx * 0.65, 7, hz * 0.65, '#e8ecee', '#c0c8cc', 5);
+      } else if (t.shape === 'hangar') {
+        box(t.x, t.y + t.h + 3, t.z, hx * 0.85, 3, hz * 0.96, cDark, cAccent, 5);
+      }
+    }
+  }
+}
+
+function drawBombs(camera, faces) {
+  for (const b of bombs) {
+    const p = cameraPoint(b, camera);
+    if (p.depth < nearPlane) continue;
+    const s = project(p);
+    const sz = clamp(560 / p.depth, 4.5, 16);
+    // Project velocity direction on screen so the big bomb visibly points nose-down along its fall arc!
+    const pTip = cameraPoint({ x: b.x + b.vx * 0.04, y: b.y + b.vy * 0.04, z: b.z + b.vz * 0.04 }, camera);
+    const sTip = pTip.depth > nearPlane ? project(pTip) : { x: s.x, y: s.y + 8 };
+    const ang = Math.atan2(sTip.y - s.y, sTip.x - s.x);
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(ang);
+    // Tail fins
+    ctx.fillStyle = '#3b4246';
+    ctx.beginPath();
+    ctx.moveTo(-sz * 1.15, -sz * 0.55); ctx.lineTo(-sz * 0.45, -sz * 0.25);
+    ctx.lineTo(-sz * 0.45, sz * 0.25); ctx.lineTo(-sz * 1.15, sz * 0.55);
+    ctx.closePath(); ctx.fill();
+    // Big dark olive bomb body
+    ctx.fillStyle = '#2f3830';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, sz * 0.95, sz * 0.36, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#181d19';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // Bright yellow/amber warhead band near the nose
+    ctx.fillStyle = '#ffd24c';
+    ctx.fillRect(sz * 0.32, -sz * 0.31, sz * 0.24, sz * 0.62);
+    ctx.restore();
+  }
+}
+
+function drawBombSight(camera) {
+  if (!player || player.grounded || (player.maxBombs ?? 0) <= 0 || player.hp <= 0) return;
+  const hit = predictBombImpact();
+  if (!hit) return;
+  const p = cameraPoint(hit, camera);
+  if (p.depth < nearPlane) return;
+  const s = project(p);
+  const ready = player.bombs > 0;
+  const blastR = player.stats.bombRadius || 105;
+
+  // Check if any live mission building or enemy tank is inside the blast ring!
+  let targetInBlast = false;
+  if (ready && gafMission?.zones?.length) {
+    for (const z of gafMission.zones) {
+      if (z.cleared) continue;
+      for (const t of z.targets) {
+        if (t.hp > 0 && Math.hypot(t.x - hit.x, t.z - hit.z) <= blastR + Math.max(t.w, t.d) * 0.55) {
+          targetInBlast = true; break;
+        }
+      }
+      if (targetInBlast) break;
+    }
+  }
+  if (ready && !targetInBlast) {
+    for (const u of groundTargets) {
+      if (u.hp > 0 && !u.allied && Math.hypot(u.x - hit.x, u.z - hit.z) <= blastR + u.radius) {
+        targetInBlast = true; break;
+      }
+    }
+  }
+
+  const mainCol = !ready ? 'rgba(255, 118, 96, 0.72)' : targetInBlast ? '#ffb84d' : '#58ff9c';
+  const fillCol = !ready ? 'rgba(255, 118, 96, 0.08)' : targetInBlast ? 'rgba(255, 168, 56, 0.16)' : 'rgba(88, 255, 156, 0.08)';
+  const lineCol = !ready ? 'rgba(255, 118, 96, 0.32)' : targetInBlast ? 'rgba(255, 194, 92, 0.55)' : 'rgba(88, 255, 156, 0.42)';
+
+  ctx.save();
+  // 1. True 3D perspective blast ring lying flat on the terrain surface!
+  const ringPts = [];
+  const segs = 20;
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    const rx = hit.x + Math.cos(a) * blastR;
+    const rz = hit.z + Math.sin(a) * blastR;
+    const rp = cameraPoint({ x: rx, y: terrainHeight(rx, rz) + 1.8, z: rz }, camera);
+    if (rp.depth > nearPlane) ringPts.push(project(rp));
+  }
+  if (ringPts.length >= 6) {
+    ctx.beginPath();
+    ringPts.forEach((pt, idx) => idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+    ctx.closePath();
+    ctx.fillStyle = fillCol;
+    ctx.fill();
+    ctx.strokeStyle = mainCol;
+    ctx.lineWidth = targetInBlast ? 2.2 : 1.5;
+    ctx.stroke();
+  }
+
+  // 2. Dashed CCIP Bomb Fall Line (BFL) from nose pipper down to ground impact point
+  const nosePt = cameraPoint(offset(player, heading(player.yaw, player.pitch), 260), camera);
+  if (nosePt.depth > nearPlane) {
+    const ns = project(nosePt);
+    ctx.strokeStyle = lineCol;
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.moveTo(ns.x, ns.y);
+    ctx.lineTo(s.x, s.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // 3. Precision military CCIP center pipper & wing bars
+  const pipR = targetInBlast ? 9 : 7;
+  ctx.strokeStyle = 'rgba(8, 12, 14, 0.78)';
+  ctx.lineWidth = 3.4;
+  ctx.beginPath(); ctx.arc(s.x, s.y, pipR, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = mainCol;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(s.x, s.y, pipR, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(s.x - pipR - 10, s.y); ctx.lineTo(s.x - pipR - 2, s.y);
+  ctx.moveTo(s.x + pipR + 2, s.y); ctx.lineTo(s.x + pipR + 10, s.y);
+  ctx.moveTo(s.x, s.y - pipR - 8); ctx.lineTo(s.x, s.y - pipR - 2);
+  ctx.moveTo(s.x, s.y + pipR + 2); ctx.lineTo(s.x, s.y + pipR + 8);
+  ctx.stroke();
+  ctx.fillStyle = mainCol;
+  ctx.beginPath(); ctx.arc(s.x, s.y, 2.2, 0, Math.PI * 2); ctx.fill();
+
+  // 4. Crisp HUD readout
+  ctx.font = 'bold 10px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.strokeStyle = 'rgba(8, 12, 14, 0.88)';
+  ctx.lineWidth = 3;
+  const label = !ready ? 'REARMING BOMBS' : targetInBlast ? `DROP NOW [B] · ${hit.t.toFixed(1)}s` : `CCIP ${hit.t.toFixed(1)}s · [B]`;
+  ctx.strokeText(label, s.x, s.y + pipR + 22);
+  ctx.fillStyle = mainCol;
+  ctx.fillText(label, s.x, s.y + pipR + 22);
+  ctx.restore();
+}
+
+function drawGafMarkers(camera, placedLabels = []) {
+  if (!gafMission || !gafMission.zones?.length) return;
+  ctx.save();
+  const activeZones = gafMission.zones.filter(z => !z.cleared);
+  const nearestZone = activeZones.length
+    ? activeZones.reduce((a, b) => Math.hypot(a.x - player.x, a.z - player.z) < Math.hypot(b.x - player.x, b.z - player.z) ? a : b)
+    : null;
+  const clearedCount = gafMission.zones.length - activeZones.length;
+  const banner = nearestZone
+    ? `ZONES ${clearedCount}/${gafMission.zones.length}  ·  NEXT: ${nearestZone.title} (${nearestZone.totalTargets - nearestZone.remaining}/${nearestZone.totalTargets})`
+    : `ALL ${gafMission.zones.length} ZONES CLEARED! NEXT WAVE INCOMING...`;
+  ctx.font = 'bold 12px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(18, 22, 24, 0.78)';
+  const bw = Math.max(320, ctx.measureText(banner).width + 26);
+  ctx.fillRect(width / 2 - bw / 2, 10, bw, 22);
+  ctx.strokeStyle = 'rgba(255, 184, 108, 0.65)';
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(width / 2 - bw / 2, 10, bw, 22);
+  ctx.fillStyle = gafMission.completed ? '#7cff9b' : '#ffd28e';
+  ctx.fillText(banner, width / 2, 25);
+
+  // Shared 2D screen-space label de-overlapper so tank, airfield, and building titles never pile up
+  const drawCleanLabel = (text, lx, ly, color, font = 'bold 10px ui-monospace, monospace', allowNudge = false) => {
+    ctx.font = font;
+    const tw = ctx.measureText(text).width + 10;
+    const th = 14;
+    let cy = ly;
+    const hits = yTest => placedLabels.some(r => Math.abs(r.x - lx) < (r.w + tw) * 0.5 && Math.abs(r.y - yTest) < (r.h + th) * 0.5);
+    if (hits(cy)) {
+      if (allowNudge && !hits(cy - 15)) cy -= 15;
+      else if (allowNudge && !hits(cy + 15)) cy += 15;
+      else return;
+    }
+    placedLabels.push({ x: lx, y: cy, w: tw, h: th });
+    ctx.strokeStyle = 'rgba(10, 14, 16, 0.85)';
+    ctx.lineWidth = 2.5;
+    ctx.strokeText(text, lx, cy);
+    ctx.fillStyle = color;
+    ctx.fillText(text, lx, cy);
+  };
+
+  const nearTargets = [];
+  for (const zone of activeZones) {
+    const zDist = Math.hypot(zone.x - player.x, zone.z - player.z);
+    if (zDist > 2200) {
+      const zp = cameraPoint({ x: zone.x, y: terrainHeight(zone.x, zone.z) + 65, z: zone.z }, camera);
+      if (zp.depth > nearPlane) {
+        const zs = project(zp);
+        ctx.strokeStyle = '#ffb86c'; ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(zs.x, zs.y - 9); ctx.lineTo(zs.x + 9, zs.y); ctx.lineTo(zs.x, zs.y + 9); ctx.lineTo(zs.x - 9, zs.y); ctx.closePath();
+        ctx.stroke();
+        drawCleanLabel(`${zone.title} · ${(zDist / 1000).toFixed(1)}km`, zs.x, zs.y - 13, '#ffd59e', 'bold 10px ui-monospace, monospace', true);
+      }
+      continue;
+    }
+    for (const t of zone.targets) {
+      if (t.hp <= 0) continue;
+      const p = cameraPoint({ x: t.x, y: t.y + t.h + 14, z: t.z }, camera);
+      if (p.depth < nearPlane) continue;
+      nearTargets.push({ t, p, s: project(p) });
+    }
+  }
+  nearTargets.sort((a, b) => a.p.depth - b.p.depth);
+  for (const { t, s } of nearTargets) {
+    const distKm = (range(player, t) / 1000).toFixed(1);
+    ctx.strokeStyle = '#ff9838'; ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y - 8); ctx.lineTo(s.x + 8, s.y); ctx.lineTo(s.x, s.y + 8); ctx.lineTo(s.x - 8, s.y); ctx.closePath();
+    ctx.stroke();
+    drawCleanLabel(`${t.name} · ${distKm}km`, s.x, s.y - 12, '#ffd59e', 'bold 10px ui-monospace, monospace', false);
+  }
+  // Edge waypoint arrow pointing to the nearest active strike zone
+  if (nearestZone) {
+    const centerPt = cameraPoint({ x: nearestZone.x, y: terrainHeight(nearestZone.x, nearestZone.z) + 40, z: nearestZone.z }, camera);
+    const cs = centerPt.depth > nearPlane ? project(centerPt) : null;
+    if (!cs || cs.x < 20 || cs.x > width - 20 || cs.y < 20 || cs.y > height - 20) {
+      const ang = Math.atan2(-centerPt.y, centerPt.x);
+      const ex = width / 2 + Math.cos(ang) * (width * 0.42);
+      const ey = height / 2 + Math.sin(ang) * (height * 0.38);
+      const dKm = (Math.hypot(nearestZone.x - player.x, nearestZone.z - player.z) / 1000).toFixed(1);
+      ctx.fillStyle = '#ffb86c';
+      ctx.beginPath(); ctx.arc(ex, ey, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.font = 'bold 10px ui-monospace, monospace';
+      ctx.fillText(`${nearestZone.title} ${dKm}km`, ex, ey - 10);
+    }
+  }
+  ctx.restore();
 }
 
 function findMissileTarget() {
@@ -2407,6 +3093,7 @@ function update(dt) {
         player.ammo = player.maxAmmo;
         player.gunHeat = 0; player.gunOverheated = false;
         player.missiles = player.maxMissiles;
+        player.bombs = player.maxBombs; player.bombReload = 0;
         player.flares = player.maxFlares;
         player.gunReload = 0; player.missileReload = 0; player.flareReload = 0;
         player.damage = {};
@@ -2433,7 +3120,7 @@ function update(dt) {
         }
       }
     }
-  } else if (player.vtol && selectedJet === 'harrier') {
+  } else if (player.vtol && isHarrier()) {
     // VTOL horizontal drift + vertical Pegasus thrust lift/descent (150m AGL ceiling) + 4-nozzle downward jet wash
     const flatDir = heading(player.yaw, 0);
     player.x += flatDir.x * player.speed * dt;
@@ -2495,6 +3182,8 @@ function update(dt) {
   updateAltitude();
   updateGroundFire(dt);
   updateGroundTargets(dt);
+  updateBombs(dt);
+  updateGafMission(dt);
   updateWeather(dt);
   if (checkObstacleCollisions()) return;
   if (!player.grounded) {
@@ -2503,7 +3192,7 @@ function update(dt) {
       return;
     }
     const ground = terrainHeight(player.x, player.z);
-    if (!(player.vtol && selectedJet === 'harrier' && (player.vtolVy ?? 0) > -2) && Math.min(player.y, positionBefore.y) - ground < 75) {
+    if (!(player.vtol && isHarrier() && (player.vtolVy ?? 0) > -2) && Math.min(player.y, positionBefore.y) - ground < 75) {
       if (!checkLanding(positionBefore, dt)) {
         const contact = sweptGroundContact(positionBefore, player, airframes[selectedJet]);
         if (contact) {
@@ -2533,7 +3222,7 @@ function update(dt) {
     else if (cooldown <= 0) { fire(player, true); cooldown = player.stats.gun.interval; }
   }
   if (keys.has(' ')) fireMissile();
-  if (spawn <= 0 && enemies.length < maxEnemies()) {
+  if (spawn <= 0 && enemies.length < maxEnemies() && (!diffCfg().groundAttack || gafMission?.hasEnemyAir)) {
     spawnEnemy();
     spawn = aircraftInfo[selectedJet]?.tier === 1 ? Math.max(2.4, 4.4 - wave * 0.25) : Math.max(5, 8 - wave * 0.3);
   }
@@ -2565,8 +3254,21 @@ function update(dt) {
         if (entry < closestU) { closestU = entry; hitUnit = u; }
       }
     }
+    let hitGaf = null;
+    if (!hit && !hitUnit && shot.friendly && !shot.ground && gafMission?.zones?.length) {
+      let closestG = Infinity;
+      for (const zone of gafMission.zones) {
+        if (zone.cleared) continue;
+        for (const t of zone.targets) {
+          if (t.hp <= 0) continue;
+          const rad = Math.max(t.w, t.h, t.d) * 0.56;
+          const entry = segmentEntry(shot, next, { x: t.x, y: t.y + t.h * 0.5, z: t.z, radius: rad });
+          if (entry < closestG) { closestG = entry; hitGaf = t; }
+        }
+      }
+    }
     let hitObj = null;
-    if (!hit && !hitUnit) {
+    if (!hit && !hitUnit && !hitGaf) {
       if (shot.friendly && !shot.ground && structureTargets.length) hitObj = firstStructureHit(shot, next, structureTargets);
       else if (!shot.friendly && !shot.ground && alliedStructures.length) hitObj = firstStructureHit(shot, next, alliedStructures);
     }
@@ -2583,11 +3285,25 @@ function update(dt) {
       }
     } else if (hitUnit) {
       damageGroundTarget(hitUnit, shot.gun.damage, next);
+    } else if (hitGaf) {
+      const gunDmg = shot.gun.brrrt ? 1.65 : shot.gun.damage * 0.45;
+      hitGaf.hp = Math.max(0, hitGaf.hp - gunDmg);
+      burst(next, '#ffd4a3', 5, false);
+      if (hitGaf.hp <= 0) {
+        score += hitGaf.points;
+        burst({ x: hitGaf.x, y: hitGaf.y + hitGaf.h * 0.5, z: hitGaf.z }, '#ff9c3b', 42, true);
+        playExplosion(true);
+        spawnBuildingDebris(hitGaf.x, hitGaf.y + hitGaf.h * 0.4, hitGaf.z, hitGaf.colors[0], 10, true);
+        killNotice = { text: `${hitGaf.name} DESTROYED  +${hitGaf.points}`, until: elapsed + 2.8 };
+        hud();
+      } else {
+        hitNotice = { text: `${hitGaf.name} (${Math.ceil(hitGaf.hp / hitGaf.maxHp * 100)}%)`, until: elapsed + 1.2 };
+      }
     } else if (hitObj) {
       damageStructure(hitObj, shot.gun.damage, next, shot.friendly);
     }
     Object.assign(shot, next);
-    shot.life = (hit || hitUnit || hitObj) ? 0 : shot.life - dt;
+    shot.life = (hit || hitUnit || hitGaf || hitObj) ? 0 : shot.life - dt;
   }
   updateMissiles(dt, enemyTargets, liveGroundTargets, structureTargets, alliedStructures);
   updateCountermeasures(dt);
@@ -2855,8 +3571,8 @@ function makeAirframe(name, detail, colors, profile) {
     wingDecals: [],
     prop: Boolean(profile.prop),
     propBlades: profile.propBlades ?? 3,
-    propPoint: profile.twinBoom ? [0, 4.4, 37.6] : profile.prop ? [0, profile.droopNose ? 2.8 : 4.0, profile.body[0] + 2.8] : null,
-    propPoints: profile.twinBoom ? [[-profile.twinBoom, 4.4, 33.5], [profile.twinBoom, 4.4, 33.5]] : profile.prop ? [[0, profile.droopNose ? 2.8 : 4.0, profile.body[0] + 2.8]] : [],
+    propPoint: profile.propPoints?.[0] ?? (profile.twinBoom ? [0, 4.4, 37.6] : profile.prop ? [0, profile.droopNose ? 2.8 : 4.0, profile.body[0] + 2.8] : null),
+    propPoints: profile.propPoints ?? (profile.twinBoom ? [[-profile.twinBoom, 4.4, 33.5], [profile.twinBoom, 4.4, 33.5]] : profile.prop ? [[0, profile.droopNose ? 2.8 : 4.0, profile.body[0] + 2.8]] : []),
     swingPivotX: profile.swingPivotX ?? 0,
     swingPivotZ: profile.swingPivotZ ?? 0,
     gear: profile.gear ?? { nose: [0, 0, 26], mainX: 13, mainZ: -10 },
@@ -3101,6 +3817,86 @@ function makeAirframe(name, detail, colors, profile) {
       [-18, 3.6, 8.0, 0.22, 0.22],
       [-18, 3.6, 21.5, 0.14, 0.14],
     ], [6, 6, 6, 6, 6, 6, 6, 6], null, 'detail', 6);
+  }
+  // A-10 Warthog: twin high-mounted rear TF34 turbofan pods + flush-mounted 30mm GAU-8 Avenger rotary cannon
+  if (profile.a10Details) {
+    // 30mm GAU-8 Avenger barrel housing embedded cleanly into the lower chin of the nose
+    addBody(model, [
+      [-0.55, 2.25, nose + 2.6, 0.62, 0.62],
+      [-0.55, 2.35, nose - 1.5, 0.85, 0.85],
+      [-0.55, 2.65, nose - 8.5, 1.35, 1.25],
+    ], [4, 4, 4, 4, 4, 4, 4, 4], null, 'detail', 8);
+    // Twin high-mounted rear TF34 turbofan pods & pylons straddling the rear fuselage
+    for (const side of [-1, 1]) {
+      const ex = side * 10.2, ey = 9.4;
+      addBox(model, side * 7.2, 8.0, -14, 3.2, 0.85, 6.2, 1, null, 'skin');
+      addBody(model, smoothSections([
+        [ex, ey, -5.5, 3.4, 3.4],
+        [ex, ey, -7.2, 3.8, 3.8],
+        [ex, ey, -17.5, 3.5, 3.5],
+        [ex, ey, -25.0, 2.5, 2.5],
+      ]), [1, 1, 2, 2, 2, 2, 1, 1], null, 'skin', 12);
+      // Dark fan intake face
+      addBody(model, [
+        [ex, ey, -5.3, 2.8, 2.8],
+        [ex, ey, -7.0, 2.7, 2.7],
+      ], [4, 4, 4, 4, 4, 4, 4, 4], null, 'detail', 10);
+    }
+  }
+  // B-2 Spirit: sawtooth stealth flying-wing trailing edge + flush recessed dorsal twin intakes
+  if (profile.b2Details) {
+    for (const side of [-1, 1]) {
+      // Flush dorsal stealth intake nacelles flanking the cockpit spine
+      addBody(model, smoothSections([
+        [side * 10.5, 7.2, 14, 2.6, 1.4],
+        [side * 11.2, 7.6, 5, 4.2, 2.0],
+        [side * 11.0, 6.8, -12, 3.8, 1.6],
+        [side * 9.5, 5.2, -26, 2.2, 0.9],
+      ]), [0, 1, 2, 2, 2, 2, 1, 0], null, 'skin', 8);
+      // Dark sawtooth inlet slot
+      addBox(model, side * 10.8, 7.0, 13.5, 2.1, 0.9, 1.2, 4, null, 'detail');
+      // Sawtooth W-shaped center trailing edge extension (iconic B-2 beaver-tail)
+      addSlab(model, [
+        [side * 14, 3.8, -10],
+        [side * 26, 3.6, -24],
+        [side * 14, 3.6, -34],
+        [0, 3.8, -28],
+      ], [1.6, 0.9, 0.7, 1.8], 0, 2, 1, null, 'skin');
+    }
+  }
+  // Tu-95 Bear: 4 massive wing-mounted NK-12 turboprop engine nacelles + nose radome probe
+  if (profile.tu95Details) {
+    addBody(model, [
+      [0, 3.8, nose + 8.0, 0.18, 0.18],
+      [0, 3.8, nose - 0.5, 0.55, 0.55],
+    ], [6, 6, 6, 6, 6, 6, 6, 6], null, 'detail', 6);
+    const nacelles = [[16.5, 4.6, 15.5, -6], [31.5, 4.0, 3.0, -16]];
+    for (const side of [-1, 1]) {
+      for (const [nx, ny, zF, zB] of nacelles) {
+        addBody(model, smoothSections([
+          [side * nx, ny, zF + 3.2, 0.5, 0.5],
+          [side * nx, ny, zF, 2.2, 2.2],
+          [side * nx, ny, (zF + zB) * 0.5, 2.5, 2.5],
+          [side * nx, ny, zB, 1.6, 1.6],
+        ]), [1, 1, 2, 2, 2, 2, 1, 1], side < 0 ? 'leftWing' : 'rightWing', 'skin', 10);
+      }
+    }
+  }
+  // English Electric Canberra: twin broad mid-wing Rolls-Royce Avon jet nacelles
+  if (profile.canberraDetails) {
+    for (const side of [-1, 1]) {
+      const nx = side * 16.5, ny = 3.4;
+      addBody(model, smoothSections([
+        [nx, ny, 19.5, 2.2, 2.2],
+        [nx, ny, 16.5, 3.1, 3.1],
+        [nx, ny, 1.0, 3.2, 3.2],
+        [nx, ny, -15.5, 2.1, 2.1],
+      ]), [1, 1, 2, 2, 2, 2, 1, 1], side < 0 ? 'leftWing' : 'rightWing', 'skin', 10);
+      addBody(model, [
+        [nx, ny, 19.7, 1.85, 1.85],
+        [nx, ny, 17.5, 1.75, 1.75],
+      ], [4, 4, 4, 4, 4, 4, 4, 4], side < 0 ? 'leftWing' : 'rightWing', 'detail', 8);
+    }
   }
 
   // P-38 Lightning Twin Engine Booms, Twin Spinners, Chin & Mid-Boom Radiators!
@@ -3885,11 +4681,12 @@ function makeAirframe(name, detail, colors, profile) {
 
   // Vertical Stabilizer(s) (base embedded cleanly inside fuselage or twin booms; rounded oval fins for Spitfire & P-38!)
   const vTail = profile.vTail;
-  const vBaseY = (vTail.twin && profile.twinBoom) || profile.phantom ? vTail.baseY : Math.min(vTail.baseY, 4.4);
+  if (vTail) {
+  const vBaseY = (vTail.twin && (profile.twinBoom || profile.a10Details)) || profile.phantom ? vTail.baseY : Math.min(vTail.baseY, 4.4);
   const vPositions = vTail.twin ? [-vTail.x, vTail.x] : [0];
   for (const vx of vPositions) {
     const cant = vTail.twin ? Math.sign(vx) * (vTail.cant ?? 0) : 0;
-    if (vTail.twin && !profile.twinBoom && !profile.eagle && !profile.tomcat) {
+    if (vTail.twin && !profile.twinBoom && !profile.eagle && !profile.tomcat && !profile.a10Details) {
       const engineX = Math.sign(vx) * Math.abs(model.engines[0]);
       const midX = (vx + engineX) / 2;
       const width = Math.abs(vx - engineX) / 2 + 1.7;
@@ -3937,6 +4734,7 @@ function makeAirframe(name, detail, colors, profile) {
       [vx + cant * 0.15, vBaseY + 2.0, vTail.trailZ - 1.1],
     ], [0.62, 0.32, 0.18, 0.38], 2, 2, null, 'trim');
     for (const offsetIdx of [2, 3]) model.rudderVertices.push(rudFin.leftStart + offsetIdx, rudFin.rightStart + offsetIdx);
+  }
   }
 
   if (profile.hunterDetails) {
@@ -4572,6 +5370,44 @@ const airframes = {
     hTail: [11, 31, 3.6, 3.2, -27, -37, -43, -40],
     vTail: { twin: true, x: 11.5, cant: 11.0, baseY: 5.4, topY: 25.5, leadZ: -14, tipLeadZ: -30, tipTrailZ: -39, trailZ: -39 },
   }),
+  // Special Gamemode: GROUND ATTACK FORCE (6 dedicated bombers & CAS aircraft)
+  a10: makeAirframe('A-10 Warthog', 'USAF CAS tank-buster · Twin rear turbofans · H-tail · 30mm GAU-8 & 12× Mk 82', ['#6b7578', '#939da0', '#4d5659', '#314954'], {
+    body: [54, -42, 7.6], intake: 0, engines: [], a10Details: true, canopyZ: 28, canopyY: 0.3,
+    wing: { rootX: 6.4, rootY: 2.0, rootLeadZ: 14, rootTrailZ: -8, tipX: 54, tipY: 3.6, tipLeadZ: 10, tipTrailZ: -8 },
+    hTail: [0, 24, 6.2, 6.2, -32, -33, -41, -41],
+    vTail: { twin: true, x: 24, cant: 0, baseY: 4.5, topY: 24, leadZ: -30, tipLeadZ: -34, tipTrailZ: -42, trailZ: -42 },
+  }),
+  b2: makeAirframe('B-2 Spirit', 'USAF stealth flying wing · Sawtooth trailing edge · 24× Heavy JDAM Bombs', ['#3b4147', '#535b62', '#262b30', '#4d5a63'], {
+    body: [42, -28, 12.0], intake: 0, engines: [], b2Details: true, flatBody: true, noAntiGlare: true, flushCanopy: true, canopyZ: 22, canopyY: -0.2,
+    wing: { rootX: 9.0, rootY: 3.8, rootLeadZ: 34, rootTrailZ: -12, tipX: 66, tipY: 3.4, tipLeadZ: -18, tipTrailZ: -34 },
+    vTail: null,
+  }),
+  tu95: makeAirframe('Tu-95 Bear', 'Soviet strategic turboprop bomber · 4× Swept NK-12 props · 20× FAB-500 Bombs', ['#a8b0b4', '#cfd7db', '#6e767b', '#2e4552'], {
+    body: [72, -56, 8.2], intake: 0, engines: [], prop: true, propBlades: 4, tu95Details: true, canopyZ: 48, canopyY: -0.2,
+    propPoints: [[-31.5, 4.0, 6.5], [-16.5, 4.6, 19.0], [16.5, 4.6, 19.0], [31.5, 4.0, 6.5]],
+    wing: { rootX: 7.4, rootY: 5.0, rootLeadZ: 22, rootTrailZ: -6, tipX: 66, tipY: 4.0, tipLeadZ: -18, tipTrailZ: -30 },
+    hTail: [0, 26, 5.2, 5.2, -39, -50, -56, -54],
+    vTail: { twin: false, x: 0, baseY: 6.5, topY: 34, leadZ: -26, tipLeadZ: -46, tipTrailZ: -56, trailZ: -55 },
+  }),
+  su25: makeAirframe('Su-25 Frogfoot', 'Soviet armored CAS jet · Shoulder wings · Twin cheek engines · 12× FAB-250 Bombs', ['#5d6851', '#8b7d5c', '#6e8c9c', '#2e4552'], {
+    body: [52, -40, 7.8], intake: 14, engines: [-5.8, 5.8], intakeStyle: 'sideBox', intakeX: 7.8, intakeScale: 0.72, canopyZ: 25,
+    wing: { rootX: 6.6, rootY: 6.0, rootLeadZ: 14, rootTrailZ: -9, tipX: 46, tipY: 4.2, tipLeadZ: -3, tipTrailZ: -15 },
+    hTail: [0, 21, 5.0, 5.0, -30, -37, -42, -40],
+    vTail: { twin: false, x: 0, baseY: 5.4, topY: 26, leadZ: -18, tipLeadZ: -32, tipTrailZ: -41, trailZ: -40 },
+  }),
+  canberra: makeAirframe('EE Canberra', 'RAF twin-jet tactical bomber · Broad straight wings · 14× 1,000 lb Bombs', ['#4f5c4e', '#6d777c', '#98a2a8', '#2e4652'], {
+    body: [58, -46, 7.8], intake: 0, engines: [], canberraDetails: true, roundedFin: true, canopyZ: 34, canopyY: 0.2,
+    wing: { rootX: 6.6, rootY: 3.4, rootLeadZ: 18, rootTrailZ: -12, tipX: 54, tipY: 4.0, tipLeadZ: 10, tipTrailZ: -10 },
+    hTail: [0, 22, 5.6, 7.2, -34, -39, -46, -45],
+    vTail: { twin: false, x: 0, baseY: 5.4, topY: 27, leadZ: -24, tipLeadZ: -36, tipTrailZ: -46, trailZ: -46 },
+  }),
+  baeharrier: makeAirframe('BAE Harrier II', 'RAF V/STOL ground-attack jet [H] · Big curved intakes · 10× Paveway Bombs', ['#586458', '#748078', '#46504b', '#2c3e48'], {
+    body: [56, -50, 10.6], intake: 24, engines: [0], intakeStyle: 'harrierEars', harrierNose: true, vtolNozzles: true, outriggerPods: true, tanks: true, canopyZ: 32, canopyY: 1.8,
+    lerx: [25, 15.2, 13],
+    wing: { rootX: 8.6, rootY: 8.6, rootLeadZ: 16, rootTrailZ: -14, tipX: 50, tipY: 1.8, tipLeadZ: -9, tipTrailZ: -24 },
+    hTail: [3.2, 21.5, 5.8, 2.0, -36, -44, -49, -47],
+    vTail: { twin: false, x: 0, baseY: 5.8, topY: 30, leadZ: -24, tipLeadZ: -41, tipTrailZ: -47, trailZ: -48 },
+  }),
 };
 
 const playerModelScale = 0.36;
@@ -4595,6 +5431,7 @@ const airframeDimensions = {
   j16: [21.9, 14.7], gripen: [14.10, 8.40], gripenE: [15.2, 8.6], rafale: [15.30, 10.90],
   typhoon: [15.96, 10.95], typhoonuk: [15.96, 10.95], f22: [18.9, 13.6],
   su57: [20.1, 14.1], j20: [21.2, 13.01], f35j: [15.7, 10.7], f35g: [15.7, 10.7], f35b: [15.6, 10.7],
+  a10: [16.26, 17.53], b2: [20.5, 34.0], tu95: [28.0, 32.0, 5.2], su25: [15.53, 14.36], canberra: [19.96, 19.51], baeharrier: [14.5, 10.6],
 };
 // Approximate parked heights, metres. Fit the fin and gear separately so
 // a shorter aircraft keeps a full-size cockpit and a round engine outlet.
@@ -4608,6 +5445,7 @@ const jetHeightM = {
   mig29g: 4.73, su27: 5.93, mig31: 6.15, j10: 5.7, j15: 5.92, j16: 5.93,
   gripen: 4.5, gripenE: 4.5, rafale: 5.3, typhoon: 5.28, typhoonuk: 5.28,
   f22: 5.08, su57: 4.6, j20: 4.69, f35j: 4.38, f35g: 4.38, f35b: 4.36,
+  a10: 4.47, b2: 4.2, tu95: 6.2, su25: 4.80, canberra: 4.77, baeharrier: 3.71,
 };
 
 function fitGearAndTail(model, heightM) {
@@ -4619,6 +5457,7 @@ function fitGearAndTail(model, heightM) {
   }
   const height = heightM * 2.16 / model.flightScale;
   const tail = model.mesh.slice(model.tailStart, model.tailEnd);
+  if (!tail.length) return;
   const top = Math.max(...tail.map(p => p[1]));
   const reduction = Math.max(0, top + gear.drop + gear.wheelR * 1.15 - height);
   const shorten = Math.min(gear.drop - 7.5, reduction * 0.36);
@@ -4696,6 +5535,12 @@ const gearSpecs = {
   j20:   { drop: 13.2, noseDrop: 13.6, mainX: 15, mainZ: -12, noseZ: 31, wheelR: 3.3, noseWheelR: 2.4 },
   f35j:  { drop: 12.0, noseDrop: 12.4, mainX: 13, mainZ: -10, noseZ: 26, wheelR: 3.1, noseWheelR: 2.3 },
   f35g:  { drop: 12.0, noseDrop: 12.4, mainX: 13, mainZ: -10, noseZ: 26, wheelR: 3.1, noseWheelR: 2.3 },
+  a10:   { drop: 11.4, noseDrop: 11.6, mainX: 16, mainZ: -4,  noseZ: 30, wheelR: 3.2, noseWheelR: 2.4 },
+  b2:    { drop: 11.8, noseDrop: 12.0, mainX: 18, mainZ: -6,  noseZ: 24, wheelR: 3.4, noseWheelR: 2.5 },
+  tu95:  { drop: 13.8, noseDrop: 14.2, mainX: 17, mainZ: -4,  noseZ: 44, wheelR: 3.8, noseWheelR: 2.8 },
+  su25:  { drop: 10.8, noseDrop: 11.2, mainX: 13, mainZ: -6,  noseZ: 26, wheelR: 3.0, noseWheelR: 2.2 },
+  canberra:{ drop: 11.2, noseDrop: 11.4, mainX: 16, mainZ: -4, noseZ: 34, wheelR: 3.2, noseWheelR: 2.3 },
+  baeharrier:{ drop: 11.2, noseDrop: 11.6, mainX: 18, mainZ: -8, noseZ: 24, wheelR: 2.8, noseWheelR: 2.1 },
 };
   // Per-aircraft unique squadron stickers, nose art, checkerboards, & tactical stripes
   const planeStickers = {
@@ -4758,6 +5603,12 @@ const gearSpecs = {
     j20:   { sideStripe: '#d63232', tailBand: '#f5c82e', wingStripe: '#d63232' },
     f35j:  { noseBand: ['#d92b34', '#f2f4f7'], tailBand: '#2b5ea8', wingStripe: '#f2f4f7' },
     f35g:  { noseBand: ['#1e2226', '#d9322c'], tailBand: '#f5c82e', wingStripe: '#d9322c' },
+    a10:   { sharkMouth: true, tailBand: '#f5c82e', wingStripe: '#d9322c' },
+    b2:    { tailBand: '#5e666e' },
+    tu95:  { noseBand: ['#d63232', '#f2f4f7'], tailBand: '#d63232', wingStripe: '#d63232' },
+    su25:  { sharkMouth: true, tailBand: '#d63232', wingStripe: '#f5c82e' },
+    canberra:{ noseBand: ['#2b5ea8', '#d9322c'], tailBand: '#d9322c', wingStripe: '#f5c82e' },
+    baeharrier:{ noseBand: ['#2b5ea8', '#d9322c'], tailBand: '#d9322c', wingStripe: '#f2f4f7' },
   };
 
   function shadeHex(hex, factor = 0.65) {
@@ -5439,6 +6290,17 @@ const extraOpponents = {
 for (const [id, [nation, tier]] of Object.entries(extraOpponents)) {
   aircraftInfo[id] = { nation, tier, opponentOnly: true };
 }
+const specialGroundAttackPlanes = {
+  a10: ['USA', 4, 12, 'Mk 82 500lb', 150, 95],
+  b2: ['USA', 5, 24, 'GBU-31 JDAM', 260, 145],
+  tu95: ['Soviet Union', 4, 20, 'FAB-500', 220, 130],
+  su25: ['Soviet Union', 4, 12, 'FAB-250', 145, 92],
+  canberra: ['Great Britain', 3, 14, '1,000lb GP', 170, 105],
+  baeharrier: ['Great Britain', 4, 10, 'Paveway II', 155, 95],
+};
+for (const [id, [nation, tier]] of Object.entries(specialGroundAttackPlanes)) {
+  aircraftInfo[id] = { nation, tier, specialOnly: true };
+}
 
 function opponentPool(id) {
   const { nation, tier } = aircraftInfo[id];
@@ -5459,13 +6321,14 @@ function opponentPool(id) {
     return eastBloc.has(oNation) || otherId === 'me262';
   };
   const pool = Object.keys(aircraftInfo).filter(other =>
-    aircraftInfo[other].tier === tier && isHostile(other) && airframes[other] !== airframes[id]);
+    !aircraftInfo[other].specialOnly && aircraftInfo[other].tier === tier && isHostile(other) && airframes[other] !== airframes[id]);
   return pool.length ? pool : Object.keys(aircraftInfo).filter(other =>
-    aircraftInfo[other].nation !== nation && aircraftInfo[other].tier === tier && airframes[other] !== airframes[id]);
+    !aircraftInfo[other].specialOnly && aircraftInfo[other].nation !== nation && aircraftInfo[other].tier === tier && airframes[other] !== airframes[id]);
 }
 
 const guns = {
   rapid: { name: 'Rapid cannon', interval: 0.085, speed: 1600, damage: 1, weight: 1, ammo: 540, heat: 0.022, cool: 0.26 },
+  gau8: { name: '30mm GAU-8 Avenger', interval: 0.024, speed: 1860, damage: 2, weight: 1.8, ammo: 1174, heat: 0.0085, cool: 0.30, brrrt: true },
   cannon: { name: 'Light cannon', interval: 0.18, speed: 1770, damage: 2, weight: 1.6, ammo: 260, heat: 0.048, cool: 0.24 },
   heavy: { name: 'Heavy cannon', interval: 0.33, speed: 1420, damage: 3, weight: 2.3, ammo: 160, heat: 0.095, cool: 0.21 },
 };
@@ -5552,6 +6415,13 @@ const flightProfiles = {
   harrier:    [1185, '1,185 km/h · 736 mph',   7, 1.94, 'heavy',   260, 4, 'aim9l', 55, 24, 36, 12, 19, false, 0.52],
   typhoonuk:  [2125, '2,125 km/h · Mach 2.0',  7, 1.60, 'cannon',  150, 6, 'irist', 70, 24, 52, 12, 18, true, 0.68],
   f35b:       [1930, '1,930 km/h · Mach 1.6',  8, 1.86, 'rapid',   220, 8, 'aim9x', 72, 24, 60, 12, 18, true, 0.67],
+  // Special Gamemode: GROUND ATTACK FORCE aircraft
+  a10:        [706,  '706 km/h · 439 mph',    10, 1.68, 'gau8',   1174, 2, 'aim9l', 50, 26, 60, 10, 18, false, 0.34],
+  b2:         [1010, '1,010 km/h · 628 mph',   9, 1.05, 'cannon',  240, 0, null,   50, 28, 80, 12, 0,  false, 0.32],
+  tu95:       [925,  '925 km/h · 575 mph',    10, 0.92, 'cannon',  400, 0, null,   45, 28, 50, 12, 0,  false, 0.28],
+  su25:       [975,  '975 km/h · 606 mph',     9, 1.64, 'heavy',   250, 2, 'r73',   55, 25, 64, 11, 18, false, 0.38],
+  canberra:   [933,  '933 km/h · 580 mph',     8, 1.38, 'cannon',  500, 0, null,   45, 26, 40, 12, 0,  false, 0.33],
+  baeharrier: [1065, '1,065 km/h · 662 mph',   8, 1.92, 'heavy',   260, 2, 'aim9l', 55, 24, 60, 12, 19, false, 0.50],
 };
 
 function statsFor(id) {
@@ -5602,9 +6472,14 @@ function statsFor(id) {
     spread: isSabreOrSix ? 0.008 : isVulcan ? 0.004 : isHeavy30 ? 0.007 : 0.005,
     tracerOuter, tracerCore,
   };
+  const gafSpec = specialGroundAttackPlanes[baseId];
   return {
     speed, wepBoost, topKmh, maxSpeed: topKmh / 3.6, accel: accel ?? 0.44, reference, hull, agility, gun: customGun,
     ammo, missiles, missile: missileKey ? missileTypes[missileKey] : null, wepCap, wepCool, flares, gunReload, missileReload,
+    bombs: gafSpec ? gafSpec[2] : 0,
+    bombName: gafSpec ? gafSpec[3] : null,
+    bombDamage: gafSpec ? gafSpec[4] : 0,
+    bombRadius: gafSpec ? gafSpec[5] : 0,
     hasAfterburner: Boolean(hasAfterburner),
     heatPerShot: gSpec.heat * heatScale,
     coolRate: gSpec.cool * coolScale,
@@ -7393,11 +8268,14 @@ function drawGroundTargets(camera, faces) {
       hullBox(0, 10.7, -3.2, 5.15, 0.35, 2.2, stripeCol, 0);    // IFF Allied/Enemy roof stripe
     } else if (unit.kind === 'tank') {
       // Main Battle Tank: armored tracks, sloped hull, rotating turret, long main gun barrel
+      const hullCol = unit.allied ? '#426b8c' : '#55614a';
+      const turCol = unit.allied ? '#5686ab' : '#626f55';
       hullBox(-7.5, 2.2, 0, 2.3, 2.2, 12.5, '#2b2d2a', 3);
       hullBox(7.5, 2.2, 0, 2.3, 2.2, 12.5, '#2b2d2a', 3);
-      hullBox(0, 3.6, 0, 6.2, 2.2, 11.8, '#55614a', 5);
-      turretBox(0, 7.2, -0.5, 4.8, 2.0, 5.8, '#626f55', 5);
+      hullBox(0, 3.6, 0, 6.2, 2.2, 11.8, hullCol, 5);
+      turretBox(0, 7.2, -0.5, 4.8, 2.0, 5.8, turCol, 5);
       turretBox(0, 7.6, 11.5, 0.75, 0.75, 8.5, '#3b4236', 5);
+      if (unit.allied) turretBox(0, 9.3, -0.5, 2.8, 0.25, 2.8, '#5ee8ff', 0);
     } else {
       // Mobile AA Gun Vehicle: armored carrier, radar dish & twin AA autocannons
       hullBox(-6.2, 2.0, 0, 1.8, 2.0, 11.5, '#292b28', 3);
@@ -8309,6 +9187,7 @@ function terrain(camera) {
   drawLandmarks(camera, groundFaces);
   drawSites(camera, groundFaces);
   if (groundTargets.length) drawGroundTargets(camera, groundFaces);
+  if (gafMission) drawGafMission(camera, groundFaces);
   if (buildingDebris.length) drawBuildingDebris(camera, groundFaces);
   if (player?.hp) drawAircraftShadow(player, airframes[selectedJet], camera, groundFaces);
   for (const enemy of enemies) {
@@ -8324,6 +9203,31 @@ function radar(camera) {
   ctx.beginPath(); ctx.arc(x, y, radius * 0.5, 0, Math.PI * 2);
   ctx.strokeStyle = '#e0eddd38'; ctx.lineWidth = 1; ctx.stroke();
   polygon([{ x, y: y - 6 }, { x: x + 4.5, y: y + 4.5 }, { x: x - 4.5, y: y + 4.5 }], '#edf5de');
+  if (gafMission && homeBase) {
+    const dx = homeBase.x - player.x, dz = homeBase.z - player.z;
+    const dist = Math.hypot(dx, dz);
+    const sideways = dx * Math.cos(camera.yaw) - dz * Math.sin(camera.yaw);
+    const forward = dx * Math.sin(camera.yaw) + dz * Math.cos(camera.yaw);
+    const scale = Math.min(radius / radarRange, (radius - 6) / Math.max(1, dist));
+    const px = x + sideways * scale, py = y - forward * scale;
+    ctx.fillStyle = '#6cf5a6';
+    ctx.fillRect(px - 3, py - 3, 6, 6);
+  }
+  if (gafMission && gafMission.zones?.length) {
+    for (const zone of gafMission.zones) {
+      if (zone.cleared) continue;
+      const dx = zone.x - player.x, dz = zone.z - player.z;
+      const dist = Math.hypot(dx, dz);
+      const sideways = dx * Math.cos(camera.yaw) - dz * Math.sin(camera.yaw);
+      const forward = dx * Math.sin(camera.yaw) + dz * Math.cos(camera.yaw);
+      const scale = Math.min(radius / radarRange, (radius - 6) / Math.max(1, dist));
+      const px = x + sideways * scale, py = y - forward * scale;
+      ctx.strokeStyle = '#ffb86c'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(px, py, 4.8, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#ff9838';
+      ctx.beginPath(); ctx.arc(px, py, 2.0, 0, Math.PI * 2); ctx.fill();
+    }
+  }
   let enemyNear = false;
   for (const enemy of enemies) {
     const dx = enemy.x - player.x, dz = enemy.z - player.z;
@@ -8496,10 +9400,14 @@ function drawFlightHud() {
     { text: `SPD  ${speedText}  ·  ${player.gForce.toFixed(1)}G`, color: player.stalled ? '#ff9173' : (player.mach >= 1.0 ? '#9ef2ff' : gColor) },
     { text: altText, color: '#dcebd4' },
     { text: `${thrPart}  ·  ${wepPart}`, color: propDead ? '#ff8e72' : player.wep ? '#ffd27a' : '#dcebd4' },
-    { text: `${flapText}  ·  ${gearText}${selectedJet === 'f14' ? `  ·  WINGS ${wingSweepModes[player.wingSweepIndex ?? 0].name} [I]` : ''}${selectedJet === 'harrier' ? `  ·  VTOL ${player.vtol ? (player.grounded && (player.vtolSpool ?? 0) > 0.05 ? `SPOOL ${Math.round(player.vtolSpool * 100)}%` : agl >= 146 ? 'MAX 150m' : 'ON') : 'OFF'} [H]` : ''}`, color: (player.flapIndex > 0 || player.gearDown || (selectedJet === 'f14' && (player.wingSweepIndex ?? 0) > 0) || (selectedJet === 'harrier' && player.vtol)) ? '#9eeefa' : '#c6d6c4' },
+    { text: `${flapText}  ·  ${gearText}${selectedJet === 'f14' ? `  ·  WINGS ${wingSweepModes[player.wingSweepIndex ?? 0].name} [I]` : ''}${isHarrier() ? `  ·  VTOL ${player.vtol ? (player.grounded && (player.vtolSpool ?? 0) > 0.05 ? `SPOOL ${Math.round(player.vtolSpool * 100)}%` : agl >= 146 ? 'MAX 150m' : 'ON') : 'OFF'} [H]` : ''}`, color: (player.flapIndex > 0 || player.gearDown || (selectedJet === 'f14' && (player.wingSweepIndex ?? 0) > 0) || (isHarrier() && player.vtol)) ? '#9eeefa' : '#c6d6c4' },
     { text: `WPN  ${weaponLabel}`, color: player.weapon === 'missile' ? '#9eeefa' : '#dcebd4' },
     { text: `GUN  ${player.ammo}/${player.maxAmmo}${gunReloadTag}`, color: player.gunReload > 0 ? '#ffd27a' : '#dcebd4' },
   ];
+  if ((player.maxBombs ?? 0) > 0) {
+    const bTag = player.bombs <= 0 && player.bombReload > 0 ? ` (REARM ${Math.ceil(player.bombReload)}s)` : '';
+    rows.push({ text: `BOMB  ${player.stats.bombName ?? 'BOMB'}  ${player.bombs}/${player.maxBombs}${bTag} [B]`, color: '#ffd28e' });
+  }
   if (player.maxMissiles > 0 || player.maxFlares > 0) {
     const mslPart = player.maxMissiles > 0 ? `${mslName}  ${player.missiles}/${player.maxMissiles}${mslReloadTag}` : 'NO MISSILES';
     const cmPart = player.maxFlares > 0 ? `  ·  CM ${player.flares}/${player.maxFlares}${cmReloadTag}` : '';
@@ -8698,15 +9606,33 @@ function draw() {
   }
   drawWeatherEffects(camera);
   if (mode === 'playing') {
-    // Draw floating 3D titles for Allied (blue) and Enemy (amber) airbases
+    // Shared screen-space label collision list so Airfield, Tank, AA, and Building titles NEVER overlap!
+    const hudLabels = [];
+    const reserveLabel = (x, y, w, h, allowNudge = false) => {
+      let cy = y;
+      const hits = yTest => hudLabels.some(r => Math.abs(r.x - x) < (r.w + w) * 0.5 && Math.abs(r.y - yTest) < (r.h + h) * 0.5);
+      if (hits(cy)) {
+        if (allowNudge && !hits(cy - h - 2)) cy -= h + 2;
+        else if (allowNudge && !hits(cy + h + 2)) cy += h + 2;
+        else return null;
+      }
+      hudLabels.push({ x, y: cy, w, h });
+      return cy;
+    };
+    // Draw floating 3D titles for Allied (blue) and Enemy (amber) airbases (sorted nearest-first)
+    const baseLabels = [];
     for (const site of sitesAround(camera)) {
       if (!site.base) continue;
       const dist = Math.hypot(site.x - player.x, site.z - player.z);
-      if (dist > 4200) continue;
+      if (dist > (site.allied ? 6500 : 4200)) continue;
       const marker = cameraPoint({ x: site.x, y: terrainHeight(site.x, site.z) + 75, z: site.z }, camera);
       if (marker.depth <= nearPlane) continue;
       const p = project(marker);
       if (p.x < 30 || p.x > width - 30 || p.y < 30 || p.y > height - 20) continue;
+      baseLabels.push({ site, dist, p, depth: marker.depth });
+    }
+    baseLabels.sort((a, b) => a.depth - b.depth);
+    for (const { site, dist, p } of baseLabels) {
       ctx.textAlign = 'center';
       ctx.lineWidth = 3;
       const dead = isBaseDestroyed(site);
@@ -8715,18 +9641,23 @@ function draw() {
       ctx.font = 'bold 13px system-ui';
       const title = site.allied ? (dead ? 'ALLIED AIRBASE (DESTROYED)' : 'ALLIED AIRBASE')
         : (dead ? 'ENEMY AIRBASE (DESTROYED)' : 'ENEMY AIRBASE');
-      ctx.strokeText(title, p.x, p.y - 10);
-      ctx.fillText(title, p.x, p.y - 10);
-      ctx.font = '11px system-ui';
-      const sub = `${(dist / 1000).toFixed(1)} km`;
-      ctx.strokeText(sub, p.x, p.y + 4);
-      ctx.fillText(sub, p.x, p.y + 4);
       ctx.beginPath();
       ctx.moveTo(p.x, p.y + 10); ctx.lineTo(p.x + 5, p.y + 15); ctx.lineTo(p.x, p.y + 20); ctx.lineTo(p.x - 5, p.y + 15); ctx.closePath();
       ctx.fill();
+      const tw = ctx.measureText(title).width + 12;
+      const ly = reserveLabel(p.x, p.y - 4, tw, 28, true);
+      if (ly !== null) {
+        ctx.strokeText(title, p.x, ly - 6);
+        ctx.fillText(title, p.x, ly - 6);
+        ctx.font = '11px system-ui';
+        const sub = `${(dist / 1000).toFixed(1)} km`;
+        ctx.strokeText(sub, p.x, ly + 8);
+        ctx.fillText(sub, p.x, ly + 8);
+      }
       ctx.textAlign = 'start';
     }
-    // Floating target markers for enemy ground targets (Tanks & AA Guns)
+    // Floating target markers for Allied & Enemy ground targets (sorted nearest-first, zero overlap!)
+    const unitLabels = [];
     for (const unit of groundTargets) {
       if (unit.hp <= 0) continue;
       const dist = range(unit, player);
@@ -8735,17 +9666,25 @@ function draw() {
       if (marker.depth <= nearPlane) continue;
       const p = project(marker);
       if (p.x < 25 || p.x > width - 25 || p.y < 25 || p.y > height - 20) continue;
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = unit.allied ? '#0c2338' : '#241814';
-      ctx.fillStyle = unit.allied ? '#6ccaff' : '#ff9975';
-      ctx.font = 'bold 11px system-ui';
-      ctx.strokeText(unit.name, p.x, p.y - 6);
-      ctx.fillText(unit.name, p.x, p.y - 6);
+      unitLabels.push({ unit, p, depth: marker.depth });
+    }
+    unitLabels.sort((a, b) => a.depth - b.depth);
+    for (const { unit, p } of unitLabels) {
       ctx.strokeStyle = unit.allied ? '#6ccaff' : '#ff9975';
       ctx.lineWidth = 1.6;
       ctx.strokeRect(p.x - 5, p.y, 10, 10);
-      ctx.textAlign = 'start';
+      ctx.font = 'bold 10px system-ui';
+      const tw = ctx.measureText(unit.name).width + 10;
+      const ly = reserveLabel(p.x, p.y - 6, tw, 14, false);
+      if (ly !== null) {
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = unit.allied ? '#0c2338' : '#241814';
+        ctx.fillStyle = unit.allied ? '#6ccaff' : '#ff9975';
+        ctx.strokeText(unit.name, p.x, ly);
+        ctx.fillText(unit.name, p.x, ly);
+        ctx.textAlign = 'start';
+      }
     }
     if (!keys.has('c') && !camera.isMissileCam) gunsight(camera);
     if (camera.isMissileCam && camera.missile) {
@@ -8787,6 +9726,9 @@ function draw() {
       ctx.restore();
       ctx.textAlign = 'start';
     }
+    if (bombs.length) drawBombs(camera);
+    drawBombSight(camera);
+    if (gafMission) drawGafMarkers(camera, hudLabels);
     radar(camera);
     drawFlightHud();
     const combatNotice = killNotice && elapsed < killNotice.until ? killNotice : (hitNotice && elapsed < hitNotice.until ? hitNotice : null);
@@ -8916,6 +9858,15 @@ document.addEventListener('keydown', event => {
     }
     return;
   }
+  if (mode === 'playing' && key === 'b') {
+    if (!event.repeat) { event.preventDefault(); dropBomb(); }
+    return;
+  }
+  if (mode === 'playing' && key === ' ') {
+    if (!event.repeat && (player.maxBombs ?? 0) > 0 && player.maxMissiles === 0) {
+      event.preventDefault(); dropBomb(); return;
+    }
+  }
   if (mode === 'playing' && ['arrowleft','arrowright','arrowup','arrowdown','w','a','s','d','c',' '].includes(key)) {
     if (key === 'c' && !keys.has('c')) steeringTarget = null;
     event.preventDefault(); keys.add(key);
@@ -8944,6 +9895,34 @@ if (ui.diffHard) ui.diffHard.onclick = () => startWithDifficulty('hard');
 if (ui.diffInsane) ui.diffInsane.onclick = () => startWithDifficulty('insane');
 if (ui.diffFlight) ui.diffFlight.onclick = () => startWithDifficulty('flight');
 if (ui.diffBack) ui.diffBack.onclick = () => changeMode('menu');
+if (ui.specialModeBtn) ui.specialModeBtn.onclick = () => {
+  if (!aircraftInfo[selectedJet]?.specialOnly) lastStandardJet = selectedJet;
+  changeMode('special');
+};
+if (ui.gafBack) ui.gafBack.onclick = () => changeMode('menu');
+const selectGafPlane = id => {
+  gafSelectedJet = id;
+  if (!ui.gafPlaneGrid) return;
+  for (const btn of ui.gafPlaneGrid.querySelectorAll('[data-gaf-jet]')) {
+    const active = btn.dataset.gafJet === id;
+    btn.classList.toggle('selected', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+};
+const launchGafSortie = () => {
+  if (!aircraftInfo[selectedJet]?.specialOnly) lastStandardJet = selectedJet;
+  selectedJet = gafSelectedJet;
+  selectedDifficulty = 'groundAttack';
+  reset(true);
+  changeMode('playing');
+};
+if (ui.gafPlaneGrid) {
+  for (const btn of ui.gafPlaneGrid.querySelectorAll('[data-gaf-jet]')) {
+    btn.onclick = () => selectGafPlane(btn.dataset.gafJet);
+    btn.ondblclick = () => { selectGafPlane(btn.dataset.gafJet); launchGafSortie(); };
+  }
+}
+if (ui.gafLaunch) ui.gafLaunch.onclick = launchGafSortie;
 if (ui.mainMenuBtn) ui.mainMenuBtn.onclick = () => changeMode('menu');
 
 function syncNationTabs(activeNation) {
@@ -9164,6 +10143,7 @@ mobileCtrl = VS.createMobileController({
   setSteering: (x, y) => { steeringTarget = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) }; },
   clearSteering: () => { steeringTarget = null; },
   fireMissile,
+  dropBomb,
   toggleZoom: () => { zoomed = !zoomed; },
   toggleGear,
   cycleFlaps,

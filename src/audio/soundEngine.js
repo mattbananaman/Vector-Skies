@@ -66,6 +66,32 @@
       if (!ac || !noiseBuf) return;
       try {
         const t = ac.currentTime;
+        if (gun?.brrrt) {
+          // A-10 Warthog GAU-8 Avenger 30mm rotary cannon: loud, deep, bassy BRRRRRRT!
+          const dur = 0.085;
+          const noise = ac.createBufferSource();
+          noise.buffer = noiseBuf;
+          const filter = ac.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(640, t);
+          filter.Q.value = 0.9;
+          const g = ac.createGain();
+          g.gain.setValueAtTime(0.36, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+          noise.connect(filter); filter.connect(g); g.connect(ac.destination);
+          noise.start(t, Math.random() * 0.5, dur + 0.01);
+
+          const osc = ac.createOscillator();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(118 + (Math.random() - 0.5) * 14, t);
+          osc.frequency.exponentialRampToValueAtTime(54, t + dur);
+          const og = ac.createGain();
+          og.gain.setValueAtTime(0.38, t);
+          og.gain.exponentialRampToValueAtTime(0.001, t + dur);
+          osc.connect(og); og.connect(ac.destination);
+          osc.start(t); osc.stop(t + dur + 0.01);
+          return;
+        }
         const heavy = (gun?.damage ?? 1) >= 3;
         const mid = (gun?.damage ?? 1) === 2;
         const dur = heavy ? 0.14 : mid ? 0.095 : 0.055;

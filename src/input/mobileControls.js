@@ -17,6 +17,7 @@
     setSteering,
     clearSteering,
     fireMissile,
+    dropBomb,
     toggleZoom,
     toggleGear,
     cycleFlaps,
@@ -74,6 +75,16 @@
       if (ui.mobFlaps) ui.mobFlaps.classList.toggle('active', player.flapIndex > 0);
       if (ui.mobZoom) ui.mobZoom.classList.toggle('active', Boolean(isZoomed?.()));
       if (ui.mobAttack) ui.mobAttack.classList.toggle('active', firing);
+      if (ui.mobBomb) {
+        const hasBombs = (player.maxBombs ?? 0) > 0;
+        ui.mobBomb.hidden = !hasBombs;
+        if (hasBombs) {
+          ui.mobBomb.textContent = `BOMB\n(${player.bombs ?? 0})`;
+          if (ui.mobMissile) ui.mobMissile.hidden = player.maxMissiles <= 0;
+        } else if (ui.mobMissile) {
+          ui.mobMissile.hidden = false;
+        }
+      }
       if (ui.mobMissile) {
         const { lockedTarget, lockProgress } = getLockState();
         const armed = player.weapon === 'missile';
@@ -236,6 +247,14 @@
         });
       }
 
+      if (ui.mobBomb) {
+        ui.mobBomb.addEventListener('pointerdown', e => {
+          e.preventDefault(); e.stopPropagation();
+          ensureAudio();
+          if (getMode() === 'playing') dropBomb?.();
+          syncHud();
+        });
+      }
       if (ui.mobZoom) {
         ui.mobZoom.addEventListener('pointerdown', e => {
           e.preventDefault(); e.stopPropagation();
