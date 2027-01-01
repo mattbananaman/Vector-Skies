@@ -1,25 +1,53 @@
 # ✈️ Vector Skies
 
-Welcome to **Vector Skies** — a 3D airplane & fighter jet game you can play right in your web browser!
+Welcome to **Vector Skies** — a 3D airplane & fighter jet game you can play right in your web browser on **PC, Mac, Phone, or iPad**!
 
-Pick your favorite plane from **6 countries** and **5 tiers** — from classic World War II propeller planes to super-fast stealth jets — paint it with cool stickers, and take to the skies!
+Pick your favorite plane from **6 countries** and **5 tiers** — from classic World War II propeller planes to super-fast stealth jets — customize it with cool stickers in the Hangar, pick your difficulty (or **Flight Mode** to test planes freely), and take to the skies!
 
 ---
 
 ## 🎮 How to Play
 
-### Play Online
-Open the game in your browser:
-👉 **https://mattbananaman.github.io/Vector-Skies/** *(once GitHub Pages is turned on)*
+### Play Online (PC, Phone & iPad!)
+Open the game right in Safari, Chrome, or Edge:
+👉 **https://mattbananaman.github.io/Vector-Skies/**
 
 ### Play on Your Computer
 1. Download or open the `Vector Skies` folder.
-2. Double-click **`index.html`** to open it in Chrome, Edge, Firefox, or Safari.
-3. Click **Launch** and fly!
+2. Double-click **`index.html`** to open it in your browser.
+3. Click **Play**, choose a mode, and fly!
 
 ---
 
-## 🕹️ Controls
+## 🏆 Game Modes
+
+Press **PLAY** on the main menu to choose how you want to fly:
+
+- **🟢 Easy** — Relaxed enemy pilots, fewer tanks & AA guns (great for beginners!).
+- **🔵 Normal** — Balanced dogfights and moderate ground defenses.
+- **🟡 Hard** — Smarter Ace pilots, more enemies, and heavier tanks & AA guns.
+- **🔴 Insane** — Pure chaos! Huge enemy waves, relentless missiles, and AA everywhere!
+- **☁️ Flight Mode** — Free flight to test out any plane peacefully — **no enemies, tanks, or AA guns**!
+
+---
+
+## 📱 Phone & iPad Touch Controls
+
+Playing on a phone or iPad? Touch controls appear **automatically** when you start flying (and you can switch them between **Auto / Always On / Off** anytime in **Settings → Controls**):
+
+| Touch Control | What It Does |
+| :--- | :--- |
+| **Drag anywhere on screen** | Steer your plane smoothly |
+| **Hold `ATTACK`** *(bottom-right)* | Fire your plane's guns |
+| **Tap `MISSILE` twice** *(next to Attack)* | **1st tap** selects missiles · **2nd tap** shoots! |
+| **Left Throttle Bar (`0%` – `WEP`)** | Slide up/down to control speed & Afterburner (**WEP**) |
+| **`GEAR` / `FLAPS` / `FLARES` / `EJECT` / `PAUSE`** *(top-center)* | Quick one-tap flight buttons |
+
+---
+
+## 🖥️ Computer Controls (Keyboard & Mouse)
+
+*(You can also check these anytime in-game under **Settings → Controls**!)*
 
 | Key / Button | What It Does |
 | :--- | :--- |
@@ -49,21 +77,35 @@ Open the game in your browser:
   - **Tier 2:** Early jet fighters (F-86 Sabre, MiG-15, and more!)
   - **Tier 3–4:** Supersonic missile jets (F-14 Tomcat, F-4 Phantom, MiG-21, Viggen, and more!)
   - **Tier 5:** Modern stealth fighters (F-22 Raptor, Su-57 Felon, F-35, J-20, and more!)
-- **Paint & Sticker Hangar:** Every plane starts clean so you can customize it with camo, trim colors, and awesome stickers like **Shark Mouth**, **Lightning Bolt**, **Tiger Stripes**, **Invasion Stripes**, or the **Su-57 Blue/White Checkered** camo!
+- **Live 3D Hangar Main Menu & Paint Shop:** See your equipped plane parked on its landing gear inside the hangar, and customize it with camo, trim colors, and stickers like **Shark Mouth**, **Lightning Bolt**, **Tiger Stripes**, **Invasion Stripes**, or **Su-57 Blue/White Checkered**!
 - **Random Maps & Weather:** Every match picks a random map (**Temperate, Desert, Tundra, or City**) and random weather (**Sunny, Sunset, Foggy, Rainy, or Thunderstorm**).
-- **Sonic Booms & Water Trails:** Break the sound barrier (Mach 1) for a sonic boom cone, or skim right over rivers to kick up water spray!
+- **Sonic Booms & Water Trails:** Break Mach 1 for a sonic boom cone, or skim over rivers to kick up water spray!
 - **Beat Your High Score:** Each plane saves your personal **BEST** score!
 
 ---
 
 ## 💡 Pro Pilot Tips
 
-1. **Wait for the Red Lock!** Missiles need a moment to lock onto enemy jets, and they work best from medium-to-long range.
-2. **Watch for "MISSILE INCOMING"!** Press **X** to drop flares and turn sharply to shake off enemy missiles.
-3. **Need Repairs?** Fly back to your **Allied Airbase** runway, put your gear down (**G**), slow down, and land to repair your plane and reload ammo!
-4. **Forgot Your Landing Gear?** If you're flying slower than **500 km/h** and stay level, you can still make a sparking belly landing!
-5. **Watch the Trees & Buildings!** Clipping a tree might snap a wing—and you can blast enemy airbases, tanks, and buildings for bonus points!
-6. **Fullscreen Mode:** Click **Fullscreen** in the menu or bottom-left corner for the biggest view.
+1. **Wait for the Red Lock!** Missiles need a moment to lock onto enemy jets and work best from medium-to-long range.
+2. **Watch for "MISSILE INCOMING"!** Press **X** (or tap **FLARES** on mobile) and turn sharply to shake off enemy missiles.
+3. **Need Repairs?** Fly back to your **Allied Airbase** runway, put your gear down (**G**), slow down, and land to repair and reload!
+4. **Forgot Your Landing Gear?** Flying slower than **500 km/h** and staying level lets you pull off a sparking belly landing!
+5. **Want to Practice?** Pick **Flight Mode** when pressing Play to test takeoffs, landings, and new planes with no enemies.
+
+---
+
+## 🛠️ Project Structure (For Developers)
+
+Vector Skies uses a modular, SOLID-oriented architecture that runs directly on **GitHub Pages** (zero build step) and also supports optional self-hosting with **SQLite + Nginx**:
+
+- `styles/` — Modular CSS (`base.css`, `menu.css`, `hangar.css`, `mobile.css`)
+- `src/config/` — Data-driven difficulty, map, weather, and settings modules
+- `src/render/` — Hardware WebGL depth & weathering renderer (`depthRenderer.js`)
+- `src/audio/` — Procedural Web Audio engine, SFX & menu soundtrack (`soundEngine.js`)
+- `src/input/` — Dedicated mobile/iPad touch controller (`mobileControls.js`)
+- `src/services/` — Hybrid high-score service (`localStorage` on GitHub Pages, auto-syncs with `/api/scores` when self-hosted)
+- `backend/` — Optional zero-dependency Node.js + SQLite leaderboard API
+- `nginx/` — Optional Nginx reverse-proxy & security headers configuration
 
 ---
 
