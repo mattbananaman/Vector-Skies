@@ -13,9 +13,9 @@
     }
   </script>
   <link rel="stylesheet" href="styles/base.css?v=8">
-  <link rel="stylesheet" href="styles/menu.css?v=9">
+  <link rel="stylesheet" href="styles/menu.css?v=10">
   <link rel="stylesheet" href="styles/hangar.css?v=8">
-  <link rel="stylesheet" href="styles/mobile.css?v=10">
+  <link rel="stylesheet" href="styles/mobile.css?v=11">
 </head>
 <body>
   <main id="main">
@@ -103,6 +103,10 @@
               <span>VTOL Hover [H] · 10× Paveway Bombs · 30mm ADEN</span>
             </button>
           </div>
+          <div class="gaf-loadout-bar" id="gafLoadoutBar">
+            <span class="gaf-loadout-title" id="gafLoadoutTitle">ORDNANCE LOADOUT — A-10 WARTHOG</span>
+            <div class="gaf-loadout-opts" id="gafLoadoutOpts" role="radiogroup" aria-label="Choose aircraft loadout"></div>
+          </div>
           <div class="menu-actions">
             <button id="gafLaunch" type="button">Launch Sortie</button>
             <button id="gafBack" type="button">Back</button>
@@ -156,7 +160,8 @@
                 <div class="control-item"><span>Steer Plane</span><span class="control-key">Mouse / Arrows</span></div>
                 <div class="control-item"><span>Fire Guns</span><span class="control-key">Left Click</span></div>
                 <div class="control-item"><span>Fire Missile</span><span class="control-key">Space</span></div>
-                <div class="control-item"><span>Drop Bomb (Ground Attack)</span><span class="control-key">B</span></div>
+                <div class="control-item"><span>Drop Bomb / Nuke (Ground Attack)</span><span class="control-key">B</span></div>
+                <div class="control-item"><span>Fire Rockets (A-10 / Su-25 / Canberra)</span><span class="control-key">R</span></div>
                 <div class="control-item"><span>Gun / Missile</span><span class="control-key">1 / 2</span></div>
                 <div class="control-item"><span>Throttle / Brake</span><span class="control-key">W / S</span></div>
                 <div class="control-item"><span>Roll Left / Right</span><span class="control-key">A / D</span></div>
@@ -277,6 +282,7 @@
         <div class="mob-actions">
           <button id="mobZoom" class="mob-btn mob-btn-sub mob-btn-zoom" type="button">ZOOM</button>
           <button id="mobFlares" class="mob-btn mob-btn-sub mob-btn-flares" type="button">FLARES</button>
+          <button id="mobRocket" class="mob-btn mob-btn-sub mob-btn-rkt" type="button" hidden>RKT</button>
           <button id="mobBomb" class="mob-btn mob-btn-bomb" type="button" hidden>BOMB</button>
           <button id="mobMissile" class="mob-btn mob-btn-msl" type="button">MSL</button>
           <button id="mobAttack" class="mob-btn mob-btn-attack" type="button">ATTACK</button>
@@ -298,7 +304,7 @@
   <script src="src/render/depthRenderer.js?v=10"></script>
   <script src="src/render/pbrRenderer.js?v=13"></script>
   <script src="src/audio/soundEngine.js?v=9"></script>
-  <script src="src/input/mobileControls.js?v=10"></script>
-  <script src="game.js?v=22"></script>
+  <script src="src/input/mobileControls.js?v=11"></script>
+  <script src="game.js?v=23"></script>
 </body>
 </html>

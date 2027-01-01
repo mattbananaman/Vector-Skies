@@ -18,6 +18,7 @@
     clearSteering,
     fireMissile,
     dropBomb,
+    fireRocket,
     toggleZoom,
     toggleGear,
     cycleFlaps,
@@ -79,11 +80,16 @@
         const hasBombs = (player.maxBombs ?? 0) > 0;
         ui.mobBomb.hidden = !hasBombs;
         if (hasBombs) {
-          ui.mobBomb.textContent = `BOMB\n(${player.bombs ?? 0})`;
+          ui.mobBomb.textContent = player.stats.isNuke ? `NUKE\n(${player.bombs ?? 0})` : `BOMB\n(${player.bombs ?? 0})`;
           if (ui.mobMissile) ui.mobMissile.hidden = player.maxMissiles <= 0;
         } else if (ui.mobMissile) {
           ui.mobMissile.hidden = false;
         }
+      }
+      if (ui.mobRocket) {
+        const hasRkts = (player.maxRockets ?? 0) > 0;
+        ui.mobRocket.hidden = !hasRkts;
+        if (hasRkts) ui.mobRocket.textContent = `RKT\n${player.rockets ?? 0}`;
       }
       if (ui.mobMissile) {
         const { lockedTarget, lockProgress } = getLockState();
@@ -252,6 +258,14 @@
           e.preventDefault(); e.stopPropagation();
           ensureAudio();
           if (getMode() === 'playing') dropBomb?.();
+          syncHud();
+        });
+      }
+      if (ui.mobRocket) {
+        ui.mobRocket.addEventListener('pointerdown', e => {
+          e.preventDefault(); e.stopPropagation();
+          ensureAudio();
+          if (getMode() === 'playing') fireRocket?.();
           syncHud();
         });
       }

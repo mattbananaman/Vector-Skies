@@ -143,6 +143,67 @@
   color: #b8c8c0;
 }
 
+.gaf-score-badge {
+  color: #ffd573;
+  font: 700 12px ui-monospace, monospace;
+  margin-left: 6px;
+}
+
+.gaf-loadout-bar {
+  margin: 4px 0 16px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #ffffff22;
+  background: #050709;
+  text-align: left;
+}
+
+.gaf-loadout-title {
+  display: block;
+  font: 800 10.5px ui-monospace, monospace;
+  letter-spacing: 0.14em;
+  color: #ffb86c;
+  margin-bottom: 8px;
+}
+
+.gaf-loadout-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#specialModePanel .gaf-loadout-btn {
+  flex: 1 1 160px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 11px;
+  border-radius: 6px;
+  border: 1px solid #ffffff28;
+  background: #0d0f12;
+  color: #e6f0ea;
+  text-align: left;
+  cursor: pointer;
+  font: 700 12px system-ui;
+}
+
+#specialModePanel .gaf-loadout-btn span {
+  font: 500 10.5px ui-monospace, monospace;
+  color: #9fb0a8;
+}
+
+#specialModePanel .gaf-loadout-btn.selected {
+  border-color: #ffb86c;
+  background: #1b130a;
+  box-shadow: 0 0 0 1px #ffb86c88;
+}
+
+#specialModePanel .gaf-loadout-btn.nuke.selected {
+  border-color: #ff6b4a;
+  background: #240d0a;
+  box-shadow: 0 0 0 1px #ff6b4a99, 0 0 14px rgba(255, 92, 58, 0.35);
+}
+
 @media (max-width: 600px) {
   .gaf-grid {
     grid-template-columns: 1fr;

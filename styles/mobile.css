@@ -294,6 +294,17 @@ main.mobile-active footer {
   bottom: 6px;
 }
 
+.mob-btn-rkt {
+  right: 74px;
+  top: 0;
+  border-color: rgba(255, 194, 108, 0.72);
+  color: #ffe2b0;
+}
+
+.mob-btn-rkt[hidden] {
+  display: none;
+}
+
 /* Top-center flight utility bar */
 .mob-utils {
   position: fixed;
