@@ -1,8 +1,9 @@
 'use strict';
 
-const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'map', 'score', 'best', 'wave', 'hull', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'hangar', 'hangarPanel', 'airframe', 'preview', 'equip', 'back', 'nation', 'techTree', 'livery', 'accent', 'stickerPreset', 'stickerColor', 'savePaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack'].map(id => [id, document.getElementById(id)]));
+const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'mainMenuBtn', 'map', 'score', 'best', 'wave', 'hull', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'menuHangarCanvas', 'menuPlaneName', 'menuPlaneSub', 'difficultyPanel', 'diffEasy', 'diffNormal', 'diffHard', 'diffInsane', 'diffFlight', 'diffBack', 'hangar', 'hangarPanel', 'airframe', 'preview', 'equip', 'back', 'nation', 'techTree', 'livery', 'accent', 'stickerPreset', 'stickerColor', 'savePaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'settingsTabGeneral', 'settingsTabControls', 'settingsGeneralPane', 'settingsControlsPane', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack'].map(id => [id, document.getElementById(id)]));
 const ctx = ui.flight.getContext('2d');
 const preview = ui.preview.getContext('2d');
+const menuHangarCtx = ui.menuHangarCanvas?.getContext('2d');
 let width = ui.flight.width, height = ui.flight.height;
 const keys = new Set();
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -11,7 +12,50 @@ const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const wepCapacity = 60;
 const wepRecovery = 30;
 const enemyLimit = 2;
-const maxEnemies = () => (aircraftInfo[selectedJet]?.tier === 1 ? Math.min(5, 3 + Math.floor(wave / 2)) : enemyLimit);
+const difficulties = {
+  easy: {
+    name: 'EASY', color: '#9bf0b3',
+    enemyCapAdd: -1, startEnemies: 1, spawnIntervalMult: 1.55,
+    aiSkillMult: 0.68, leadMult: 0.55, fireIntervalMult: 1.75,
+    missileReloadMult: 2.0, missileChance: 0.45, flareChance: 0.45,
+    maxGround: 1, startGround: 1, groundSpawnSec: 32, groundFireMult: 1.65,
+  },
+  normal: {
+    name: 'NORMAL', color: '#9eeefa',
+    enemyCapAdd: 0, startEnemies: 2, spawnIntervalMult: 1.15,
+    aiSkillMult: 0.84, leadMult: 0.74, fireIntervalMult: 1.38,
+    missileReloadMult: 1.55, missileChance: 0.62, flareChance: 0.62,
+    maxGround: 2, startGround: 2, groundSpawnSec: 22, groundFireMult: 1.32,
+  },
+  hard: {
+    name: 'HARD', color: '#ffd27a',
+    enemyCapAdd: 2, startEnemies: 3, spawnIntervalMult: 0.72,
+    aiSkillMult: 1.20, leadMult: 1.08, fireIntervalMult: 0.78,
+    missileReloadMult: 0.72, missileChance: 1.0, flareChance: 0.95,
+    maxGround: 6, startGround: 4, groundSpawnSec: 11, groundFireMult: 0.78,
+  },
+  insane: {
+    name: 'INSANE', color: '#ff7a7a',
+    enemyCapAdd: 5, startEnemies: 5, spawnIntervalMult: 0.36,
+    aiSkillMult: 1.44, leadMult: 1.16, fireIntervalMult: 0.52,
+    missileReloadMult: 0.42, missileChance: 1.0, flareChance: 1.0,
+    maxGround: 10, startGround: 7, groundSpawnSec: 5.5, groundFireMult: 0.52,
+  },
+  flight: {
+    name: 'FLIGHT MODE', color: '#9fd8ff', freeFlight: true,
+    enemyCapAdd: -99, startEnemies: 0, spawnIntervalMult: 999,
+    aiSkillMult: 0, leadMult: 0, fireIntervalMult: 999,
+    missileReloadMult: 999, missileChance: 0, flareChance: 0,
+    maxGround: 0, startGround: 0, groundSpawnSec: 999, groundFireMult: 999,
+  },
+};
+let selectedDifficulty = 'normal';
+const diffCfg = () => difficulties[selectedDifficulty] || difficulties.normal;
+const maxEnemies = () => {
+  if (diffCfg().freeFlight) return 0;
+  const base = aircraftInfo[selectedJet]?.tier === 1 ? Math.min(5, 3 + Math.floor(wave / 2)) : enemyLimit;
+  return Math.max(1, base + diffCfg().enemyCapAdd);
+};
 const radarRange = 5200;
 const partNames = { leftWing: 'Left wing', rightWing: 'Right wing', engine: 'Engine', propeller: 'Propeller', rudder: 'Rudder', flaps: 'Flaps' };
 const wingSweepModes = [
@@ -649,15 +693,15 @@ function reset(changeMap = false) {
   groundFire = 0; alliedFire = 0; siteLaunches = 0;
   zoomed = false; zoomLevel = 0; focal = baseFocal;
   missileCam = false;
-  for (let i = 0; i < 2; i++) spawnGroundTarget();
-  // Start WWII prop tier with an active dogfight nearby right away!
-  if (aircraftInfo[selectedJet]?.tier === 1) {
-    spawnEnemy();
-    spawnEnemy();
-    spawn = 2.5;
+  const dCfg = diffCfg();
+  if (!dCfg.freeFlight) {
+    for (let i = 0; i < dCfg.startGround; i++) spawnGroundTarget();
+    const initialEnemies = aircraftInfo[selectedJet]?.tier === 1 ? Math.max(2, dCfg.startEnemies) : dCfg.startEnemies;
+    for (let i = 0; i < initialEnemies; i++) spawnEnemy();
   }
-  if (ui.map) ui.map.textContent = `MAP ${currentMap.name} · ${currentWeather.name}`;
-  if (changeMap) showNotice(`MAP: ${currentMap.name} · ${currentWeather.name}`, 2.8, '#d8f3ff');
+  spawn = 2.4 * dCfg.spawnIntervalMult;
+  if (ui.map) ui.map.textContent = `MAP ${currentMap.name} · ${currentWeather.name} · ${dCfg.name}`;
+  if (changeMap) showNotice(`${dCfg.name} · MAP: ${currentMap.name} · ${currentWeather.name}`, 2.8, dCfg.color);
   updateThrottleDisplay();
   updateFlightSystemsDisplay();
   updateAltitude();
@@ -794,12 +838,16 @@ function changeMode(next) {
   mode = next;
   keys.clear(); steeringTarget = null; lookTarget = null; firePointer = null;
   ui.main?.classList?.toggle('playing', next === 'playing');
-  ui.panel.hidden = next === 'playing' || next === 'hangar' || next === 'settings' || next === 'crashing' || next === 'ejecting';
+  ui.main?.classList?.toggle('menu-open', next === 'menu');
+  ui.panel?.classList?.toggle('menu-home', next === 'menu');
+  ui.panel.hidden = next === 'playing' || next === 'hangar' || next === 'settings' || next === 'difficulty' || next === 'crashing' || next === 'ejecting';
   ui.hangarPanel.hidden = next !== 'hangar';
   if (ui.settingsPanel) ui.settingsPanel.hidden = next !== 'settings';
+  if (ui.difficultyPanel) ui.difficultyPanel.hidden = next !== 'difficulty';
   ui.hangar.hidden = next === 'paused' || next === 'crashing' || next === 'ejecting';
+  if (ui.mainMenuBtn) ui.mainMenuBtn.hidden = next === 'menu' || next === 'playing' || next === 'hangar' || next === 'settings' || next === 'difficulty' || next === 'crashing' || next === 'ejecting';
   if (ui.settingsBtn) ui.settingsBtn.hidden = next === 'crashing' || next === 'ejecting';
-  ui.pause.disabled = next === 'hangar' || next === 'settings' || next === 'crashing' || next === 'ejecting';
+  ui.pause.disabled = next === 'hangar' || next === 'settings' || next === 'difficulty' || next === 'crashing' || next === 'ejecting';
   ui.pause.textContent = next === 'paused' ? 'Resume' : 'Pause';
   if (next === 'paused' || next === 'over' || next === 'crashed') {
     if (next !== 'paused') recordHighScore(selectedJet, score);
@@ -813,9 +861,12 @@ function changeMode(next) {
   } else if (next === 'playing') ui.action.blur();
   else if (next === 'menu') {
     const best = planeBest(selectedJet);
+    const info = aircraftInfo[selectedJet];
     ui.heading.textContent = 'Vector Skies';
-    ui.message.textContent = `${airframes[selectedJet].name} equipped · Best score: ${best}. Follow the radar to find enemies, then line up your gunsight.`;
-    ui.action.textContent = 'Launch';
+    ui.message.textContent = `${airframes[selectedJet].name} · Best score: ${best}`;
+    ui.action.textContent = 'Play';
+    if (ui.menuPlaneName) ui.menuPlaneName.textContent = airframes[selectedJet].name;
+    if (ui.menuPlaneSub) ui.menuPlaneSub.textContent = `${info.nation} · Tier ${info.tier} · BEST ${best}`;
     if (ui.best) ui.best.textContent = `BEST ${best}`;
   }
 }
@@ -1602,12 +1653,13 @@ function flyEnemy(enemy, dt) {
   }
   const enemyIsProp = Boolean(airframes[enemy.jetId]?.prop);
   const tier = enemy.tier ?? aircraftInfo[enemy.jetId]?.tier ?? 3;
-  const skill = 0.78 + tier * 0.095; // Tier 1: 0.88x -> Tier 5 Ace: 1.26x!
+  const dCfg = diffCfg();
+  const skill = (0.78 + tier * 0.095) * dCfg.aiSkillMult;
   enemy.flareCooldown = Math.max(0, (enemy.flareCooldown ?? 0) - dt);
   enemy.missileFire = Math.max(0, (enemy.missileFire ?? 4) - dt);
   const incomingMissile = missiles.find(m => m.friendly && m.target?.ref === enemy && range(m, enemy) < (900 + tier * 160));
   if (incomingMissile) {
-    if (enemy.flares > 0 && enemy.flareCooldown <= 0) deployCountermeasures(enemy, false);
+    if (enemy.flares > 0 && enemy.flareCooldown <= 0 && Math.random() < dCfg.flareChance) deployCountermeasures(enemy, false);
     if (!broken(enemy, 'engine') && enemy.boostTime <= 0) { enemy.boostTime = 2.4 + tier * 0.3; enemy.boostCooldown = Math.max(3.8, 7.2 - tier * 0.6); }
     if (enemy.maneuver !== 'evade') {
       enemy.maneuver = 'evade';
@@ -1642,8 +1694,8 @@ function flyEnemy(enemy, dt) {
   const trail = offset(offset(player, heading(player.yaw, 0), -trailDist), heading(player.yaw + Math.PI / 2, 0),
     enemy.flank * clamp((rearAngle - 0.52) * (240 + tier * 28), 0, enemyIsProp ? 360 : 660));
   const trailBearing = Math.atan2(trail.x - enemy.x, trail.z - enemy.z);
-  // True ballistic lead-angle calculation so enemies actively lead & aim at you during turns and circles!
-  const leadTime = clamp(distance / Math.max(900, enemy.stats.gun.speed), 0.04, 0.92) * (0.72 + tier * 0.06);
+  // True ballistic lead-angle calculation scaled by difficulty!
+  const leadTime = clamp(distance / Math.max(900, enemy.stats.gun.speed), 0.04, 0.92) * (0.72 + tier * 0.06) * dCfg.leadMult;
   const intercept = offset(player, heading(player.yaw, player.pitch), flightSpeed() * leadTime);
   const aimBearing = Math.atan2(intercept.x - enemy.x, intercept.z - enemy.z);
   const closeDogfight = distance < (enemyIsProp ? 1250 : 950);
@@ -1692,14 +1744,14 @@ function flyEnemy(enemy, dt) {
   if ((pursuing || enemy.maneuver === 'circle' || enemy.maneuver === 'scissors') && distance < gunRange && enemy.fire <= 0
       && Math.abs(wrapAngle(aimBearing - enemy.yaw)) < aimCone && Math.abs(aimPitch - enemy.pitch) < aimCone) {
     fire(enemy, false);
-    const rateScale = enemyIsProp ? 1.65 : Math.max(1.25, 2.35 - tier * 0.22);
+    const rateScale = (enemyIsProp ? 1.65 : Math.max(1.25, 2.35 - tier * 0.22)) * dCfg.fireIntervalMult;
     enemy.fire = enemy.stats.gun.interval * rateScale + Math.random() * 0.08;
   }
-  // Enemy launches guided missile at player OR attacks nearby Allied Airbase structures (higher tiers launch further & more often!)
+  // Enemy launches guided missile at player OR attacks nearby Allied Airbase structures (scaled by difficulty & tier!)
   const alliedTargetBase = nearestBase(enemy, 2500, true);
-  const mslMaxRange = 2200 + tier * 520; // Tier 3: 3.76km, Tier 4: 4.28km, Tier 5: 4.8km!
-  const mslReloadMin = Math.max(2.4, 7.0 - tier * 0.9);
-  const mslReloadSpan = Math.max(1.6, 4.4 - tier * 0.5);
+  const mslMaxRange = 2200 + tier * 520;
+  const mslReloadMin = Math.max(1.4, (7.0 - tier * 0.9) * dCfg.missileReloadMult);
+  const mslReloadSpan = Math.max(0.9, (4.4 - tier * 0.5) * dCfg.missileReloadMult);
   const mslCone = 0.24 + tier * 0.04;
   if (enemy.stats.missile && alliedTargetBase && distance > 1050 && enemy.missiles > 0 && enemy.missileFire <= 0) {
     const intact = siteStructures(alliedTargetBase).filter(s => s.critical && !destroyedObjects.has(s.id));
@@ -1724,18 +1776,20 @@ function flyEnemy(enemy, dt) {
     }
   } else if (enemy.stats.missile && pursuing && distance > 420 && distance < mslMaxRange && enemy.missiles > 0 && enemy.missileFire <= 0
       && !player.grounded && Math.abs(wrapAngle(aimBearing - enemy.yaw)) < mslCone) {
-    enemy.missiles--;
     enemy.missileFire = mslReloadMin + Math.random() * mslReloadSpan;
-    const mSpec = enemy.stats.missile;
-    const origin = offset(enemy, heading(enemy.yaw, enemy.pitch), 24);
-    missiles.push({
-      ...origin, yaw: enemy.yaw, pitch: enemy.pitch,
-      speed: Math.max(enemy.speed + 115, 450), maxSpeed: mSpec.speed * (0.88 + tier * 0.025),
-      turnRate: mSpec.turn * (0.76 + tier * 0.06), damage: 3, age: 0, life: 8.5, friendly: false,
-      target: { ref: player, type: 'player', x: player.x, y: player.y, z: player.z },
-      nextSmoke: 0,
-    });
-    burst(origin, '#ffbe82', 6, false);
+    if (Math.random() <= dCfg.missileChance) {
+      enemy.missiles--;
+      const mSpec = enemy.stats.missile;
+      const origin = offset(enemy, heading(enemy.yaw, enemy.pitch), 24);
+      missiles.push({
+        ...origin, yaw: enemy.yaw, pitch: enemy.pitch,
+        speed: Math.max(enemy.speed + 115, 450), maxSpeed: mSpec.speed * (0.88 + tier * 0.025),
+        turnRate: mSpec.turn * (0.76 + tier * 0.06), damage: 3, age: 0, life: 8.5, friendly: false,
+        target: { ref: player, type: 'player', x: player.x, y: player.y, z: player.z },
+        nextSmoke: 0,
+      });
+      burst(origin, '#ffbe82', 6, false);
+    }
   }
 }
 
@@ -1893,7 +1947,7 @@ function checkLanding(before, dt) {
 }
 
 function spawnGroundTarget() {
-  if (groundTargets.length >= 3) return;
+  if (groundTargets.length >= diffCfg().maxGround) return;
   for (let attempt = 0; attempt < 8; attempt++) {
     const angle = (player?.yaw ?? 0) + (Math.random() - 0.5) * Math.PI * 1.7;
     const dist = 1100 + Math.random() * 2200;
@@ -1920,10 +1974,11 @@ function spawnGroundTarget() {
 }
 
 function updateGroundTargets(dt) {
+  const dCfg = diffCfg();
   groundTargetSpawn -= dt;
-  if (groundTargetSpawn <= 0 && groundTargets.length < 3) {
+  if (groundTargetSpawn <= 0 && groundTargets.length < dCfg.maxGround) {
     spawnGroundTarget();
-    groundTargetSpawn = 18;
+    groundTargetSpawn = dCfg.groundSpawnSec;
   }
   for (const unit of groundTargets) {
     if (unit.hp <= 0) continue;
@@ -1947,7 +2002,7 @@ function updateGroundTargets(dt) {
           gun: unit.kind === 'aaTruck' ? guns.rapid : guns.cannon,
         });
       }
-      unit.fire = unit.kind === 'aaTruck' ? (0.45 + Math.random() * 0.35) : (2.3 + Math.random() * 0.9);
+      unit.fire = (unit.kind === 'aaTruck' ? (0.45 + Math.random() * 0.35) : (2.3 + Math.random() * 0.9)) * dCfg.groundFireMult;
     }
   }
   groundTargets = groundTargets.filter(u => u.hp > 0);
@@ -2899,15 +2954,7 @@ function makeAirframe(name, detail, colors, profile) {
     ], [1, 1, 0, 0, 2, 2, 2, 0]);
   }
 
-  // Tail radar stinger (Su-27, J-15, J-16)
-  if (profile.stinger) {
-    addBody(model, [
-      [0, 4.4, tail + 8, 3.6, 3.0],
-      [0, 4.2, tail - 4, 2.7, 2.2],
-      [0, 4.0, tail - 15, 1.6, 1.3],
-      [0, 3.9, tail - 20, 0.5, 0.5],
-    ], [1, 1, 0, 0, 2, 2, 2, 0]);
-  }
+  // Rear tail stinger removed for clean twin-nozzle jet silhouettes
 
   // Detailed Cockpit Interior: recessed tub, glare shield, HUD glass, ejection seat(s) with yellow pull handle & pilot
   const tandem = profile.tandem ? 6.5 : 0;
@@ -3073,15 +3120,20 @@ function makeAirframe(name, detail, colors, profile) {
     const rlz = wing.rootLeadZ, rtz = wing.rootTrailZ;
     const tlz = wing.tipLeadZ, ttz = wing.tipTrailZ;
 
-    // Optional LERX (F-16, MiG-29, Su-27, J-15, J-16, F-14 wing gloves)
+    // Blended LERX / wing-root strake that merges smoothly into the main wing leading edge (never sticking out like a canard)
     if (profile.lerx) {
       const [lzFront, lxMid, lzMid] = profile.lerx;
+      const blendT = clamp((lxMid - embeddedRootX) / Math.max(1, wing.tipX - embeddedRootX), 0.14, 0.36);
+      const joinX = side * (embeddedRootX + (wing.tipX - embeddedRootX) * blendT);
+      const joinZ = rlz + (tlz - rlz) * blendT;
+      const joinY = ry + (ty - ry) * blendT;
+      const innerX = side * (embeddedRootX * 0.72);
       addSlab(model, [
-        [side * (wing.rootX * 0.55), ry + 0.3, lzFront],
-        [side * lxMid, ry + 0.2, lzMid],
-        [rx, ry, rlz - 2],
-        [side * (wing.rootX * 0.55), ry + 0.2, rlz - 4],
-      ], [0.8, 1.1, 1.7, 1.7], topTint, 2, 2, wingName, 'skin');
+        [innerX, ry + 0.35, lzFront],
+        [side * Math.min(lxMid, Math.abs(joinX) * 0.92), ry + 0.25, Math.max(lzMid, joinZ + 3)],
+        [joinX, joinY, joinZ - 1.5],
+        [innerX, ry + 0.15, Math.min(rlz - 4, joinZ - 3)],
+      ], [0.65, 0.95, 1.45, 1.65], topTint, 2, 2, wingName, 'skin');
     }
 
     // Main wing panel with sharp supersonic airfoil leading/trailing edges
@@ -3271,8 +3323,7 @@ const airframes = {
   }),
   su27: makeAirframe('Su-27', 'Drooping nose · Tail stinger · Wide twin tails', ['#788fa2', '#a7bac8', '#4d657b', '#385467'], {
     body: [68, -46, 10.6], intake: 21, engines: [-12, 12], intakeStyle: 'underslung', flatBody: true, droopNose: true, stinger: true, tipRails: true,
-    lerx: [34, 19, 19],
-    wing: { rootX: 14, rootY: 3.8, rootLeadZ: 18, rootTrailZ: -26, tipX: 58, tipY: 3.2, tipLeadZ: -17, tipTrailZ: -29 },
+    wing: { rootX: 13.5, rootY: 3.8, rootLeadZ: 23, rootTrailZ: -26, tipX: 58, tipY: 3.2, tipLeadZ: -17, tipTrailZ: -29 },
     hTail: [16, 36, 3.4, 3.0, -32, -45, -52, -48],
     vTail: { twin: true, x: 15, cant: 0.6, baseY: 5.5, topY: 31, leadZ: -17, tipLeadZ: -37, tipTrailZ: -46, trailZ: -45 },
     ventralFins: [13, 0.2, -5.2, -26, -42],
@@ -3294,7 +3345,7 @@ const airframes = {
   f4: makeAirframe('F-4 Phantom', 'Upturned wingtips · Anhedral tail · Drop tanks · Tandem cockpit', ['#7c7966', '#aaa68d', '#535647', '#344d57'], {
     body: [60, -48, 10.2], intake: 21, engines: [-6.5, 6.5], intakeStyle: 'sideBox', intakeSpread: 1.65, tandem: true, tanks: true, nozzleZ: -38,
     spine: [-6, -44, 10.4, 3.6],
-    wing: { rootX: 11, rootY: 1.8, rootLeadZ: 10, rootTrailZ: -22, tipX: 48, tipY: 9.8, tipLeadZ: -16, tipTrailZ: -26, kink: [33, 2.2, -9, -23] },
+    wing: { rootX: 11, rootY: 1.8, rootLeadZ: 10, rootTrailZ: -22, tipX: 48, tipY: 5.6, tipLeadZ: -16, tipTrailZ: -26, kink: [33, 2.2, -9, -23] },
     hTail: [7, 29, 3.5, -5.8, -36, -46, -51, -48],
     vTail: { twin: false, x: 0, baseY: 6.8, topY: 31, leadZ: -18, tipLeadZ: -38, tipTrailZ: -48, trailZ: -48 },
   }),
@@ -3408,7 +3459,7 @@ const airframes = {
   f4ej: makeAirframe('F-4EJ Kai', 'JASDF upgraded Phantom · Drop tanks · Upturned wingtips · Anhedral tail', ['#8a9299', '#bcc3c9', '#566069', '#344c59'], {
     body: [60, -48, 10.2], intake: 21, engines: [-6.5, 6.5], intakeStyle: 'sideBox', intakeSpread: 1.65, tandem: true, tanks: true, nozzleZ: -38,
     spine: [-6, -44, 10.4, 3.6],
-    wing: { rootX: 11, rootY: 1.8, rootLeadZ: 10, rootTrailZ: -22, tipX: 48, tipY: 9.8, tipLeadZ: -16, tipTrailZ: -26, kink: [33, 2.2, -9, -23] },
+    wing: { rootX: 11, rootY: 1.8, rootLeadZ: 10, rootTrailZ: -22, tipX: 48, tipY: 5.6, tipLeadZ: -16, tipTrailZ: -26, kink: [33, 2.2, -9, -23] },
     hTail: [7, 29, 3.5, -5.8, -36, -46, -51, -48],
     vTail: { twin: false, x: 0, baseY: 6.8, topY: 31, leadZ: -18, tipLeadZ: -38, tipTrailZ: -48, trailZ: -48 },
   }),
@@ -3555,7 +3606,7 @@ const airframes = {
   f4f: makeAirframe('F-4F Phantom', 'Luftwaffe agile Phantom · Drop tanks · Upturned wingtips · Anhedral tail', ['#747c78', '#a0a8a3', '#4e5652', '#344c57'], {
     body: [60, -48, 10.2], intake: 21, engines: [-6.5, 6.5], intakeStyle: 'sideBox', intakeSpread: 1.65, tandem: true, tanks: true, nozzleZ: -38,
     spine: [-6, -44, 10.4, 3.6],
-    wing: { rootX: 11, rootY: 1.8, rootLeadZ: 10, rootTrailZ: -22, tipX: 48, tipY: 9.8, tipLeadZ: -16, tipTrailZ: -26, kink: [33, 2.2, -9, -23] },
+    wing: { rootX: 11, rootY: 1.8, rootLeadZ: 10, rootTrailZ: -22, tipX: 48, tipY: 5.6, tipLeadZ: -16, tipTrailZ: -26, kink: [33, 2.2, -9, -23] },
     hTail: [7, 29, 3.5, -5.8, -36, -46, -51, -48],
     vTail: { twin: false, x: 0, baseY: 6.8, topY: 31, leadZ: -18, tipLeadZ: -38, tipTrailZ: -48, trailZ: -48 },
   }),
@@ -3576,8 +3627,7 @@ const airframes = {
   }),
   su57: makeAirframe('Su-57 Felon', 'Wide stealth lifting body · Short canted twin tails · 3D thrust vectoring', ['#dce4ea', '#eef3f7', '#8998a3', '#364d59'], {
     body: [66, -46, 11.8], intake: 22, engines: [-13, 13], intakeStyle: 'underslung', flatBody: true, wideNacelle: true, droopNose: true, stinger: true,
-    lerx: [36, 23, 19],
-    wing: { rootX: 15, rootY: 4.0, rootLeadZ: 18, rootTrailZ: -25, tipX: 58, tipY: 3.6, tipLeadZ: -12, tipTrailZ: -27 },
+    wing: { rootX: 14.5, rootY: 4.0, rootLeadZ: 24, rootTrailZ: -25, tipX: 58, tipY: 3.6, tipLeadZ: -12, tipTrailZ: -27 },
     hTail: [16, 40, 3.8, 3.6, -28, -38, -47, -45],
     vTail: { twin: true, x: 16, cant: 8.5, baseY: 5.2, topY: 22.5, leadZ: -20, tipLeadZ: -33, tipTrailZ: -41, trailZ: -41 },
   }),
@@ -4097,11 +4147,26 @@ const gearSpecs = {
   // Per-plane gun port positions (local model coordinates before span scaling) — iconic 3+3 nose holes on Sabres, wing guns on WWII props, rotary ports on jets!
   function buildGunPorts(id, model) {
     const prof = model.profile;
-    const [nose] = prof.body;
+    const [nose, , radius] = prof.body;
     const w = prof.wing;
-    const wx = frac => w.rootX + (w.tipX - w.rootX) * frac;
-    const wy = frac => w.rootY + (w.tipY - w.rootY) * frac;
-    const wz = frac => w.rootLeadZ + (w.tipLeadZ - w.rootLeadZ) * frac;
+    const rootX = Math.min(w.rootX, radius * 0.62);
+    const wingLeadAt = frac => {
+      const x = rootX + (w.tipX - rootX) * frac;
+      if (w.kink) {
+        const [kx, ky, klz] = w.kink;
+        if (x <= kx) {
+          const u = (x - rootX) / Math.max(0.01, kx - rootX);
+          return [x, w.rootY + (ky - w.rootY) * u, w.rootLeadZ + (klz - w.rootLeadZ) * u];
+        }
+        const u = (x - kx) / Math.max(0.01, w.tipX - kx);
+        return [x, ky + (w.tipY - ky) * u, klz + (w.tipLeadZ - klz) * u];
+      }
+      return [x, w.rootY + (w.tipY - w.rootY) * frac, w.rootLeadZ + (w.tipLeadZ - w.rootLeadZ) * frac];
+    };
+    const wPort = (side, frac) => {
+      const [x, y, z] = wingLeadAt(frac);
+      return [side * x, y, z];
+    };
     if (id === 'f86' || id === 'f86jp' || id === 'cl13') {
       // Iconic F-86 Sabre: 3 staggered .50 cal gun port holes on BOTH sides of the nose!
       return [
@@ -4110,10 +4175,11 @@ const gearSpecs = {
       ];
     }
     if (id === 'p51' || id === 'f4u' || id === 'p40') {
-      // 6x .50 cal M2 Browning wing-mounted ports (3 per wing leading edge)
+      // 6x .50 cal M2 Browning wing-mounted ports (3 per wing leading edge, outboard of gull bend on F4U Corsair!)
+      const fracs = id === 'f4u' ? [0.40, 0.49, 0.58] : [0.32, 0.42, 0.52];
       return [
-        [-wx(0.32), wy(0.32), wz(0.32)], [-wx(0.42), wy(0.42), wz(0.42)], [-wx(0.52), wy(0.52), wz(0.52)],
-        [ wx(0.32), wy(0.32), wz(0.32)], [ wx(0.42), wy(0.42), wz(0.42)], [ wx(0.52), wy(0.52), wz(0.52)],
+        ...fracs.map(f => wPort(-1, f)),
+        ...fracs.map(f => wPort(1, f)),
       ];
     }
     if (id === 'me262') {
@@ -4130,7 +4196,7 @@ const gearSpecs = {
     }
     if (prof.prop) {
       // Twin wing-root / cowling guns (Zero, Yak-3, Bf 109, Fw 190, J 22)
-      return [[-wx(0.24), wy(0.24), wz(0.24)], [wx(0.24), wy(0.24), wz(0.24)], [-2.6, 6.2, nose - 12], [2.6, 6.2, nose - 12]];
+      return [wPort(-1, 0.24), wPort(1, 0.24), [-2.6, 6.2, nose - 12], [2.6, 6.2, nose - 12]];
     }
     if (id === 'f4' || id === 'f4ej' || id === 'f4f') {
       // M61A1 Vulcan chin gun fairing right under the nose
@@ -4166,13 +4232,36 @@ const gearSpecs = {
     for (const [rawX, rawY, rawZ] of ports) {
       const wingMounted = isWingPort(rawX, rawZ);
       if (wingMounted) {
-        // Wing leading-edge gun port flush right on the wing edge
-        const gx = rawX * xScale, gy = rawY, gz = rawZ + 0.18;
+        // Wing leading-edge gun port conformed flush onto the exact wing leading edge (including kinked gull wings!)
+        const w = model.profile?.wing;
+        const side = rawX < 0 ? -1 : 1;
+        const absX = Math.abs(rawX);
+        let dzDx = 0, dyDx = 0;
+        if (w) {
+          const rootX = Math.min(w.rootX, (model.profile?.body?.[2] ?? 9) * 0.62);
+          if (w.kink && absX > w.kink[0]) {
+            const dx = Math.max(1, w.tipX - w.kink[0]);
+            dzDx = (w.tipLeadZ - w.kink[2]) / dx;
+            dyDx = (w.tipY - w.kink[1]) / dx;
+          } else if (w.kink) {
+            const dx = Math.max(1, w.kink[0] - rootX);
+            dzDx = (w.kink[2] - w.rootLeadZ) / dx;
+            dyDx = (w.kink[1] - w.rootY) / dx;
+          } else {
+            const dx = Math.max(1, w.tipX - rootX);
+            dzDx = (w.tipLeadZ - w.rootLeadZ) / dx;
+            dyDx = (w.tipY - w.rootY) / dx;
+          }
+        }
+        const gx = rawX * xScale, gy = rawY, gz = rawZ + 0.08;
         model.gunPorts.push([gx, gy, gz]);
-        const r = 0.68, sides = 8, holeIdx = [];
+        const r = 0.56, sides = 8, holeIdx = [];
         for (let i = 0; i < sides; i++) {
           const a = i * Math.PI * 2 / sides;
-          model.mesh.push([gx + Math.cos(a) * r, gy + Math.sin(a) * r * 0.72, gz]);
+          const offX = Math.cos(a) * r;
+          const offY = Math.sin(a) * r * 0.64;
+          const rawOffX = offX / Math.max(0.1, xScale);
+          model.mesh.push([gx + offX, gy + offY + rawOffX * side * dyDx, gz + rawOffX * side * dzDx]);
           holeIdx.push(model.mesh.length - 1);
         }
         model.faces.push([holeIdx, 4, rawX < 0 ? 'leftWing' : 'rightWing', 'gunport', false, '#111417']);
@@ -4730,84 +4819,169 @@ function heatExhaust(modelPoint, model, actor) {
   }
 }
 
-function drawGear(actor, modelPoint, model) {
+function drawGear(actor, modelPoint, model, surface = ctx, projectFn = project, cameraSpace = true) {
   const deploy = actor.gearDeploy ?? 0;
-  if (deploy < 0.04) return;
-  const compress = (actor.gearCompression ?? 0) * 2.6;
+  if (deploy < 0.03) return;
+  // Realistic mechanical sequencing: bay doors open first, then full-size struts & wheels pivot rigidly out (never shrinking!)
+  const doorOpen = clamp(deploy * 2.2, 0, 1);
+  const doorSmooth = doorOpen * doorOpen * (3 - 2 * doorOpen);
+  const swingRaw = clamp((deploy - 0.1) / 0.9, 0, 1);
+  const swing = swingRaw * swingRaw * (3 - 2 * swingRaw);
+  const compress = (actor.gearCompression ?? 0) * 2.4 * swing;
   const faces = [];
   const pushFace = (pts, color, bias = 0, mat = 5) => {
-    const local = pts.map(modelPoint);
-    const clipped = clipGround(local);
-    if (clipped.length < 3) return;
-    faces.push({ points: clipped.map(project), color, bias, mat, depth: local.reduce((s, p) => s + p.depth, 0) / local.length });
+    if (cameraSpace) {
+      const local = pts.map(modelPoint);
+      const clipped = clipGround(local);
+      if (clipped.length < 3) return;
+      faces.push({ points: clipped.map(projectFn), color, bias, mat, depth: local.reduce((s, p) => s + p.depth, 0) / local.length });
+    } else {
+      const projected = pts.map(projectFn);
+      faces.push({ points: projected, color, bias, mat, depth: projected.reduce((s, p) => s + p.depth, 0) / projected.length });
+    }
   };
-  const strut = (x1, y1, z1, x2, y2, z2, r, color) => {
-    pushFace([[x1 - r, y1, z1], [x1 + r, y1, z1], [x2 + r, y2, z2], [x2 - r, y2, z2]], color, 0, 5);
-    pushFace([[x1, y1, z1 - r], [x1, y1, z1 + r], [x2, y2, z2 + r], [x2, y2, z2 - r]], color, 0, 5);
+  // Rigid-body rotation helpers so struts & tires keep exact real size while folding into wheel wells
+  const rotX = (pt, pivot, ang) => {
+    const dy = pt[1] - pivot[1], dz = pt[2] - pivot[2];
+    const c = Math.cos(ang), s = Math.sin(ang);
+    return [pt[0], pivot[1] + dy * c - dz * s, pivot[2] + dy * s + dz * c];
   };
-  // Smooth 16-sided round rubber tire with metallic alloy hub & sidewall bevel
-  const wheel = (cx, cy, cz, radius, widthW) => {
+  const rotZ = (pt, pivot, ang) => {
+    const dx = pt[0] - pivot[0], dy = pt[1] - pivot[1];
+    const c = Math.cos(ang), s = Math.sin(ang);
+    return [pivot[0] + dx * c - dy * s, pivot[1] + dx * s + dy * c, pt[2]];
+  };
+  // Sleek 6-sided cylindrical hydraulic oleo strut (far cleaner than flat cross-plates)
+  const strut = (p1, p2, r, color, xform) => {
+    const a = xform(p1), b = xform(p2);
+    const vx = b[0] - a[0], vy = b[1] - a[1], vz = b[2] - a[2];
+    const len = Math.hypot(vx, vy, vz);
+    if (len < 0.05) return;
+    const ux = vx / len, uy = vy / len, uz = vz / len;
+    const ref = Math.abs(uy) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    let tx = uy * ref[2] - uz * ref[1], ty = uz * ref[0] - ux * ref[2], tz = ux * ref[1] - uy * ref[0];
+    const tl = Math.hypot(tx, ty, tz) || 1;
+    tx /= tl; ty /= tl; tz /= tl;
+    const bx = uy * tz - uz * ty, by = uz * tx - ux * tz, bz = ux * ty - uy * tx;
+    const sides = 6;
+    const ringA = [], ringB = [];
+    for (let i = 0; i < sides; i++) {
+      const ang = i * Math.PI * 2 / sides;
+      const ca = Math.cos(ang) * r, sa = Math.sin(ang) * r;
+      const ox = tx * ca + bx * sa, oy = ty * ca + by * sa, oz = tz * ca + bz * sa;
+      ringA.push([a[0] + ox, a[1] + oy, a[2] + oz]);
+      ringB.push([b[0] + ox, b[1] + oy, b[2] + oz]);
+    }
+    for (let i = 0; i < sides; i++) {
+      const j = (i + 1) % sides;
+      pushFace([ringA[i], ringA[j], ringB[j], ringB[i]], color, 0, 5);
+    }
+  };
+  // Slim, accurate 16-sided aircraft rubber tire with machined alloy hub & brake assembly (never shrinks!)
+  const wheel = (cx, cy, cz, radius, widthW, xform) => {
     const sides = 16;
     const left = [], right = [];
     for (let i = 0; i < sides; i++) {
       const a = i * Math.PI * 2 / sides;
-      left.push([cx - widthW, cy + Math.sin(a) * radius, cz + Math.cos(a) * radius]);
-      right.push([cx + widthW, cy + Math.sin(a) * radius, cz + Math.cos(a) * radius]);
+      left.push(xform([cx - widthW, cy + Math.sin(a) * radius, cz + Math.cos(a) * radius]));
+      right.push(xform([cx + widthW, cy + Math.sin(a) * radius, cz + Math.cos(a) * radius]));
     }
-    pushFace(left, '#202326', 0, 3); pushFace(right, '#202326', 0, 3);
+    pushFace(left, '#1e2124', 0, 3); pushFace(right, '#1e2124', 0, 3);
     for (let i = 0; i < sides; i++) {
       const j = (i + 1) % sides;
-      pushFace([left[i], left[j], right[j], right[i]], i % 2 ? '#16181a' : '#1d2023', 0, 3);
+      pushFace([left[i], left[j], right[j], right[i]], i % 2 ? '#151719' : '#1b1e21', 0, 3);
     }
     const rimSides = 12;
     for (const sideDir of [-1, 1]) {
       const hub = Array.from({ length: rimSides }, (_, i) => {
         const a = i * Math.PI * 2 / rimSides;
-        return [cx + sideDir * (widthW + 0.14), cy + Math.sin(a) * radius * 0.48, cz + Math.cos(a) * radius * 0.48];
+        return xform([cx + sideDir * (widthW + 0.08), cy + Math.sin(a) * radius * 0.52, cz + Math.cos(a) * radius * 0.52]);
       });
-      pushFace(hub, '#bcc3c7', 0.05, 5);
+      pushFace(hub, '#c4cbd0', 0.05, 5);
       const cap = Array.from({ length: 8 }, (_, i) => {
         const a = i * Math.PI / 4;
-        return [cx + sideDir * (widthW + 0.22), cy + Math.sin(a) * radius * 0.22, cz + Math.cos(a) * radius * 0.22];
+        return xform([cx + sideDir * (widthW + 0.14), cy + Math.sin(a) * radius * 0.24, cz + Math.cos(a) * radius * 0.24]);
       });
-      pushFace(cap, '#596166', 0.08, 5);
+      pushFace(cap, '#4c5459', 0.08, 5);
     }
   };
-  const baseDrop = model.gear.drop ?? 11.4;
-  const baseNoseDrop = model.gear.noseDrop ?? baseDrop;
-  const drop = Math.max(2, baseDrop * deploy - compress);
-  const midDrop = drop * 0.58;
-  const noseDrop = Math.max(2, baseNoseDrop * deploy - compress);
-  const midNoseDrop = noseDrop * 0.58;
+  const baseDrop = Math.max(4.5, (model.gear.drop ?? 11.4) - compress);
+  const baseNoseDrop = Math.max(4.5, (model.gear.noseDrop ?? baseDrop) - compress);
+  const midDrop = baseDrop * 0.58;
+  const midNoseDrop = baseNoseDrop * 0.58;
   const [nx, , nz] = model.gear.nose;
   const mx = model.gear.mainX, mz = model.gear.mainZ;
-  const wheelR = model.gear.wheelR ?? 3.05;
-  const noseWheelR = model.gear.noseWheelR ?? 2.35;
+  const wheelR = (model.gear.wheelR ?? 3.05) * 0.88;
+  const noseWheelR = (model.gear.noseWheelR ?? 2.35) * 0.86;
+  const skinColor = model.base?.[2] ?? '#5a6368';
+
   if (model.gear.taildragger) {
-    // WWII taildragger: compact steerable rear tailwheel under the tailcone
-    const tailDrop = Math.max(1.2, 4.2 * deploy - compress * 0.35);
-    strut(nx, 1.2, nz, nx, -tailDrop, nz - 0.8 * deploy, 0.45, '#9ea6aa');
-    wheel(nx, -tailDrop - noseWheelR * 0.7 * deploy, nz - 0.9 * deploy, noseWheelR * deploy, 0.6);
+    // WWII taildragger: sleek steerable tailwheel that swings backward/upward without shrinking
+    if (swing > 0.04) {
+      const tailPivot = [nx, 1.0, nz];
+      const tailAng = -(1 - swing) * (Math.PI * 0.48);
+      const tailXf = p => rotX(p, tailPivot, tailAng);
+      const tailDrop = Math.max(2.6, 4.2 - compress * 0.35);
+      strut([nx, 1.0, nz], [nx, -tailDrop, nz - 0.9], 0.28, '#a6aeb3', tailXf);
+      wheel(nx, -tailDrop - noseWheelR * 0.62, nz - 1.0, noseWheelR, 0.38, tailXf);
+    }
   } else {
-    // Tricycle nose landing gear: upper housing + chrome oleo piston + scissor link + round nose wheel
-    strut(nx, 0.5, nz, nx, -midNoseDrop, nz + 0.8 * deploy, 0.85, '#c4cacd');
-    strut(nx, -midNoseDrop, nz + 0.8 * deploy, nx, -noseDrop, nz + 1.2 * deploy, 0.58, '#e3e8eb');
-    strut(nx, 0.5, nz - 4.8, nx, -midNoseDrop * 0.95, nz + 0.7 * deploy, 0.42, '#8f979b');
-    strut(nx, -midNoseDrop, nz + 0.1 * deploy, nx, -noseDrop * 0.82, nz - 0.9 * deploy, 0.26, '#757d82');
-    wheel(nx, -noseDrop - noseWheelR * 0.65 * deploy, nz + 1.2 * deploy, noseWheelR * deploy, 0.95);
-    pushFace([[nx + 1.5, 0.5, nz + 3.2], [nx + 1.5, 0.5, nz - 4.2], [nx + 1.5 + 3.2 * deploy, -2.6 * deploy, nz - 4.2], [nx + 1.5 + 3.2 * deploy, -2.6 * deploy, nz + 3.2]], '#565e61', 0, 0);
+    // Tricycle nose landing gear: swings rigidly aft into the nose bay (full-size wheel & sleek oleo strut)
+    const nosePivot = [nx, 0.7, nz];
+    const noseAng = -(1 - swing) * (Math.PI * 0.52);
+    const noseXf = p => rotX(p, nosePivot, noseAng);
+    if (swing > 0.04) {
+      strut([nx, 0.7, nz], [nx, -midNoseDrop, nz + 0.5], 0.46, '#cfd5d9', noseXf);
+      strut([nx, -midNoseDrop, nz + 0.5], [nx, -baseNoseDrop, nz + 0.8], 0.30, '#e8eef2', noseXf);
+      // Forward drag brace + torque scissor links
+      strut([nx, 0.6, nz - 4.4], [nx, -midNoseDrop * 0.88, nz + 0.45], 0.22, '#7d868c', noseXf);
+      strut([nx, -midNoseDrop, nz + 0.1], [nx, -baseNoseDrop * 0.78, nz - 0.7], 0.16, '#5c6469', noseXf);
+      strut([nx, -baseNoseDrop * 0.78, nz - 0.7], [nx, -baseNoseDrop * 0.96, nz + 0.5], 0.16, '#5c6469', noseXf);
+      // Axle fork + full-size nose tire
+      strut([nx - 0.8, -baseNoseDrop - noseWheelR * 0.55, nz + 0.85], [nx + 0.8, -baseNoseDrop - noseWheelR * 0.55, nz + 0.85], 0.20, '#8a9399', noseXf);
+      wheel(nx, -baseNoseDrop - noseWheelR * 0.55, nz + 0.85, noseWheelR, 0.52, noseXf);
+    }
+    // Hinged nose gear bay door (swings open smoothly on hinge, never stretches)
+    const noseDoorAng = doorSmooth * (Math.PI * 0.48);
+    const ndPivot = [nx + 1.35, 0.4, nz];
+    const ndPts = [
+      [nx + 1.35, 0.4, nz + 2.8],
+      [nx + 1.35, 0.4, nz - 4.4],
+      [nx + 1.35 - 2.6, 0.4, nz - 4.4],
+      [nx + 1.35 - 2.6, 0.4, nz + 2.8],
+    ].map(p => rotZ(p, ndPivot, noseDoorAng));
+    pushFace(ndPts, skinColor, 0, 0);
   }
-  // Main landing gear (left & right): oleo strut + chrome piston + torque links + round tires + doors
+
+  // Main landing gear (left & right): rigid inward-folding oleo struts, drag braces, torque links & slim realistic tires
   for (const side of [-1, 1]) {
     const gx = side * mx;
-    strut(gx * 0.72, 1.2, mz, gx * 0.92, -midDrop, mz, 1.0, '#c4cacd');
-    strut(gx * 0.92, -midDrop, mz, gx, -drop, mz, 0.68, '#e3e8eb');
-    strut(gx * 0.45, 1.2, mz + 4.4, gx * 0.92, -midDrop, mz, 0.48, '#8f979b');
-    strut(gx * 0.95, -midDrop, mz - 0.6, gx, -drop * 0.85, mz - 1.6, 0.28, '#757d82');
-    wheel(gx + side * 0.6, -drop - wheelR * 0.62 * deploy, mz, wheelR * deploy, 1.35);
-    pushFace([[gx * 0.72, 1.0, mz + 4.8], [gx * 0.72, 1.0, mz - 4.8], [gx * 0.72 + side * 3.9 * deploy, -2.9 * deploy, mz - 4.8], [gx * 0.72 + side * 3.9 * deploy, -2.9 * deploy, mz + 4.8]], '#565e61', 0, 0);
+    const pivot = [gx * 0.76, 1.0, mz];
+    const foldAng = side * (1 - swing) * (Math.PI * 0.53);
+    const mainXf = p => rotZ(p, pivot, foldAng);
+    if (swing > 0.04) {
+      strut([gx * 0.76, 1.0, mz], [gx * 0.94, -midDrop, mz], 0.54, '#cfd5d9', mainXf);
+      strut([gx * 0.94, -midDrop, mz], [gx, -baseDrop, mz], 0.36, '#e8eef2', mainXf);
+      // Angled retraction actuator / side brace & torque links
+      strut([gx * 0.48, 1.0, mz + 3.8], [gx * 0.92, -midDrop * 0.92, mz], 0.25, '#7d868c', mainXf);
+      strut([gx * 0.95, -midDrop, mz - 0.35], [gx, -baseDrop * 0.78, mz - 1.25], 0.17, '#5c6469', mainXf);
+      strut([gx, -baseDrop * 0.78, mz - 1.25], [gx, -baseDrop * 0.96, mz - 0.2], 0.17, '#5c6469', mainXf);
+      // Short axle stub + full-size main wheel
+      strut([gx, -baseDrop - wheelR * 0.52, mz], [gx + side * 0.85, -baseDrop - wheelR * 0.52, mz], 0.24, '#8a9399', mainXf);
+      wheel(gx + side * 0.65, -baseDrop - wheelR * 0.52, mz, wheelR, 0.72, mainXf);
+    }
+    // Hinged main gear bay door
+    const doorPivot = [gx * 0.74, 0.85, mz];
+    const doorAng = -side * doorSmooth * (Math.PI * 0.48);
+    const dPts = [
+      [gx * 0.74, 0.85, mz + 4.2],
+      [gx * 0.74, 0.85, mz - 4.2],
+      [gx * 0.74 - side * 3.2, 0.85, mz - 4.2],
+      [gx * 0.74 - side * 3.2, 0.85, mz + 4.2],
+    ].map(p => rotZ(p, doorPivot, doorAng));
+    pushFace(dPts, skinColor, 0, 0);
   }
-  drawFaces(faces);
+  drawFaces(faces, surface);
 }
 
 function drawPropeller(actor, modelPoint, model) {
@@ -5135,6 +5309,183 @@ function drawHangar(dt) {
   drawInsignia(aircraftInfo[previewJet].nation, (x, y) => ({ x: 39 * scaleUI + x * 15 * scaleUI, y: h - 33 * scaleUI + y * 15 * scaleUI }), preview);
 }
 
+let menuHangarTime = 0;
+function drawMenuHangar(dt) {
+  if (!menuHangarCtx || !ui.menuHangarCanvas) return;
+  menuHangarTime += dt;
+  const rect = ui.menuHangarCanvas.getBoundingClientRect?.();
+  if (rect && rect.width > 80 && rect.height > 80) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cw = Math.round(rect.width * dpr), ch = Math.round(rect.height * dpr);
+    if (ui.menuHangarCanvas.width !== cw || ui.menuHangarCanvas.height !== ch) {
+      ui.menuHangarCanvas.width = cw;
+      ui.menuHangarCanvas.height = ch;
+    }
+  }
+  const c = menuHangarCtx;
+  const { width: w, height: h } = ui.menuHangarCanvas;
+  const s = Math.min(w / 960, h / 640);
+  c.clearRect(0, 0, w, h);
+
+  // Open hangar doorway sky & distant runway backdrop
+  const sky = c.createLinearGradient(0, 0, 0, h * 0.68);
+  sky.addColorStop(0, '#2e5575');
+  sky.addColorStop(0.55, '#6d99b8');
+  sky.addColorStop(1, '#c9d7d4');
+  c.fillStyle = sky;
+  c.fillRect(0, 0, w, h * 0.68);
+
+  // Distant airfield horizon outside the hangar doors
+  c.fillStyle = '#4e634b';
+  c.fillRect(0, h * 0.60, w, h * 0.12);
+  c.fillStyle = '#6c7375';
+  c.fillRect(0, h * 0.65, w, h * 0.05);
+
+  // Concrete hangar floor
+  const floorY = h * 0.67;
+  const floor = c.createLinearGradient(0, floorY, 0, h);
+  floor.addColorStop(0, '#3a4247');
+  floor.addColorStop(0.45, '#2b3237');
+  floor.addColorStop(1, '#1c2226');
+  c.fillStyle = floor;
+  c.fillRect(0, floorY, w, h - floorY);
+
+  // Pitched aircraft hangar bay silhouette (walls, pitched roof & structural steel trusses)
+  const bayL = w * 0.08, bayR = w * 0.94, wallTop = h * 0.27, peakX = w * 0.51, peakY = h * 0.07;
+  const innerL = w * 0.19, innerR = w * 0.83, innerTop = h * 0.36, innerPeakY = h * 0.20;
+
+  // Outer hangar shell framing (dark military steel)
+  c.fillStyle = '#182026';
+  c.beginPath();
+  c.moveTo(0, 0); c.lineTo(w, 0); c.lineTo(w, h); c.lineTo(bayR, h);
+  c.lineTo(bayR, wallTop); c.lineTo(peakX, peakY); c.lineTo(bayL, wallTop);
+  c.lineTo(bayL, h); c.lineTo(0, h); c.closePath();
+  c.fill();
+
+  // Left & right angled interior hangar walls with corrugated ribbing
+  const leftWall = c.createLinearGradient(bayL, 0, innerL, 0);
+  leftWall.addColorStop(0, '#222c33'); leftWall.addColorStop(1, '#313d45');
+  c.fillStyle = leftWall;
+  c.beginPath();
+  c.moveTo(bayL, h * 0.88); c.lineTo(bayL, wallTop); c.lineTo(innerL, innerTop); c.lineTo(innerL, floorY); c.closePath();
+  c.fill();
+
+  const rightWall = c.createLinearGradient(bayR, 0, innerR, 0);
+  rightWall.addColorStop(0, '#1d262c'); rightWall.addColorStop(1, '#2c373f');
+  c.fillStyle = rightWall;
+  c.beginPath();
+  c.moveTo(bayR, h * 0.88); c.lineTo(bayR, wallTop); c.lineTo(innerR, innerTop); c.lineTo(innerR, floorY); c.closePath();
+  c.fill();
+
+  // Pitched hangar ceiling interior panels
+  c.fillStyle = '#1c242b';
+  c.beginPath();
+  c.moveTo(bayL, wallTop); c.lineTo(peakX, peakY); c.lineTo(innerL + (innerR - innerL) * 0.5, innerPeakY); c.lineTo(innerL, innerTop); c.closePath();
+  c.fill();
+  c.fillStyle = '#161e24';
+  c.beginPath();
+  c.moveTo(bayR, wallTop); c.lineTo(peakX, peakY); c.lineTo(innerL + (innerR - innerL) * 0.5, innerPeakY); c.lineTo(innerR, innerTop); c.closePath();
+  c.fill();
+
+  // Steel roof truss beams & side stanchions
+  c.strokeStyle = '#3f4e58';
+  c.lineWidth = Math.max(1.5, 3 * s);
+  for (let i = 0; i <= 4; i++) {
+    const t = i / 4;
+    const lx = bayL + (innerL - bayL) * t, rx = bayR + (innerR - bayR) * t;
+    const ty = wallTop + (innerTop - wallTop) * t, py = peakY + (innerPeakY - peakY) * t;
+    const by = h * 0.88 + (floorY - h * 0.88) * t;
+    c.beginPath();
+    c.moveTo(lx, by); c.lineTo(lx, ty); c.lineTo(peakX, py); c.lineTo(rx, ty); c.lineTo(rx, by);
+    c.stroke();
+  }
+
+  // Warm overhead hangar bay spotlight cones
+  for (const fx of [0.36, 0.51, 0.66]) {
+    const lx = w * fx, ly = peakY + (wallTop - peakY) * Math.abs(fx - 0.51) * 2 + 16 * s;
+    const glow = c.createRadialGradient(lx, ly, 2 * s, lx, ly + h * 0.34, h * 0.42);
+    glow.addColorStop(0, 'rgba(255,244,210,0.34)');
+    glow.addColorStop(0.35, 'rgba(200,228,240,0.09)');
+    glow.addColorStop(1, 'rgba(200,228,240,0)');
+    c.fillStyle = glow;
+    c.beginPath();
+    c.moveTo(lx - 18 * s, ly); c.lineTo(lx + 18 * s, ly);
+    c.lineTo(lx + 170 * s, h * 0.92); c.lineTo(lx - 170 * s, h * 0.92);
+    c.closePath();
+    c.fill();
+    c.fillStyle = '#fff5d6';
+    c.fillRect(lx - 14 * s, ly - 3 * s, 28 * s, 5 * s);
+  }
+
+  // Painted yellow hangar parking guide lines on the concrete floor
+  c.strokeStyle = 'rgba(232,196,74,0.58)';
+  c.lineWidth = Math.max(1.5, 2.5 * s);
+  c.beginPath();
+  c.moveTo(innerL + 20 * s, floorY + 8 * s); c.lineTo(bayL + 46 * s, h * 0.95);
+  c.moveTo(innerR - 20 * s, floorY + 8 * s); c.lineTo(bayR - 46 * s, h * 0.95);
+  c.stroke();
+
+  // Current equipped 3D plane FACING the player (front 3/4 view) and standing on its deployed landing gear!
+  const model = airframes[selectedJet];
+  const paint = liveries[selectedJet] || defaultLivery;
+  const angle = Math.PI + 0.54 + Math.sin(menuHangarTime * 0.40) * 0.15;
+  const sin = Math.sin(angle), cos = Math.cos(angle);
+  const groundPitch = model.gear?.taildragger ? 0.14 : 0;
+  const sp = Math.sin(groundPitch), cp = Math.cos(groundPitch);
+  const wheelR = (model.gear?.wheelR ?? 3.05) * 0.88;
+  const drop = Math.max(4.5, (model.gear?.drop ?? 11.4) - 0.12 * 2.4);
+  const tireBottomY = -(drop + wheelR * 1.52);
+  const cx = w * 0.53;
+  const floorStandY = h * 0.80;
+  const camScale = Math.min(w / 430, h / 290);
+  const baseZoom = (510 * camScale) / 250;
+  const cy = floorStandY + tireBottomY * baseZoom;
+  const projectMenu = ([x, y, z]) => {
+    // Optional nose-up ground attitude for WWII taildraggers
+    const py = y * cp + z * sp;
+    const pz = z * cp - y * sp;
+    const rz = pz * cos - x * sin;
+    const depth = 250 + rz * 0.80;
+    const zoom = (510 * camScale) / depth;
+    return { x: cx + (x * cos + pz * sin) * zoom, y: cy - (py + rz * 0.22) * zoom, depth };
+  };
+
+  // Soft cast floor shadow directly beneath the parked aircraft's tires
+  const sh = c.createRadialGradient(cx, floorStandY + 4 * s, 10 * s, cx, floorStandY + 4 * s, 210 * s);
+  sh.addColorStop(0, 'rgba(5,8,12,0.74)');
+  sh.addColorStop(0.55, 'rgba(5,8,12,0.32)');
+  sh.addColorStop(1, 'rgba(5,8,12,0)');
+  c.fillStyle = sh;
+  c.beginPath();
+  c.ellipse(cx, floorStandY + 4 * s, 225 * s, 38 * s, 0, 0, Math.PI * 2);
+  c.fill();
+
+  const vertices = model.mesh.map(projectMenu);
+  // Draw deployed landing gear first so fuselage/wings sit naturally on top of the struts
+  drawGear({ gearDeploy: 1, gearCompression: 0.12 }, null, model, c, projectMenu, false);
+  const menuMissiles = statsFor(selectedJet).missiles;
+  if (menuMissiles > 0) drawMountedMissiles(menuMissiles, projectMenu, model, c, false, null);
+  drawMesh(model, vertices, c, null, paint, false, aircraftInfo[selectedJet].nation);
+  // Nose is facing the player, so draw parked/idle propeller in front of the nose!
+  if (model.prop && model.propPoint) {
+    const [px, py, pz] = model.propPoint;
+    const r = 14;
+    const spin = menuHangarTime * 2.2;
+    const blades = model.propBlades ?? 3;
+    for (let b = 0; b < blades; b++) {
+      const a = spin + b * Math.PI * 2 / blades;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const nx = -sa * 1.1, ny = ca * 1.1;
+      polygon([
+        projectMenu([px + nx * 0.5, py + ny * 0.5, pz]),
+        projectMenu([px - nx * 0.5, py - ny * 0.5, pz]),
+        projectMenu([px + ca * r - nx, py + sa * r - ny, pz]),
+        projectMenu([px + ca * r + nx, py + sa * r + ny, pz]),
+      ], '#222629', c);
+    }
+  }
+}
+
 const fieldColors = ['#687b51', '#888e63', '#a29869', '#788b59', '#526e4a', '#879465'];
 const terrainCell = 360;
 const sectorSize = 6400;
@@ -5153,7 +5504,7 @@ function sectorSite(x, z) {
   }
   const code = Math.abs((x + mapSeed) * 37 + (z - mapSeed) * 71 + x * z * 11 + mapSeed * 17);
   const base = code % 4 === 3;
-  const allied = base && ((code >> 2) % 3 === 0);
+  const allied = base && (diffCfg().freeFlight || (code >> 2) % 3 === 0);
   return { x: x * sectorSize + 1450 + code % 3000, z: z * sectorSize + 2550 + code % 1700,
     base, allied, seed: code, name: base ? (allied ? 'ALLIED AIRBASE' : 'ENEMY AIRBASE') : (currentMap.id === 'city' ? 'DOWNTOWN' : 'TOWN') };
 }
@@ -5356,6 +5707,7 @@ function damageStructure(obj, damage, impactPoint, byPlayer = true) {
 }
 
 function updateGroundFire(dt) {
+  if (diffCfg().freeFlight) return;
   groundFire -= dt;
   if (groundFire <= 0) {
     const base = nearestBase(player, 1050, false);
@@ -6785,7 +7137,23 @@ document.addEventListener('keyup', event => {
 });
 window.addEventListener('blur', () => { if (mode === 'playing') changeMode('paused'); });
 ui.pause.onclick = () => { ui.pause.blur(); togglePause(); };
-ui.action.onclick = () => { if (mode !== 'paused') reset(true); changeMode('playing'); };
+ui.action.onclick = () => {
+  if (mode === 'menu') { changeMode('difficulty'); ui.diffNormal?.focus(); return; }
+  if (mode !== 'paused') reset(true);
+  changeMode('playing');
+};
+const startWithDifficulty = level => {
+  selectedDifficulty = level;
+  reset(true);
+  changeMode('playing');
+};
+if (ui.diffEasy) ui.diffEasy.onclick = () => startWithDifficulty('easy');
+if (ui.diffNormal) ui.diffNormal.onclick = () => startWithDifficulty('normal');
+if (ui.diffHard) ui.diffHard.onclick = () => startWithDifficulty('hard');
+if (ui.diffInsane) ui.diffInsane.onclick = () => startWithDifficulty('insane');
+if (ui.diffFlight) ui.diffFlight.onclick = () => startWithDifficulty('flight');
+if (ui.diffBack) ui.diffBack.onclick = () => changeMode('menu');
+if (ui.mainMenuBtn) ui.mainMenuBtn.onclick = () => changeMode('menu');
 
 function renderTechTree() {
   const rows = techTrees[ui.nation.value].map((ids, index) => {
@@ -6883,9 +7251,21 @@ function closeSettings() {
   ui.settingsBtn?.focus();
 }
 
+function setSettingsTab(tab) {
+  const showControls = tab === 'controls';
+  if (ui.settingsGeneralPane) ui.settingsGeneralPane.hidden = showControls;
+  if (ui.settingsControlsPane) ui.settingsControlsPane.hidden = !showControls;
+  if (ui.settingsTabGeneral) ui.settingsTabGeneral.setAttribute('aria-pressed', String(!showControls));
+  if (ui.settingsTabControls) ui.settingsTabControls.setAttribute('aria-pressed', String(showControls));
+}
+
+if (ui.settingsTabGeneral) ui.settingsTabGeneral.onclick = () => setSettingsTab('general');
+if (ui.settingsTabControls) ui.settingsTabControls.onclick = () => setSettingsTab('controls');
+
 if (ui.settingsBtn) ui.settingsBtn.onclick = () => {
   settingsFrom = mode;
   applySettings();
+  setSettingsTab('general');
   changeMode('settings');
   ui.setQuality?.focus();
 };
@@ -6987,7 +7367,9 @@ function frame(now) {
     else if (ejection) updateEjection(dt);
   } else if (mode === 'ejecting') updateEjection(dt);
   updateAudio(dt);
-  if (mode === 'hangar') drawHangar(dt); else draw();
+  if (mode === 'hangar') drawHangar(dt);
+  else if (mode === 'menu') drawMenuHangar(dt);
+  else draw();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

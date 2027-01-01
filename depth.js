@@ -55,26 +55,45 @@ const renderDepth = (() => {
       float alpha = vColor.a;
 
       if (vMat < 0.5) {
-        // 0: Smooth realistic military aerospace satin-matte finish (no blocky pixel noise)
-        vec2 p = vUv * vec2(0.085, 0.085);
+        // 0: Smooth realistic military aerospace finish with panel seams, rivets, dust, grime & weathering
+        vec2 p = vUv * vec2(0.088, 0.088);
         vec2 cell = fract(p);
         float panelId = hash(floor(p));
-        // Subtle weathered low-vis paint mottling across fuselage & wings
-        float weather = noise(vUv * vec2(0.09, 0.09)) * 0.075 + noise(vUv * vec2(0.24, 0.24)) * 0.035;
-        col *= 0.94 + panelId * 0.055 + weather - 0.045;
-        // Soft curved-skin satin sheen
-        float sheen = sin(cell.x * 3.14159) * sin(cell.y * 3.14159) * 0.032;
+        // Multi-scale smooth paint weathering, sun fade & mottling (zero blocky pixels)
+        float nBroad = noise(vUv * vec2(0.055, 0.055));
+        float nMid = noise(vUv * vec2(0.14, 0.14));
+        float nFine = noise(vUv * vec2(0.32, 0.32));
+        col *= 0.92 + panelId * 0.065 + nBroad * 0.07 + nMid * 0.04 - 0.055;
+        // Subtle oil-canning satin sheen across stressed aluminum/composite skin panels
+        float sheen = sin(cell.x * 3.14159) * sin(cell.y * 3.14159) * 0.036;
         col += vec3(sheen);
-        // Fine hairline panel seams (subtle, never blocky)
-        float seamX = 1.0 - smoothstep(0.0, 0.026, min(cell.x, 1.0 - cell.x));
-        float seamY = 1.0 - smoothstep(0.0, 0.026, min(cell.y, 1.0 - cell.y));
-        float seam = max(seamX, seamY);
-        col *= (1.0 - seam * 0.11);
-        // Subtle rear exhaust heat tint near nozzles
-        float aftZone = smoothstep(-20.0, -42.0, vUv.y);
-        float streak = noise(vec2(vUv.x * 0.25, vUv.y * 0.06));
-        float soot = aftZone * smoothstep(0.42, 0.82, streak) * 0.34;
-        col = mix(col, col * vec3(0.45, 0.44, 0.43), soot);
+        // Fine hairline panel seams + micro-rivet darkening along panel borders
+        float distX = min(cell.x, 1.0 - cell.x);
+        float distY = min(cell.y, 1.0 - cell.y);
+        float seam = max(1.0 - smoothstep(0.0, 0.028, distX), 1.0 - smoothstep(0.0, 0.028, distY));
+        float rivetLine = max(
+          (1.0 - smoothstep(0.025, 0.055, abs(distX - 0.05))) * smoothstep(0.55, 0.9, sin(cell.y * 44.0) * 0.5 + 0.5),
+          (1.0 - smoothstep(0.025, 0.055, abs(distY - 0.05))) * smoothstep(0.55, 0.9, sin(cell.x * 44.0) * 0.5 + 0.5)
+        );
+        col *= (1.0 - seam * 0.15 - rivetLine * 0.055);
+        // Grime & hydraulic oil streaks flowing aft along airflow + crevice dirt near panel seams
+        float airflowStreak = noise(vec2(vUv.x * 0.34, vUv.y * 0.045));
+        float grimeBand = smoothstep(0.52, 0.86, airflowStreak) * (0.45 + 0.55 * nFine);
+        float seamDirt = max(1.0 - smoothstep(0.0, 0.12, distX), 1.0 - smoothstep(0.0, 0.12, distY)) * (0.35 + 0.65 * nMid);
+        vec3 grimeTint = vec3(0.24, 0.22, 0.19);
+        col = mix(col, col * grimeTint + grimeTint * 0.14, clamp(grimeBand * 0.16 + seamDirt * 0.14, 0.0, 0.28));
+        // Subtle warm airborne dust & faded chalky weathering patches
+        float dustMask = smoothstep(0.54, 0.88, noise(vUv * vec2(0.075, 0.095) + vec2(4.2, 1.7))) * (0.5 + 0.5 * nFine);
+        col = mix(col, mix(col, vec3(0.62, 0.58, 0.50), 0.38), dustMask * 0.17);
+        // Subtle chipped metallic edge wear near forward/outer panel edges
+        float chipNoise = noise(vUv * vec2(0.42, 0.42));
+        float leadingWear = smoothstep(14.0, 34.0, vUv.y) * smoothstep(0.68, 0.88, chipNoise) * 0.18;
+        col = mix(col, vec3(0.76, 0.78, 0.80), leadingWear);
+        // Rich dark exhaust soot & heat discoloration streaks near rear engine bay/nozzles
+        float aftZone = smoothstep(-16.0, -42.0, vUv.y);
+        float streak = noise(vec2(vUv.x * 0.28, vUv.y * 0.055));
+        float soot = aftZone * smoothstep(0.36, 0.80, streak) * 0.44;
+        col = mix(col, col * vec3(0.34, 0.33, 0.32), soot);
       } else if (vMat < 1.5) {
         // 1: Sleek glossy tinted bubble canopy glass with smooth sky-reflection highlight & slim frame bow
         float diag = fract(vUv.x * 0.05 + vUv.y * 0.065);
@@ -104,10 +123,11 @@ const renderDepth = (() => {
         float masonry = (noise(vUv * 0.32) - 0.5) * 0.06;
         col = mix(col + vec3(masonry), winCol, isWindow * 0.72);
       } else if (vMat < 5.5) {
-        // 5: Smooth satin metal / hangar siding
-        float rib = sin(vUv.x * 0.95) * 0.045;
-        float wear = (noise(vUv * 0.12) - 0.5) * 0.05;
-        col *= 1.0 + rib + wear;
+        // 5: Brushed aerospace alloy / landing gear strut / weathered hangar metal
+        float rib = sin(vUv.x * 0.95) * 0.04;
+        float wear = (noise(vUv * 0.14) - 0.5) * 0.07;
+        float oil = smoothstep(0.62, 0.90, noise(vUv * 0.26)) * 0.11;
+        col *= 1.0 + rib + wear - oil;
       } else if (vMat < 6.5) {
         // 6: Smooth layered foliage & bark
         float leaf = noise(vUv * 0.22);

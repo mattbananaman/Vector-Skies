@@ -7,7 +7,8 @@
 *{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#060b14;color:#dff7ff;font:15px system-ui,sans-serif;padding:16px}main{width:min(100%,960px)}header,footer,.stats{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{margin-bottom:12px}h1{margin:0;letter-spacing:.18em;text-transform:uppercase;font-size:clamp(20px,4vw,34px)}.stats{font:700 13px ui-monospace,monospace;color:#9eeefa}.stage{position:relative;border:1px solid #3a586d;border-radius:14px;overflow:hidden;background:#0c2032}canvas{display:block;width:100%;max-height:72dvh;object-fit:contain;touch-action:none}.panel{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:#070f20bd;padding:20px}.panel[hidden]{display:none}h2{font-size:clamp(26px,6vw,58px);margin:0;text-transform:uppercase;letter-spacing:.12em}.panel p{color:#b6d2e7;max-width:32ch;margin:12px auto 20px}button{border:1px solid #70e1ef;background:#133449;color:#e8fbff;border-radius:8px;padding:9px 16px;font:700 14px system-ui;cursor:pointer}.panel button{background:#9eeefa;color:#091724;justify-self:center}footer{margin-top:12px;color:#a8becd;font-size:13px}
 .menu-actions,.airframes{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}.menu-actions button+button,.airframes button{background:#133449;color:#e8fbff}.hangar{background:radial-gradient(ellipse at 50% 45%,#223851,#091423 72%);place-content:stretch;grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:8px;overflow:auto;padding:clamp(8px,2vw,20px)}.hangar h2{font-size:clamp(18px,4vw,35px)}.hangar p{margin:0 auto;max-width:none;font:700 12px ui-monospace,monospace}.hangar canvas{width:100%;height:100%;min-height:0}.hangar .airframes button{padding:5px 9px;font-size:clamp(11px,2.2vw,14px)}.hangar .airframes button[aria-pressed=true]{background:#9eeefa;color:#091724}.hangar .menu-actions button{padding:5px 10px;font-size:13px}
 body{background:#151b1d;color:#edf0e8}h1{letter-spacing:.12em}.stats{color:#dce6d4}.stage{border-color:#68736b;border-radius:6px}.panel{background:#171e20ba}.panel p,footer{color:#cbd4ce}button,.menu-actions button+button,.airframes button{background:#343f3b;color:#f0f3ea;border-color:#849587;border-radius:4px}.panel button,.hangar .airframes button[aria-pressed=true]{background:#dde6cf;color:#263328}.hangar{background:radial-gradient(ellipse at 50% 44%,#58635f,#222b2c 73%)}button:disabled{opacity:.65}
-html,body{padding:0;margin:0;width:100%;height:100%;overflow:hidden;display:block}main{width:100vw;height:100dvh;position:fixed;inset:0}.stage{position:fixed;inset:0;width:100vw;height:100dvh;border:0;border-radius:0;box-shadow:none}#flight{position:fixed;inset:0;width:100%;height:100%;max-height:none;object-fit:fill}header{position:fixed;top:12px;left:16px;right:auto;z-index:2;margin:0;pointer-events:none;text-shadow:0 2px 6px #000d;flex-direction:column;align-items:flex-start;gap:6px}header h1{font-size:clamp(15px,1.8vw,20px);opacity:.88}.stats{justify-content:flex-start;gap:14px;font:800 clamp(16px,1.9vw,22px) ui-monospace,monospace;color:#eef7e6;background:#101a1cb8;padding:7px 14px;border-radius:6px;border:1px solid #84958766;letter-spacing:.03em}#score{color:#ffe694}#best{color:#9eeefa}#wave{color:#b8f0be}#map{color:#d2e2da;font-size:clamp(13px,1.4vw,16px)}footer{position:fixed;bottom:10px;left:14px;z-index:2;margin:0;gap:10px;background:#101a1cb0;padding:5px 10px;border-radius:4px;border:1px solid #84958755;font-size:12px}footer button{padding:4px 10px;font-size:12px}@media(max-width:600px){footer span{display:none}}
+html,body{padding:0;margin:0;width:100%;height:100%;overflow:hidden;display:block}main{width:100vw;height:100dvh;position:fixed;inset:0}.stage{position:fixed;inset:0;width:100vw;height:100dvh;border:0;border-radius:0;box-shadow:none}#flight{position:fixed;inset:0;width:100%;height:100%;max-height:none;object-fit:fill}header{position:fixed;top:12px;left:16px;right:auto;z-index:2;margin:0;pointer-events:none;text-shadow:0 2px 6px #000d;flex-direction:column;align-items:flex-start;gap:6px}
+main.menu-open header{display:none}header h1{font-size:clamp(15px,1.8vw,20px);opacity:.88}.stats{justify-content:flex-start;gap:14px;font:800 clamp(16px,1.9vw,22px) ui-monospace,monospace;color:#eef7e6;background:#101a1cb8;padding:7px 14px;border-radius:6px;border:1px solid #84958766;letter-spacing:.03em}#score{color:#ffe694}#best{color:#9eeefa}#wave{color:#b8f0be}#map{color:#d2e2da;font-size:clamp(13px,1.4vw,16px)}footer{position:fixed;bottom:10px;left:14px;z-index:2;margin:0;gap:10px;background:#101a1cb0;padding:5px 10px;border-radius:4px;border:1px solid #84958755;font-size:12px}footer button{padding:4px 10px;font-size:12px}@media(max-width:600px){footer span{display:none}}
 .panel{background:radial-gradient(ellipse at 50% 42%,#152229d4,#0b1116ec 74%);backdrop-filter:blur(6px)}
 .menu-card{background:linear-gradient(160deg,#1a262cd9,#10171be6);border:1px solid #84958766;border-radius:10px;padding:clamp(22px,3.5vw,38px) clamp(24px,4.5vw,48px);box-shadow:0 20px 60px #000a,inset 0 1px 0 #ffffff18;max-width:min(92vw,540px);margin:auto}
 .menu-eyebrow{font:700 11px ui-monospace,monospace;letter-spacing:.26em;text-transform:uppercase;color:#8ed4e6;margin-bottom:6px}
@@ -18,7 +19,47 @@ html,body{padding:0;margin:0;width:100%;height:100%;overflow:hidden;display:bloc
 .menu-card .menu-actions button{min-width:112px;padding:10px 18px;font-size:14px;letter-spacing:.04em;transition:transform .12s ease,background .15s ease,border-color .15s ease}
 .menu-card .menu-actions button:hover{transform:translateY(-1px);border-color:#b8e6d5}
 .menu-card #action{background:linear-gradient(180deg,#e4f0d5,#bfd4ab);color:#172219;border-color:#e4f0d5;box-shadow:0 4px 16px #9eeefa22}
+#panel.menu-home{display:block;padding:0;text-align:left;background:radial-gradient(ellipse at 65% 48%,#223038,#0c1217 78%);backdrop-filter:none}
+#panel.menu-home .menu-card{position:relative;width:100%;height:100%;max-width:none;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;display:grid;grid-template-columns:minmax(250px,340px) 1fr;align-items:stretch}
+#panel.menu-home .menu-left{position:relative;z-index:2;display:flex;flex-direction:column;justify-content:flex-start;padding:clamp(24px,4.5vw,52px) clamp(20px,3vw,42px);gap:14px;background:linear-gradient(90deg,#0b1116e6 68%,#0b111600 100%)}
+#panel.menu-home .menu-eyebrow{text-align:left;margin:0;color:#8ed4e6}
+#panel.menu-home h2{font-size:clamp(34px,4.6vw,60px);line-height:1.02;letter-spacing:.1em;text-align:left;margin:0}
+#panel.menu-home .menu-divider{margin:4px 0 8px;width:100%;background:linear-gradient(90deg,#9eeefa66,transparent)}
+#panel.menu-home p{margin:0 0 8px;text-align:left;max-width:28ch;font-size:13px;color:#b8c8c1}
+#panel.menu-home .menu-actions{flex-direction:column;align-items:stretch;justify-content:flex-start;gap:12px;width:min(100%,240px)}
+#panel.menu-home .menu-actions button{width:100%;text-align:left;padding:12px 20px;font-size:16px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;border-radius:8px;justify-self:stretch}
+#panel.menu-home #action{font-size:clamp(22px,2.4vw,30px);padding:16px 24px;letter-spacing:.14em;box-shadow:0 8px 28px #9eeefa2c}
+#panel.menu-home .menu-hangar-stage{position:relative;display:block;width:100%;height:100%;overflow:hidden}
+#panel.menu-home #menuHangarCanvas{width:100%;height:100%;display:block;max-height:none;object-fit:fill}
+#panel.menu-home .menu-plane-badge{position:absolute;right:clamp(16px,3vw,36px);bottom:clamp(16px,3vw,28px);background:#0c141acc;border:1px solid #84958766;border-radius:8px;padding:10px 16px;text-align:right;pointer-events:none}
+#panel.menu-home .menu-plane-badge strong{display:block;font:800 16px ui-monospace,monospace;color:#eef7e6;letter-spacing:.05em}
+#panel.menu-home .menu-plane-badge span{display:block;font:600 12px ui-monospace,monospace;color:#9eeefa;margin-top:2px}
+#panel:not(.menu-home) .menu-hangar-stage{display:none}
+#panel:not(.menu-home) .menu-left{display:contents}
+@media(max-width:740px){#panel.menu-home .menu-card{grid-template-columns:1fr;grid-template-rows:auto 1fr}#panel.menu-home .menu-left{padding:18px 20px 10px;background:linear-gradient(180deg,#0b1116ee 70%,#0b111600 100%)}#panel.menu-home .menu-actions{flex-direction:row;flex-wrap:wrap;width:100%}#panel.menu-home .menu-actions button{width:auto;flex:1 1 auto;text-align:center}}
 .settings-grid{display:grid;gap:14px;text-align:left;margin:12px 0 20px}
+.diff-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 18px}
+#difficultyPanel .diff-btn{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:13px 15px;border-radius:8px;text-align:left;justify-self:stretch;background:#0c1116;border:1px solid #84958766;color:#eef5ec;transition:transform .12s ease,border-color .15s ease,background .15s ease}
+#difficultyPanel .diff-btn:hover{transform:translateY(-2px);background:#17212a;border-color:#c8f0ff}
+#difficultyPanel .diff-btn strong{font:800 16px ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
+#difficultyPanel .diff-btn span{font:500 12px system-ui,sans-serif;color:#b8c9c2;line-height:1.35}
+#difficultyPanel .diff-btn.diff-easy strong{color:#9bf0b3}
+#difficultyPanel .diff-btn.diff-normal strong{color:#9eeefa}
+#difficultyPanel .diff-btn.diff-hard strong{color:#ffd27a}
+#difficultyPanel .diff-btn.diff-insane{background:#1c0c10;border-color:#ff7a7a88}
+#difficultyPanel .diff-btn.diff-insane:hover{background:#2d1218;border-color:#ff9b9b}
+#difficultyPanel .diff-btn.diff-insane strong{color:#ff7a7a}
+#difficultyPanel .diff-btn.diff-flight{grid-column:1/-1;background:#0e1c28;border-color:#7cc8ff88}
+#difficultyPanel .diff-btn.diff-flight:hover{background:#172e40;border-color:#a8dcff}
+#difficultyPanel .diff-btn.diff-flight strong{color:#9fd8ff}
+@media(max-width:520px){.diff-grid{grid-template-columns:1fr}}
+.settings-tabs{display:flex;justify-content:center;gap:8px;margin:0 0 12px}
+.settings-tabs button{min-width:110px;padding:7px 14px;font-size:13px;background:#222d30;color:#d6e2db;border:1px solid #84958766}
+.settings-tabs button[aria-pressed=true]{background:#dde6cf;color:#172219;border-color:#dde6cf}
+.settings-pane[hidden]{display:none}
+.controls-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px 14px;font-size:12px;color:#d8e3dc}
+.control-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid #84958724}
+.control-key{font:700 11px ui-monospace,monospace;color:#9eeefa;background:#1c292e;border:1px solid #84958755;border-radius:4px;padding:2px 6px;white-space:nowrap}
 .settings-group{background:#121b20b8;border:1px solid #84958744;border-radius:6px;padding:12px 14px;display:grid;gap:10px}
 .settings-group h3{margin:0;font:700 11px ui-monospace,monospace;letter-spacing:.18em;text-transform:uppercase;color:#9eeefa}
 .setting-row{display:flex;align-items:center;justify-content:space-between;gap:14px;font-size:13px;color:#dce6df}
@@ -36,21 +77,46 @@ html,body{padding:0;margin:0;width:100%;height:100%;overflow:hidden;display:bloc
   <header><h1>Vector Skies</h1><div class="stats" aria-label="Flight stats"><span id="score">SCORE 0</span><span id="best">BEST 0</span><span id="wave">WAVE 1</span><span id="map">MAP TEMPERATE</span><span id="hull" class="flight-stat">HULL 5/5</span><span id="throttle" class="flight-stat">THROTTLE 65%</span><span id="altitude" class="flight-stat" title="Height above local ground">ALT 1000 m AGL</span><span id="airspeed" class="flight-stat" title="Simulated airspeed"></span><span id="flaps" class="flight-stat">FLAPS RAISED</span><span id="gear" class="flight-stat">GEAR UP</span><span id="damage" class="flight-stat" aria-live="polite" style="color:#f7b496"></span></div></header>
   <div class="stage">
     <canvas id="flight" width="1280" height="720" aria-label="3D chase-view jet combat"></canvas>
-    <div class="panel" id="panel">
+    <div class="panel menu-home" id="panel">
       <div class="menu-card">
-        <div class="menu-eyebrow">Tactical Air Combat Simulator</div>
-        <h2 id="heading">Vector Skies</h2>
-        <div class="menu-divider"></div>
-        <p id="message">Intercept enemy jets, dodge their fire, and see how long you can hold the line.</p>
-        <div class="menu-actions"><button id="action">Launch</button><button id="hangar">Hangar</button><button id="settingsBtn">Settings</button><button id="menuFullscreen" type="button">Fullscreen</button></div>
+        <div class="menu-left">
+          <div class="menu-eyebrow">Tactical Air Combat</div>
+          <h2 id="heading">Vector Skies</h2>
+          <div class="menu-divider"></div>
+          <p id="message">Intercept enemy jets, dodge their fire, and see how long you can hold the line.</p>
+          <div class="menu-actions"><button id="action">Play</button><button id="mainMenuBtn" type="button" hidden>Main Menu</button><button id="hangar">Hangar</button><button id="settingsBtn">Settings</button><button id="menuFullscreen" type="button">Fullscreen</button></div>
+        </div>
+        <div class="menu-hangar-stage" aria-label="Equipped aircraft in hangar">
+          <canvas id="menuHangarCanvas" width="960" height="720"></canvas>
+          <div class="menu-plane-badge"><strong id="menuPlaneName">F-16A Fighting Falcon</strong><span id="menuPlaneSub">READY IN HANGAR</span></div>
+        </div>
       </div>
     </div>
+    <section class="panel" id="difficultyPanel" aria-labelledby="difficultyTitle" hidden>
+      <div class="menu-card">
+        <div class="menu-eyebrow">Mission Briefing</div>
+        <h2 id="difficultyTitle">Select Difficulty</h2>
+        <div class="menu-divider"></div>
+        <div class="diff-grid">
+          <button id="diffEasy" class="diff-btn diff-easy" type="button"><strong>Easy</strong><span>Relaxed enemy pilots, fewer tanks &amp; AA guns.</span></button>
+          <button id="diffNormal" class="diff-btn diff-normal" type="button"><strong>Normal</strong><span>Balanced squadrons, decent dogfights &amp; moderate AA.</span></button>
+          <button id="diffHard" class="diff-btn diff-hard" type="button"><strong>Hard</strong><span>More enemies, smarter Ace pilots &amp; heavy tanks/AA.</span></button>
+          <button id="diffInsane" class="diff-btn diff-insane" type="button"><strong>Insane</strong><span>Pure chaos! Huge waves, relentless missiles &amp; AA everywhere.</span></button>
+          <button id="diffFlight" class="diff-btn diff-flight" type="button"><strong>Flight Mode</strong><span>Free flight to test out any plane — no enemies, tanks, or AA guns.</span></button>
+        </div>
+        <div class="menu-actions"><button id="diffBack" type="button">Back</button></div>
+      </div>
+    </section>
     <section class="panel" id="settingsPanel" aria-labelledby="settingsTitle" hidden>
       <div class="menu-card">
         <div class="menu-eyebrow">System Configuration</div>
         <h2 id="settingsTitle">Settings</h2>
         <div class="menu-divider"></div>
-        <div class="settings-grid">
+        <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+          <button id="settingsTabGeneral" type="button" role="tab" aria-pressed="true">General</button>
+          <button id="settingsTabControls" type="button" role="tab" aria-pressed="false">Controls</button>
+        </div>
+        <div class="settings-grid settings-pane" id="settingsGeneralPane">
           <div class="settings-group">
             <h3>Graphics</h3>
             <label class="setting-row"><span>Graphics Quality</span><select id="setQuality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
@@ -59,14 +125,35 @@ html,body{padding:0;margin:0;width:100%;height:100%;overflow:hidden;display:bloc
             <label class="setting-row"><span>Weather Effects (Rain &amp; Lightning)</span><input id="setWeatherFx" type="checkbox" checked></label>
           </div>
           <div class="settings-group">
-            <h3>Controls</h3>
-            <label class="setting-row"><span>Mouse Sensitivity</span><span class="setting-ctrl"><input id="setSens" type="range" min="0.6" max="2.2" step="0.05" value="1.32"><span id="setSensVal" class="setting-val">1.32×</span></span></label>
-            <label class="setting-row"><span>Invert Pitch (Y-Axis)</span><input id="setInvertY" type="checkbox"></label>
-          </div>
-          <div class="settings-group">
             <h3>Audio</h3>
             <label class="setting-row"><span>Sound Effects &amp; Engine</span><input id="setSfx" type="checkbox" checked></label>
             <label class="setting-row"><span>Main Menu Music</span><input id="setMusic" type="checkbox" checked></label>
+          </div>
+        </div>
+        <div class="settings-grid settings-pane" id="settingsControlsPane" hidden>
+          <div class="settings-group">
+            <h3>Flight Controls</h3>
+            <div class="controls-list">
+              <div class="control-item"><span>Steer Plane</span><span class="control-key">Mouse / Arrows</span></div>
+              <div class="control-item"><span>Fire Guns</span><span class="control-key">Left Click</span></div>
+              <div class="control-item"><span>Fire Missile</span><span class="control-key">Space</span></div>
+              <div class="control-item"><span>Gun / Missile</span><span class="control-key">1 / 2</span></div>
+              <div class="control-item"><span>Throttle / Brake</span><span class="control-key">W / S</span></div>
+              <div class="control-item"><span>Roll Left / Right</span><span class="control-key">A / D</span></div>
+              <div class="control-item"><span>Flares &amp; Chaff</span><span class="control-key">X</span></div>
+              <div class="control-item"><span>Zoom Camera</span><span class="control-key">Z</span></div>
+              <div class="control-item"><span>Free Look</span><span class="control-key">C</span></div>
+              <div class="control-item"><span>Flaps</span><span class="control-key">F</span></div>
+              <div class="control-item"><span>Landing Gear</span><span class="control-key">G</span></div>
+              <div class="control-item"><span>F-14 Wing Sweep</span><span class="control-key">I</span></div>
+              <div class="control-item"><span>Missile Cam</span><span class="control-key">N</span></div>
+              <div class="control-item"><span>Eject</span><span class="control-key">E</span></div>
+            </div>
+          </div>
+          <div class="settings-group">
+            <h3>Tuning</h3>
+            <label class="setting-row"><span>Mouse Sensitivity</span><span class="setting-ctrl"><input id="setSens" type="range" min="0.6" max="2.2" step="0.05" value="1.32"><span id="setSensVal" class="setting-val">1.32×</span></span></label>
+            <label class="setting-row"><span>Invert Pitch (Y-Axis)</span><input id="setInvertY" type="checkbox"></label>
           </div>
         </div>
         <div class="menu-actions"><button id="settingsReset" type="button">Reset Defaults</button><button id="settingsBack" type="button">Done</button></div>
@@ -82,7 +169,7 @@ html,body{padding:0;margin:0;width:100%;height:100%;overflow:hidden;display:bloc
       <div class="menu-actions"><button id="equip">Equip jet</button><button id="back">Back</button></div>
     </section>
   </div>
-  <footer><span>Mouse steers · W/S throttle · A/D roll · F flaps · G gear · Z zoom · X flares/chaff · 1/2 gun/missile · N missile cam · E eject · Space missile</span><button id="fullscreenBtn" type="button">Fullscreen</button><button id="pause" type="button">Pause</button></footer>
+  <footer><button id="fullscreenBtn" type="button">Fullscreen</button><button id="pause" type="button">Pause</button></footer>
 </main>
 <script src="depth.js"></script>
 <script src="game.js"></script>
