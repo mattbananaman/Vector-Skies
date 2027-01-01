@@ -3171,6 +3171,35 @@ function makeAirframe(name, detail, colors, profile) {
         model.faces.push([[start + 2 * n + i, start + 3 * n + i, start + 3 * n + j, start + 2 * n + j], tint]);
       }
     }
+  } else if (profile.intakeStyle === 'viper') {
+    // Flat upper edge and a rounded lower bowl, swept back at the bottom.
+    const outline = [[-0.96, 0.58], [-1, 0.34]];
+    for (let i = 0; i <= 16; i++) {
+      const angle = Math.PI * i / 16;
+      outline.push([-Math.cos(angle), 0.16 - 1.16 * Math.sin(angle)]);
+    }
+    outline.push([1, 0.34], [0.96, 0.58], [0.83, 0.68], [-0.83, 0.68]);
+    const ring = (z, y, width, height, sweep = 0) => outline.map(([u, v]) =>
+      model.mesh.push([width * u, y + height * v, z + sweep * v]) - 1);
+    const join = (a, b, tint) => {
+      for (let i = 0; i < a.length; i++) {
+        const j = (i + 1) % a.length;
+        model.faces.push([[a[i], a[j], b[j], b[i]], tint]);
+      }
+    };
+    const rim = ring(profile.intake, -4.35, 6.1, 3.45, 0.85);
+    const inner = ring(profile.intake + 0.08, -4.4, 5.72, 3.08, 0.85);
+    const throat = ring(profile.intake - 4, -4.35, 5.25, 2.8);
+    join(rim, inner, 1);
+    join(inner, throat, 2);
+    model.faces.push([throat, 4, null, null, true]);
+    const shoulder = ring(17, -3.85, 6.35, 3.85);
+    const belly = ring(8, -2.25, 6.15, 4.35);
+    join(shoulder, rim, 0);
+    join(belly, shoulder, 0);
+    join(ring(-12, 2.1, 5, 3.25), belly, 0);
+    // Leave a narrow gap above the lip before the duct meets the fuselage.
+    addBox(model, 0, -1.2, 17, 0.22, 1.1, 4, 2, null, null);
   } else if (profile.intakeStyle && profile.intakeStyle !== 'nose') {
     const isChin = profile.intakeStyle === 'chin' || profile.intakeStyle === 'chinRect';
     const positions = isChin ? [0] : profile.intakeX ? [-profile.intakeX, profile.intakeX] : model.engines.map(x => x * (profile.intakeSpread ?? 1));
@@ -3490,7 +3519,7 @@ function makeAirframe(name, detail, colors, profile) {
 
 const airframes = {
   f16: makeAirframe('F-16A', 'Cropped delta · Bubble canopy · Chin intake', ['#899295', '#b3bab8', '#5b656a', '#344e59'], {
-    body: [52, -40, 8.2], intake: 13, engines: [0], intakeStyle: 'chin', tipRails: true,
+    body: [52, -40, 8.2], intake: 22, engines: [0], intakeStyle: 'viper', tipRails: true,
     lerx: [24, 13, 12], spine: [-4, -36, 9.2, 3.0],
     wing: { rootX: 8, rootY: 3.4, rootLeadZ: 10, rootTrailZ: -25, tipX: 43, tipY: 3.2, tipLeadZ: -14, tipTrailZ: -25 },
     hTail: [7, 25, 3.2, 2.8, -28, -36, -42, -39],
@@ -3975,7 +4004,7 @@ const gearSpecs = {
   // Tier 4–5 · Modern & Advanced Fighters
   gripen:{ drop: 10.6, noseDrop: 11.0, mainX: 11, mainZ: -12, noseZ: 25, wheelR: 2.8, noseWheelR: 2.1 },
   gripenE:{ drop: 10.8, noseDrop: 11.2, mainX: 12, mainZ: -12, noseZ: 26, wheelR: 2.9, noseWheelR: 2.1 },
-  f16:   { drop: 11.0, noseDrop: 11.2, mainX: 10, mainZ: -10, noseZ: 20, wheelR: 2.9, noseWheelR: 2.1 },
+  f16:   { drop: 11.0, noseDrop: 11.2, mainX: 10, mainZ: -10, noseZ: 11, wheelR: 2.9, noseWheelR: 2.1 },
   f2a:   { drop: 11.2, noseDrop: 11.4, mainX: 10, mainZ: -10, noseZ: 21, wheelR: 2.9, noseWheelR: 2.1 },
   j10:   { drop: 11.5, noseDrop: 11.8, mainX: 12, mainZ: -12, noseZ: 22, wheelR: 3.0, noseWheelR: 2.2 },
   mirage2000:{ drop: 11.6, noseDrop: 12.0, mainX: 13, mainZ: -14, noseZ: 26, wheelR: 2.9, noseWheelR: 2.1 },
