@@ -1,6 +1,6 @@
 'use strict';
 
-const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'mainMenuBtn', 'map', 'score', 'best', 'wave', 'hull', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'menuHangarCanvas', 'menuPlaneName', 'menuPlaneSub', 'difficultyPanel', 'diffEasy', 'diffNormal', 'diffHard', 'diffInsane', 'diffFlight', 'diffBack', 'hangar', 'hangarPanel', 'airframe', 'preview', 'equip', 'back', 'nation', 'techTree', 'livery', 'accent', 'stickerPreset', 'stickerColor', 'savePaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'settingsTabGeneral', 'settingsTabControls', 'settingsGeneralPane', 'settingsControlsPane', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setMobileControls', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack', 'mobileHud', 'mobThrottle', 'mobThrottleFill', 'mobThrottleKnob', 'mobThrottleVal', 'mobGear', 'mobFlaps', 'mobFlares', 'mobEject', 'mobPause', 'mobMissile', 'mobAttack'].map(id => [id, document.getElementById(id)]));
+const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'mainMenuBtn', 'map', 'score', 'best', 'wave', 'hull', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'menuHangarCanvas', 'menuPbrCanvas', 'menuPlaneName', 'menuPlaneSub', 'difficultyPanel', 'diffEasy', 'diffNormal', 'diffHard', 'diffInsane', 'diffFlight', 'diffBack', 'hangar', 'hangarPanel', 'airframe', 'preview', 'hangarPbrCanvas', 'equip', 'back', 'nation', 'techTree', 'livery', 'accent', 'stickerPreset', 'stickerColor', 'savePaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'settingsTabGeneral', 'settingsTabControls', 'settingsGeneralPane', 'settingsControlsPane', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setMobileControls', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack', 'mobileHud', 'mobThrottle', 'mobThrottleFill', 'mobThrottleKnob', 'mobThrottleVal', 'mobGear', 'mobFlaps', 'mobFlares', 'mobEject', 'mobPause', 'mobMissile', 'mobAttack'].map(id => [id, document.getElementById(id)]));
 const ctx = ui.flight.getContext('2d');
 const preview = ui.preview.getContext('2d');
 const menuHangarCtx = ui.menuHangarCanvas?.getContext('2d');
@@ -4754,9 +4754,30 @@ function jet(actor, camera, model) {
   }
 }
 
+let hangarPbr = null;
+let menuPbr = null;
+
+function ensurePbrShowcases() {
+  if (!VS.createPbrShowcase) return;
+  if (!hangarPbr && ui.hangarPbrCanvas) {
+    hangarPbr = VS.createPbrShowcase({ canvas: ui.hangarPbrCanvas, isMainMenu: false, liveryPalettes });
+  }
+  if (!menuPbr && ui.menuPbrCanvas) {
+    menuPbr = VS.createPbrShowcase({ canvas: ui.menuPbrCanvas, isMainMenu: true, liveryPalettes });
+  }
+}
+
 function drawHangar(dt) {
   previewAngle += dt * 0.85;
   const model = airframes[previewJet];
+  ensurePbrShowcases();
+  if (hangarPbr && hangarPbr.render(dt, previewJet, model, draftLivery)) {
+    if (ui.hangarPbrCanvas) ui.hangarPbrCanvas.hidden = false;
+    if (ui.preview) ui.preview.hidden = true;
+    return;
+  }
+  if (ui.hangarPbrCanvas) ui.hangarPbrCanvas.hidden = true;
+  if (ui.preview) ui.preview.hidden = false;
   const rect = ui.preview.getBoundingClientRect?.();
   if (rect && rect.width > 60 && rect.height > 60) {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -4826,6 +4847,16 @@ let menuHangarTime = 0;
 function drawMenuHangar(dt) {
   if (!menuHangarCtx || !ui.menuHangarCanvas) return;
   menuHangarTime += dt;
+  ensurePbrShowcases();
+  const menuModel = airframes[selectedJet];
+  const menuPaint = liveries[selectedJet] || defaultLivery;
+  if (menuPbr && menuPbr.render(dt, selectedJet, menuModel, menuPaint)) {
+    if (ui.menuPbrCanvas) ui.menuPbrCanvas.hidden = false;
+    ui.menuHangarCanvas.hidden = true;
+    return;
+  }
+  if (ui.menuPbrCanvas) ui.menuPbrCanvas.hidden = true;
+  ui.menuHangarCanvas.hidden = false;
   const rect = ui.menuHangarCanvas.getBoundingClientRect?.();
   if (rect && rect.width > 80 && rect.height > 80) {
     const dpr = Math.min(2, window.devicePixelRatio || 1);

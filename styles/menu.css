@@ -161,12 +161,18 @@
   overflow: hidden;
 }
 
-#panel.menu-home #menuHangarCanvas {
+#panel.menu-home #menuHangarCanvas,
+#panel.menu-home #menuPbrCanvas {
   width: 100%;
   height: 100%;
   display: block;
   max-height: none;
   object-fit: fill;
+}
+
+#panel.menu-home #menuHangarCanvas[hidden],
+#panel.menu-home #menuPbrCanvas[hidden] {
+  display: none;
 }
 
 #panel.menu-home .menu-plane-badge {

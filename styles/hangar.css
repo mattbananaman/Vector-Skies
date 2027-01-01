@@ -18,10 +18,22 @@
   font: 700 12px ui-monospace, monospace;
 }
 
+.hangar-preview-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
 .hangar canvas {
   width: 100%;
   height: 100%;
   min-height: 0;
+  max-height: none;
+}
+
+.hangar canvas[hidden] {
+  display: none;
 }
 
 .hangar .airframes button {

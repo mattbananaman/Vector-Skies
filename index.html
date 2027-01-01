@@ -48,6 +48,7 @@
           </div>
           <div class="menu-hangar-stage" aria-label="Equipped aircraft in hangar">
             <canvas id="menuHangarCanvas" width="960" height="720"></canvas>
+            <canvas id="menuPbrCanvas" class="pbr-canvas" width="960" height="720" hidden></canvas>
             <div class="menu-plane-badge">
               <strong id="menuPlaneName">F-16A Fighting Falcon</strong>
               <span id="menuPlaneSub">READY IN HANGAR</span>
@@ -150,7 +151,10 @@
           </select>
         </div>
         <p id="airframe" aria-live="polite"></p>
-        <canvas id="preview" width="1280" height="560" aria-label="Rotating 3D jet preview"></canvas>
+        <div class="hangar-preview-wrap">
+          <canvas id="preview" width="1280" height="560" aria-label="Rotating 3D jet preview"></canvas>
+          <canvas id="hangarPbrCanvas" class="pbr-canvas" width="1280" height="560" aria-label="Three.js PBR 3D jet preview" hidden></canvas>
+        </div>
         <div class="airframes-list" id="techTree" aria-label="Aircraft tiers"></div>
         <div class="hangar-controls">
           <label for="livery">Livery</label>
@@ -214,9 +218,10 @@
   <script src="src/config/maps.js?v=3"></script>
   <script src="src/config/settings.js?v=3"></script>
   <script src="src/services/scoreService.js?v=3"></script>
-  <script src="src/render/depthRenderer.js?v=3"></script>
-  <script src="src/audio/soundEngine.js?v=3"></script>
-  <script src="src/input/mobileControls.js?v=3"></script>
-  <script src="game.js?v=3"></script>
+  <script src="src/render/depthRenderer.js?v=4"></script>
+  <script src="src/render/pbrRenderer.js?v=4"></script>
+  <script src="src/audio/soundEngine.js?v=4"></script>
+  <script src="src/input/mobileControls.js?v=4"></script>
+  <script src="game.js?v=4"></script>
 </body>
 </html>
