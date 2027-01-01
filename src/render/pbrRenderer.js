@@ -151,6 +151,8 @@
 
     const colorObj = new THREE.Color();
     const resolveFaceColor = (tint, detailType, customHex, index) => {
+      if (detailType === 'nozzle') return model.faceColors[index];
+      if (model.panelPaint?.[index]) return model.panelPaint[index];
       if (customHex) return customHex;
       if (detailType === 'trim' && paint?.accent && paint.accent.toLowerCase() !== '#b8c4c3') {
         return paint.accent;
@@ -265,7 +267,7 @@
       geo.setAttribute('position', new THREE.Float32BufferAttribute(canopyPositions, 3));
       geo.computeVertexNormals();
       const mat = new THREE.MeshPhysicalMaterial({
-        color: model.profile?.stealthNozzles ? 0x6f6845 : 0x2f5368,
+        color: model.profile?.raptor ? 0xb68c43 : model.profile?.stealthNozzles ? 0x6f6845 : 0x2f5368,
         metalness: 0.15,
         roughness: 0.08,
         transmission: 0.45,
@@ -329,9 +331,10 @@
 
       for (const side of [-1, 1]) {
         const gx = side * mx;
-        addCylinderBetween([gx * 0.76, 1.0, mz], [gx * 0.94, -drop * 0.58, mz], 0.60, strutMat);
+        const rf = model.gear.rootFrac ?? 0.76, ry = model.gear.rootY ?? 1.0;
+        addCylinderBetween([gx * rf, ry, mz], [gx * 0.94, -drop * 0.58, mz], 0.60, strutMat);
         addCylinderBetween([gx * 0.94, -drop * 0.58, mz], [gx, -drop, mz], 0.38, chromeMat);
-        addCylinderBetween([gx * 0.48, 1.0, mz + 3.8], [gx * 0.92, -drop * 0.54, mz], 0.28, strutMat);
+        addCylinderBetween([gx * rf * 0.63, ry, mz + 3.8], [gx * 0.92, -drop * 0.54, mz], 0.28, strutMat);
         addWheel(gx + side * 0.65, -drop - wr * 0.52, mz, wr, 1.4);
       }
       group.add(gearGroup);
@@ -552,14 +555,24 @@
       }
     };
 
-    const render = (dt, jetId, model, paint) => {
+    const render = (dt, jetId, model, paint, zoom = 1) => {
       if (!ready || !renderer || !scene || !camera) return false;
+      // Keep the same procedural preview and camera for every Su-57 paint.
+      if (jetId === 'su57') return false;
       // Only take over from the game's weathered hangar when a real Blender .glb model exists for this jet
       if (glbChecked.get(jetId) === false) return false;
       setAircraft(jetId, model, paint);
       if (!glbChecked.get(jetId)) return false;
       try {
         animTime += dt;
+        const zScale = 1 / Math.max(0.4, zoom || 1);
+        if (isMainMenu) {
+          camera.position.set(-76 * zScale, 22 * zScale, 126 * zScale);
+          camera.lookAt(2, 2, -2);
+        } else {
+          camera.position.set(0, 42 * zScale, 165 * zScale);
+          camera.lookAt(0, 4, 0);
+        }
         const rect = canvas.parentElement?.getBoundingClientRect?.() || canvas.getBoundingClientRect?.();
         if (rect && rect.width > 40 && rect.height > 40) {
           const w = Math.round(rect.width), h = Math.round(rect.height);

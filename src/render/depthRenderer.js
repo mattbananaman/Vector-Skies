@@ -40,6 +40,8 @@
     const fragment = shader(gl.FRAGMENT_SHADER, `
       precision mediump float;
       uniform float uTime;
+      uniform float uGrime;
+      uniform vec2 uFinish;
       varying vec4 vColor;
       varying vec2 vUv;
       varying float vMat;
@@ -111,6 +113,12 @@
           col = mix(col, col * grimeTint + grimeTint * 0.14, clamp(grimeBand * 0.16 + seamDirt * 0.14, 0.0, 0.28));
           float dustMask = smoothstep(0.54, 0.88, noise(vUv * vec2(0.075, 0.095) + vec2(4.2, 1.7))) * (0.5 + 0.5 * nFine);
           col = mix(col, mix(col, vec3(0.62, 0.58, 0.50), 0.38), dustMask * 0.17);
+          if (uGrime > 0.0) {
+            float soot = smoothstep(0.32, 0.78, airflowStreak * 0.65 + nMid * 0.35);
+            float buildup = clamp(soot * 0.80 + seamDirt * 0.42 + grimeBand * 0.38, 0.0, 0.92);
+            col = mix(col, vec3(0.095, 0.082, 0.068), buildup * uGrime);
+            col = mix(col, vec3(0.40, 0.30, 0.19), dustMask * uGrime * 0.65);
+          }
           float chipNoise = noise(vUv * vec2(0.42, 0.42));
           float leadingWear = smoothstep(14.0, 34.0, vUv.y) * smoothstep(0.68, 0.88, chipNoise) * 0.20;
           col = mix(col, vec3(0.80, 0.83, 0.86), leadingWear);
@@ -118,6 +126,23 @@
           float streak = noise(vec2(vUv.x * 0.28, vUv.y * 0.055));
           float soot = aftZone * smoothstep(0.36, 0.80, streak) * 0.44;
           col = mix(col, col * vec3(0.34, 0.33, 0.32), soot);
+          if (uFinish.x > 0.0) {
+            float dirt = clamp(0.12 + dustMask * 0.72 + seamDirt * 0.32 + grimeBand * 0.42, 0.0, 0.9);
+            col = mix(col, vec3(0.54, 0.40, 0.26) * (0.66 + nFine * 0.58), dirt * uFinish.x);
+          }
+          if (uFinish.y > 0.0) {
+            float wet = uFinish.y;
+            col += wet * vec3(0.70, 0.87, 1.0) * (0.045 + 0.28 * pow(specWave, 12.0));
+            // Beads use aircraft coordinates so they stay attached as the plane rolls.
+            vec2 grid = vUv * vec2(0.43, 0.35);
+            vec2 id = floor(grid);
+            vec2 drop = fract(grid) - 0.3 - 0.4 * vec2(hash(id), hash(id + 4.0));
+            float radius = 0.065 + 0.10 * hash(id + 7.0);
+            vec2 q = drop / radius;
+            float bead = (1.0 - smoothstep(0.74, 1.0, length(q))) * smoothstep(0.0, 0.18, wet - hash(id + 12.0));
+            float gleam = 1.0 - smoothstep(0.08, 0.55, length(q - vec2(-0.28, 0.32)));
+            col = mix(col, col * 0.60 + vec3(0.18, 0.28, 0.35) + gleam * 0.68, bead);
+          }
         } else if (vMat < 1.5) {
           // 1: PBR Polycarbonate Canopy Glass with Fresnel sky reflection & crisp sun specular
           float diag = fract(vUv.x * 0.05 + vUv.y * 0.065);
@@ -184,6 +209,11 @@
           float ember = step(0.955, hash(floor(vUv * 0.45)));
           col *= 0.68 + crack * 0.45;
           col = mix(col, vec3(0.95, 0.36, 0.10), ember * 0.85);
+        } else if (vMat > 9.5) {
+          float across = abs(vUv.x) + 0.12 * (noise(vUv * 4.0) - 0.5);
+          float ridge = smoothstep(0.48, 0.78, across);
+          col = mix(col * (0.62 + 0.46 * noise(vUv * 8.0)), vec3(0.71, 0.54, 0.35), ridge);
+          alpha *= 0.78 * (1.0 - smoothstep(0.76, 1.0, across));
         } else {
           vec2 c = vUv - vec2(0.5, 0.5);
           float edge = 1.0 - smoothstep(0.28, 0.52, length(c));
@@ -214,6 +244,8 @@
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return () => false;
 
     const uTime = gl.getUniformLocation(program, 'uTime');
+    const uGrime = gl.getUniformLocation(program, 'uGrime');
+    const uFinish = gl.getUniformLocation(program, 'uFinish');
     const aPos = gl.getAttribLocation(program, 'pos');
     const aRgba = gl.getAttribLocation(program, 'rgba');
     const aUv = gl.getAttribLocation(program, 'uv');
@@ -243,7 +275,7 @@
       return palette.get(tint);
     };
 
-    return (faces, target) => {
+    return (faces, target, grime = 0, dust = 0, wetness = 0) => {
       if (gl.isContextLost() || !target.canvas) return false;
       if (!faces.length) return true;
       const { width, height } = target.canvas;
@@ -264,12 +296,13 @@
         const mat = isShadow ? 9 : (face.mat ?? 2);
         const isCanopy = !isShadow && mat === 1;
         const shade = face.shade ?? 1;
-        const fog = isShadow ? 0 : 1 - (face.alpha ?? 1);
-        const alpha = isShadow ? (face.alpha ?? 0.42) : isCanopy ? 0.44 : 1;
+        const isTrack = mat === 10;
+        const fog = isShadow || isTrack ? 0 : 1 - (face.alpha ?? 1);
+        const alpha = isShadow || isTrack ? (face.alpha ?? 0.42) : isCanopy ? 0.44 : 1;
         const r = isShadow ? rgb[0] : rgb[0] * shade * (1 - fog) + 0.65 * fog;
         const g = isShadow ? rgb[1] : rgb[1] * shade * (1 - fog) + 0.71 * fog;
         const b = isShadow ? rgb[2] : rgb[2] * shade * (1 - fog) + 0.71 * fog;
-        const isTrans = isShadow || isCanopy;
+        const isTrans = isShadow || isCanopy || isTrack;
         const pts = face.points;
         const tris = pts.length - 2;
         if (tris <= 0) continue;
@@ -304,6 +337,8 @@
       if (canvas.height !== h) canvas.height = h;
       gl.viewport(0, 0, w, h);
       gl.useProgram(program);
+      gl.uniform1f(uGrime, grime);
+      gl.uniform2f(uFinish, dust, wetness);
       if (uTime !== null) gl.uniform1f(uTime, (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.enable(gl.DEPTH_TEST);
