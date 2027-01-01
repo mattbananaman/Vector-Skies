@@ -1,0 +1,201 @@
+/* Mobile Touch Controls HUD & Vertical Throttle/WEP Bar */
+#mobileHud {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+#mobileHud[hidden] {
+  display: none;
+}
+
+main.mobile-active footer {
+  display: none;
+}
+
+.mob-throttle-wrap {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: #0d161cd8;
+  border: 1px solid #84958777;
+  border-radius: 12px;
+  padding: 10px;
+  touch-action: none;
+}
+
+.mob-throttle-lbl {
+  font: 800 11px ui-monospace, monospace;
+  color: #ffae6e;
+  letter-spacing: 0.08em;
+}
+
+.mob-throttle-val {
+  font: 800 11px ui-monospace, monospace;
+  color: #ffe694;
+  min-width: 36px;
+  text-align: center;
+}
+
+.mob-throttle-track {
+  position: relative;
+  width: 36px;
+  height: 150px;
+  border-radius: 18px;
+  background: #162229;
+  border: 1px solid #84958788;
+  overflow: hidden;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.mob-throttle-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 62%;
+  background: linear-gradient(0deg, #3d7b91, #9eeefa);
+  pointer-events: none;
+}
+
+.mob-throttle-fill.wep {
+  background: linear-gradient(0deg, #c94c24, #ffb347);
+}
+
+.mob-throttle-knob {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  height: 14px;
+  bottom: calc(62% - 7px);
+  border-radius: 7px;
+  background: #eef7e6;
+  border: 1px solid #162229;
+  box-shadow: 0 2px 6px #000a;
+  pointer-events: none;
+}
+
+.mob-actions {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  touch-action: none;
+}
+
+.mob-btn {
+  pointer-events: auto;
+  touch-action: none;
+  border-radius: 10px;
+  border: 1px solid #84958788;
+  background: #0d161ce0;
+  color: #eef7e6;
+  font: 800 12px ui-monospace, monospace;
+  letter-spacing: 0.05em;
+  padding: 9px 11px;
+  min-width: 54px;
+  text-align: center;
+  box-shadow: 0 4px 14px #0008;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mob-btn:active,
+.mob-btn.active {
+  transform: scale(0.95);
+  background: #253d47;
+  border-color: #9eeefa;
+  color: #9eeefa;
+}
+
+.mob-btn-attack {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #c84b31, #7c2114);
+  border: 2px solid #ff9e85;
+  color: #fff;
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.mob-btn-attack:active,
+.mob-btn-attack.active {
+  background: radial-gradient(circle at 35% 30%, #ef6345, #9c2a19);
+  border-color: #ffd0c2;
+  color: #fff;
+}
+
+.mob-btn-msl {
+  width: 70px;
+  height: 70px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #2c5368, #162a36);
+  border: 2px solid #8ed4e6;
+  color: #dff7ff;
+  font-size: 11px;
+  line-height: 1.15;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  white-space: pre-line;
+}
+
+.mob-btn-msl.armed {
+  background: radial-gradient(circle at 35% 30%, #d48a24, #7a470c);
+  border-color: #ffe08a;
+  color: #fff7d6;
+}
+
+.mob-btn-msl.locked {
+  background: radial-gradient(circle at 35% 30%, #d93829, #7a150e);
+  border-color: #ff9b92;
+  color: #fff;
+}
+
+.mob-utils {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  top: max(10px, env(safe-area-inset-top));
+  pointer-events: auto;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 62vw;
+}
+
+.mob-btn-eject {
+  background: #38161a;
+  border-color: #ff7a7a88;
+  color: #ffb4b4;
+}
+
+.mob-btn-eject:active {
+  background: #5c2026;
+  border-color: #ff9e9e;
+  color: #fff;
+}
+
+@media (max-width: 640px), (max-height: 500px) {
+  .mob-throttle-track { width: 32px; height: 118px; }
+  .mob-btn { padding: 7px 8px; min-width: 46px; font-size: 10px; }
+  .mob-btn-attack { width: 72px; height: 72px; font-size: 12px; }
+  .mob-btn-msl { width: 60px; height: 60px; font-size: 10px; }
+  .mob-utils { max-width: 74vw; gap: 5px; }
+}

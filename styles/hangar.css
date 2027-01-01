@@ -1,0 +1,84 @@
+/* Aircraft Hangar, Tech Tree & Livery/Sticker Customization */
+.hangar {
+  background: radial-gradient(ellipse at 50% 44%, #58635f, #222b2c 73%);
+  place-content: stretch;
+  grid-template-rows: auto auto auto minmax(66px, 1fr) auto auto auto;
+  gap: 5px;
+  overflow: auto;
+  padding: clamp(8px, 2vw, 20px);
+}
+
+.hangar h2 {
+  font-size: clamp(18px, 4vw, 35px);
+}
+
+.hangar p {
+  margin: 0 auto;
+  max-width: none;
+  font: 700 12px ui-monospace, monospace;
+}
+
+.hangar canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.hangar .airframes button {
+  padding: 3px 8px;
+  font-size: clamp(11px, 2.2vw, 14px);
+}
+
+.hangar .airframes button[aria-pressed="true"] {
+  background: #dde6cf;
+  color: #263328;
+}
+
+.hangar .menu-actions button {
+  padding: 5px 10px;
+  font-size: 13px;
+}
+
+.tier-row,
+.hangar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+}
+
+.tier-row > span {
+  color: #cbd4ce;
+  font: 12px ui-monospace, monospace;
+  min-width: 78px;
+}
+
+.tier-row + .tier-row {
+  margin-top: 4px;
+}
+
+.hangar-controls label {
+  font-size: 12px;
+}
+
+.hangar-controls select,
+.hangar-controls input {
+  background: #29332f;
+  color: #f0f3ea;
+  border: 1px solid #849587;
+  border-radius: 3px;
+  padding: 3px;
+}
+
+.hangar-controls input {
+  width: 38px;
+  height: 24px;
+  padding: 1px;
+}
+
+.hangar #saveStatus {
+  min-height: 1em;
+  color: #d5e4c9;
+  font-size: 11px;
+}

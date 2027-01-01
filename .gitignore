@@ -1,0 +1,28 @@
+# Secrets & environment files (NEVER commit credentials)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.ssh/
+
+# Dependencies & build artifacts
+node_modules/
+dist/
+.next/
+
+# Logs & local SQLite databases (never commit runtime data)
+*.log
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+backend/data/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

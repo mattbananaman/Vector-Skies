@@ -12,45 +12,10 @@ const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const wepCapacity = 60;
 const wepRecovery = 30;
 const enemyLimit = 2;
-const difficulties = {
-  easy: {
-    name: 'EASY', color: '#9bf0b3',
-    enemyCapAdd: -1, startEnemies: 1, spawnIntervalMult: 1.55,
-    aiSkillMult: 0.68, leadMult: 0.55, fireIntervalMult: 1.75,
-    missileReloadMult: 2.0, missileChance: 0.45, flareChance: 0.45,
-    maxGround: 1, startGround: 1, groundSpawnSec: 32, groundFireMult: 1.65,
-  },
-  normal: {
-    name: 'NORMAL', color: '#9eeefa',
-    enemyCapAdd: 0, startEnemies: 2, spawnIntervalMult: 1.15,
-    aiSkillMult: 0.84, leadMult: 0.74, fireIntervalMult: 1.38,
-    missileReloadMult: 1.55, missileChance: 0.62, flareChance: 0.62,
-    maxGround: 2, startGround: 2, groundSpawnSec: 22, groundFireMult: 1.32,
-  },
-  hard: {
-    name: 'HARD', color: '#ffd27a',
-    enemyCapAdd: 2, startEnemies: 3, spawnIntervalMult: 0.72,
-    aiSkillMult: 1.20, leadMult: 1.08, fireIntervalMult: 0.78,
-    missileReloadMult: 0.72, missileChance: 1.0, flareChance: 0.95,
-    maxGround: 6, startGround: 4, groundSpawnSec: 11, groundFireMult: 0.78,
-  },
-  insane: {
-    name: 'INSANE', color: '#ff7a7a',
-    enemyCapAdd: 5, startEnemies: 5, spawnIntervalMult: 0.36,
-    aiSkillMult: 1.44, leadMult: 1.16, fireIntervalMult: 0.52,
-    missileReloadMult: 0.42, missileChance: 1.0, flareChance: 1.0,
-    maxGround: 10, startGround: 7, groundSpawnSec: 5.5, groundFireMult: 0.52,
-  },
-  flight: {
-    name: 'FLIGHT MODE', color: '#9fd8ff', freeFlight: true,
-    enemyCapAdd: -99, startEnemies: 0, spawnIntervalMult: 999,
-    aiSkillMult: 0, leadMult: 0, fireIntervalMult: 999,
-    missileReloadMult: 999, missileChance: 0, flareChance: 0,
-    maxGround: 0, startGround: 0, groundSpawnSec: 999, groundFireMult: 999,
-  },
-};
+const VS = window.VectorSkies || {};
+const difficulties = VS.DIFFICULTIES;
 let selectedDifficulty = 'normal';
-const diffCfg = () => difficulties[selectedDifficulty] || difficulties.normal;
+const diffCfg = () => VS.getDifficultyConfig(selectedDifficulty);
 const maxEnemies = () => {
   if (diffCfg().freeFlight) return 0;
   const base = aircraftInfo[selectedJet]?.tier === 1 ? Math.min(5, 3 + Math.floor(wave / 2)) : enemyLimit;
@@ -69,73 +34,9 @@ const flapModes = [
   { name: 'TAKEOFF', deploy: 0.62, drag: 16, lift: 0.28, stallDrop: 16 },
   { name: 'LANDING', deploy: 1, drag: 30, lift: 0.42, stallDrop: 24 },
 ];
-const maps = {
-  temperate: {
-    id: 'temperate', name: 'TEMPERATE',
-    fields: ['#687b51', '#888e63', '#a29869', '#788b59', '#526e4a', '#879465'],
-    horizon: [204, 222, 237], zenith: [47, 91, 157], backdrop: '#a3aa93', highBackdrop: '#a5b7bb',
-    ridge: '#879b97', water: '#648995', shore: '#b0a78a', shadow: '#2d372b',
-    treeTrunk: '#554a36', treeCanopy: ['#3e5941', '#526d4c'], grass: ['#4c6d38', '#628244', '#72914e'], treeMod: 5, hillScale: 1.0,
-    wall: '#bbb198', roofA: '#a1624a', roofB: '#89756a',
-  },
-  desert: {
-    id: 'desert', name: 'DESERT',
-    fields: ['#c9ab78', '#d4b884', '#bc9a67', '#cfb17e', '#b38f5e', '#d9be8d'],
-    horizon: [242, 224, 194], zenith: [64, 114, 168], backdrop: '#cbb38a', highBackdrop: '#c4b8a1',
-    ridge: '#b59973', water: '#7c8c78', shore: '#b39567', shadow: '#6b563c',
-    treeTrunk: '#6e583b', treeCanopy: ['#5f6e3f', '#737f4b'], grass: ['#8a8052', '#9b8d5b', '#756e48'], treeMod: 1, hillScale: 1.15,
-    wall: '#d9c6a3', roofA: '#b88f63', roofB: '#a89376',
-  },
-  tundra: {
-    id: 'tundra', name: 'TUNDRA',
-    fields: ['#cfd9de', '#c0ccd3', '#d9e1e4', '#b4c2cb', '#c6d1d6', '#e0e7ea'],
-    horizon: [214, 227, 238], zenith: [54, 86, 134], backdrop: '#c4cfd6', highBackdrop: '#b9c6d0',
-    ridge: '#94a7b5', water: '#82a7bd', shore: '#b8c7d1', shadow: '#6a7a88',
-    treeTrunk: '#4d4741', treeCanopy: ['#455e57', '#6c8480'], grass: ['#788c86', '#8d9e98', '#627570'], treeMod: 3, hillScale: 0.92,
-    wall: '#c2c8cc', roofA: '#687985', roofB: '#7a8a94',
-  },
-  city: {
-    id: 'city', name: 'CITY',
-    fields: ['#696f73', '#5f666b', '#74797a', '#646b6e', '#5a6362', '#6e7375'],
-    horizon: [195, 212, 228], zenith: [44, 78, 132], backdrop: '#7f878c', highBackdrop: '#99a5ad',
-    ridge: '#6f7b85', water: '#4e7385', shore: '#84888a', shadow: '#2d3236',
-    treeTrunk: '#544a3c', treeCanopy: ['#456343', '#587850'], grass: ['#4f6e3f', '#617f4d', '#547343'], treeMod: 2, hillScale: 0.22,
-    wall: '#9aa3ab', roofA: '#6b747d', roofB: '#7d868f',
-  },
-};
+const maps = VS.MAPS;
 const mapIds = Object.keys(maps);
-const weathers = {
-  sunny: {
-    id: 'sunny', name: 'SUNNY',
-    horizon: [152, 206, 250], zenith: [24, 92, 198],
-    cloudColor: 'rgba(252,254,255,0.82)', cloudShade: 'rgba(196,214,232,0.55)',
-    fogMult: 1.0, rain: 0, thunder: false,
-  },
-  sunset: {
-    id: 'sunset', name: 'SUNSET',
-    horizon: [248, 152, 92], zenith: [34, 52, 124],
-    cloudColor: 'rgba(255,198,148,0.82)', cloudShade: 'rgba(164,96,108,0.55)',
-    fogMult: 1.05, rain: 0, thunder: false,
-  },
-  foggy: {
-    id: 'foggy', name: 'FOGGY',
-    horizon: [192, 208, 222], zenith: [112, 146, 178],
-    cloudColor: 'rgba(224,234,242,0.75)', cloudShade: 'rgba(176,190,204,0.55)',
-    fogMult: 2.1, rain: 0, thunder: false,
-  },
-  rainy: {
-    id: 'rainy', name: 'RAINY',
-    horizon: [134, 156, 176], zenith: [54, 78, 108],
-    cloudColor: 'rgba(162,174,186,0.82)', cloudShade: 'rgba(98,112,126,0.65)',
-    fogMult: 1.45, rain: 75, thunder: false,
-  },
-  thunder: {
-    id: 'thunder', name: 'THUNDERSTORM',
-    horizon: [92, 106, 126], zenith: [30, 42, 64],
-    cloudColor: 'rgba(112,120,134,0.88)', cloudShade: 'rgba(62,70,84,0.72)',
-    fogMult: 1.65, rain: 125, thunder: true,
-  },
-};
+const weathers = VS.WEATHERS;
 const weatherIds = Object.keys(weathers);
 let currentWeather = weathers.sunny;
 let lightningTimer = 5, lightningFlash = 0, lightningBolt = null;
@@ -156,405 +57,32 @@ let structureCache = new Map();
 
 const gearClearance = 4.7;
 let mode = 'menu', player, enemies, shots, missiles, flares, sparks, wingTrails = [], waterWakes = [], elapsed, score, wave, spawn, cooldown, missileCooldown, shield, crashTime;
-let audioCtx = null, noiseBuf = null;
-let engineNodes = null, musicTimer = 0, musicStep = 0, rwrTimer = 0, lockToneTimer = 0;
-
-function ensureAudio() {
-  try {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    if (!audioCtx) {
-      audioCtx = new AC();
-      const len = Math.floor(audioCtx.sampleRate * 1.5);
-      noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
-      const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    }
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    return audioCtx;
-  } catch { return null; }
-}
-
-function playSonicBoom() {
-  if (!settings.sfx) return;
-  const ac = ensureAudio();
-  if (!ac) return;
-  try {
-    const t = ac.currentTime;
-    const osc = ac.createOscillator();
-    const gain = ac.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(115, t);
-    osc.frequency.exponentialRampToValueAtTime(24, t + 0.42);
-    gain.gain.setValueAtTime(0.001, t);
-    gain.gain.linearRampToValueAtTime(0.55, t + 0.018);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
-    osc.connect(gain); gain.connect(ac.destination);
-    osc.start(t); osc.stop(t + 0.58);
-
-    const noise = ac.createBufferSource();
-    noise.buffer = noiseBuf;
-    const filter = ac.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(950, t);
-    filter.frequency.exponentialRampToValueAtTime(120, t + 0.30);
-    const nGain = ac.createGain();
-    nGain.gain.setValueAtTime(0.45, t);
-    nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
-    noise.connect(filter); filter.connect(nGain); nGain.connect(ac.destination);
-    noise.start(t); noise.stop(t + 0.34);
-  } catch { /* ignore */ }
-}
-
-function playGunshot(gun) {
-  if (!settings.sfx) return;
-  const ac = ensureAudio();
-  if (!ac || !noiseBuf) return;
-  try {
-    const t = ac.currentTime;
-    const heavy = (gun?.damage ?? 1) >= 3;
-    const mid = (gun?.damage ?? 1) === 2;
-    const dur = heavy ? 0.14 : mid ? 0.095 : 0.055;
-    const noise = ac.createBufferSource();
-    noise.buffer = noiseBuf;
-    const filter = ac.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(heavy ? 480 : mid ? 820 : 1250, t);
-    filter.Q.value = 1.2;
-    const g = ac.createGain();
-    g.gain.setValueAtTime(heavy ? 0.24 : mid ? 0.18 : 0.13, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    noise.connect(filter); filter.connect(g); g.connect(ac.destination);
-    noise.start(t, Math.random() * 0.5, dur + 0.01);
-
-    const osc = ac.createOscillator();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(heavy ? 150 : mid ? 220 : 320, t);
-    osc.frequency.exponentialRampToValueAtTime(52, t + dur);
-    const og = ac.createGain();
-    og.gain.setValueAtTime(heavy ? 0.22 : 0.11, t);
-    og.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    osc.connect(og); og.connect(ac.destination);
-    osc.start(t); osc.stop(t + dur + 0.01);
-  } catch { /* ignore */ }
-}
-
-function playMissileLaunch() {
-  if (!settings.sfx) return;
-  const ac = ensureAudio();
-  if (!ac || !noiseBuf) return;
-  try {
-    const t = ac.currentTime;
-    const noise = ac.createBufferSource();
-    noise.buffer = noiseBuf;
-    const filter = ac.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(340, t);
-    filter.frequency.exponentialRampToValueAtTime(1600, t + 0.22);
-    filter.frequency.exponentialRampToValueAtTime(420, t + 0.72);
-    filter.Q.value = 1.5;
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0.01, t);
-    g.gain.linearRampToValueAtTime(0.32, t + 0.05);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.74);
-    noise.connect(filter); filter.connect(g); g.connect(ac.destination);
-    noise.start(t, 0, 0.76);
-  } catch { /* ignore */ }
-}
-
-function playFlarePop() {
-  if (!settings.sfx) return;
-  const ac = ensureAudio();
-  if (!ac || !noiseBuf) return;
-  try {
-    const t = ac.currentTime;
-    const noise = ac.createBufferSource();
-    noise.buffer = noiseBuf;
-    const filter = ac.createBiquadFilter();
-    filter.type = 'highpass';
-    filter.frequency.setValueAtTime(1400, t);
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0.22, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-    noise.connect(filter); filter.connect(g); g.connect(ac.destination);
-    noise.start(t, Math.random() * 0.4, 0.18);
-  } catch { /* ignore */ }
-}
-
-function playWaterSplash() {
-  if (!settings.sfx) return;
-  const ac = ensureAudio();
-  if (!ac || !noiseBuf) return;
-  try {
-    const t = ac.currentTime;
-    const noise = ac.createBufferSource();
-    noise.buffer = noiseBuf;
-    const filter = ac.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1100, t);
-    filter.frequency.exponentialRampToValueAtTime(240, t + 0.95);
-    filter.Q.value = 0.7;
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0.01, t);
-    g.gain.linearRampToValueAtTime(0.42, t + 0.04);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 1.0);
-    noise.connect(filter); filter.connect(g); g.connect(ac.destination);
-    noise.start(t, 0, 1.05);
-  } catch { /* ignore */ }
-}
-
-function playExplosion(big = true) {
-  if (!settings.sfx) return;
-  const ac = ensureAudio();
-  if (!ac || !noiseBuf) return;
-  try {
-    const t = ac.currentTime;
-    const dur = big ? 0.72 : 0.34;
-    const noise = ac.createBufferSource();
-    noise.buffer = noiseBuf;
-    const filter = ac.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(big ? 580 : 900, t);
-    filter.frequency.exponentialRampToValueAtTime(75, t + dur);
-    const g = ac.createGain();
-    g.gain.setValueAtTime(big ? 0.42 : 0.22, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    noise.connect(filter); filter.connect(g); g.connect(ac.destination);
-    noise.start(t, Math.random() * 0.2, dur + 0.02);
-
-    const sub = ac.createOscillator();
-    sub.type = 'sine';
-    sub.frequency.setValueAtTime(big ? 92 : 130, t);
-    sub.frequency.exponentialRampToValueAtTime(24, t + dur * 0.85);
-    const sg = ac.createGain();
-    sg.gain.setValueAtTime(big ? 0.38 : 0.18, t);
-    sg.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.85);
-    sub.connect(sg); sg.connect(ac.destination);
-    sub.start(t); sub.stop(t + dur);
-  } catch { /* ignore */ }
-}
-
-function playHit(isPlayer = false) {
-  if (!settings.sfx) return;
-  const ac = ensureAudio();
-  if (!ac) return;
-  try {
-    const t = ac.currentTime;
-    const osc = ac.createOscillator();
-    osc.type = isPlayer ? 'sawtooth' : 'triangle';
-    osc.frequency.setValueAtTime(isPlayer ? 170 : 620, t);
-    osc.frequency.exponentialRampToValueAtTime(isPlayer ? 55 : 280, t + 0.085);
-    const g = ac.createGain();
-    g.gain.setValueAtTime(isPlayer ? 0.22 : 0.12, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-    osc.connect(g); g.connect(ac.destination);
-    osc.start(t); osc.stop(t + 0.095);
-  } catch { /* ignore */ }
-}
-
-function playOverheat() {
-  if (!settings.sfx) return;
-  const ac = ensureAudio();
-  if (!ac || !noiseBuf) return;
-  try {
-    const t = ac.currentTime;
-    const noise = ac.createBufferSource();
-    noise.buffer = noiseBuf;
-    const filter = ac.createBiquadFilter();
-    filter.type = 'highpass';
-    filter.frequency.setValueAtTime(2400, t);
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0.18, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
-    noise.connect(filter); filter.connect(g); g.connect(ac.destination);
-    noise.start(t, 0, 0.4);
-  } catch { /* ignore */ }
-}
-
-function playUiBeep(freq = 880, dur = 0.08, vol = 0.10, type = 'sine') {
-  if (!settings.sfx) return;
-  const ac = ensureAudio();
-  if (!ac) return;
-  try {
-    const t = ac.currentTime;
-    const osc = ac.createOscillator();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, t);
-    const g = ac.createGain();
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    osc.connect(g); g.connect(ac.destination);
-    osc.start(t); osc.stop(t + dur + 0.01);
-  } catch { /* ignore */ }
-}
-
-function ensureEngineNodes() {
-  const ac = audioCtx;
-  if (!ac || ac.state !== 'running' || !noiseBuf || engineNodes) return engineNodes;
-  try {
-    const master = ac.createGain();
-    master.gain.value = 0;
-    master.connect(ac.destination);
-
-    // Broadband jet-wash / airflow noise
-    const noise = ac.createBufferSource();
-    noise.buffer = noiseBuf;
-    noise.loop = true;
-    const nFilter = ac.createBiquadFilter();
-    nFilter.type = 'bandpass';
-    nFilter.frequency.value = 320;
-    nFilter.Q.value = 0.9;
-    const nGain = ac.createGain();
-    nGain.gain.value = 0;
-    noise.connect(nFilter); nFilter.connect(nGain); nGain.connect(master);
-    noise.start();
-
-    // Primary engine oscillator (jet turbine whine or prop piston rumble)
-    const osc = ac.createOscillator();
-    osc.type = 'sawtooth';
-    osc.frequency.value = 95;
-    const oFilter = ac.createBiquadFilter();
-    oFilter.type = 'lowpass';
-    oFilter.frequency.value = 260;
-    const oGain = ac.createGain();
-    oGain.gain.value = 0;
-    osc.connect(oFilter); oFilter.connect(oGain); oGain.connect(master);
-    osc.start();
-
-    engineNodes = { master, nFilter, nGain, osc, oFilter, oGain };
-  } catch { /* ignore */ }
-  return engineNodes;
-}
+// Sound service delegated to SOLID src/audio/soundEngine.js
+const sound = VS.createSoundEngine(() => settings);
+const {
+  ensureAudio,
+  playSonicBoom,
+  playGunshot,
+  playMissileLaunch,
+  playFlarePop,
+  playWaterSplash,
+  playExplosion,
+  playHit,
+  playOverheat,
+  playUiBeep,
+} = sound;
 
 function updateAudio(dt) {
-  if (!audioCtx || audioCtx.state !== 'running') return;
-  const t = audioCtx.currentTime;
-
-  // 1. Continuous Aircraft Engine Audio (WWII Prop rumble vs Jet turbine + afterburner)
-  const nodes = ensureEngineNodes();
-  if (nodes) {
-    const flying = mode === 'playing' && settings.sfx && player && player.hp > 0 && !broken(player, 'propeller');
-    if (flying) {
-      const isProp = Boolean(airframes[selectedJet]?.prop);
-      const thr = clamp(player.throttle, 0, 1);
-      const wep = player.wep ? 1 : 0;
-      nodes.master.gain.setTargetAtTime(0.16, t, 0.08);
-      if (isProp) {
-        nodes.osc.type = 'sawtooth';
-        const rpmFreq = 36 + thr * 42 + wep * 12 + Math.sin(elapsed * 22) * 1.5;
-        nodes.osc.frequency.setTargetAtTime(rpmFreq, t, 0.06);
-        nodes.oFilter.frequency.setTargetAtTime(140 + thr * 190, t, 0.06);
-        nodes.oGain.gain.setTargetAtTime(0.42 + thr * 0.28, t, 0.06);
-        nodes.nFilter.frequency.setTargetAtTime(180 + thr * 220, t, 0.06);
-        nodes.nGain.gain.setTargetAtTime(0.16 + thr * 0.14, t, 0.06);
-      } else {
-        nodes.osc.type = 'triangle';
-        nodes.osc.frequency.setTargetAtTime(145 + thr * 240 + wep * 75, t, 0.07);
-        nodes.oFilter.frequency.setTargetAtTime(520 + thr * 680, t, 0.07);
-        nodes.oGain.gain.setTargetAtTime(0.14 + thr * 0.12, t, 0.07);
-        nodes.nFilter.frequency.setTargetAtTime(240 + thr * 520 + wep * 420, t, 0.07);
-        nodes.nGain.gain.setTargetAtTime(0.28 + thr * 0.36 + wep * 0.34, t, 0.06);
-      }
-    } else {
-      nodes.master.gain.setTargetAtTime(0, t, 0.08);
-    }
-  }
-
-  // 2. Cockpit Missile Lock Tone & Incoming Missile RWR Warning Chirp
-  if (mode === 'playing' && settings.sfx && player && player.hp > 0) {
-    const incoming = missiles.some(m => !m.friendly && m.target?.ref === player);
-    if (incoming) {
-      rwrTimer -= dt;
-      if (rwrTimer <= 0) {
-        playUiBeep(1480, 0.065, 0.12, 'square');
-        rwrTimer = 0.24;
-      }
-    } else rwrTimer = 0;
-
-    if (lockedTarget && player.missiles > 0 && lockProgress > 0.12) {
-      lockToneTimer -= dt;
-      if (lockToneTimer <= 0) {
-        if (lockProgress >= 1) {
-          playUiBeep(1040, 0.09, 0.08, 'sine');
-          lockToneTimer = 0.13;
-        } else {
-          playUiBeep(420 + lockProgress * 260, 0.06, 0.055, 'triangle');
-          lockToneTimer = 0.26;
-        }
-      }
-    } else lockToneTimer = 0;
-  }
-
-  // 3. Heroic Main Menu, Difficulty & Hangar Synth Soundtrack
-  const inMenu = (mode === 'menu' || mode === 'difficulty' || mode === 'hangar' || mode === 'settings') && settings.music;
-  if (inMenu) {
-    musicTimer -= dt;
-    if (musicTimer <= 0) {
-      musicTimer = 0.34; // ~88 BPM eighth-note pulse
-      const chords = [
-        [220.00, 261.63, 329.63], // Am
-        [174.61, 220.00, 261.63], // F
-        [196.00, 246.94, 293.66], // G
-        [164.81, 207.65, 246.94], // E / Em heroic turnaround
-      ];
-      const melody = [
-        440, 0, 523.25, 659.25, 587.33, 523.25, 493.88, 0,
-        349.23, 0, 440, 523.25, 659.25, 0, 587.33, 523.25,
-        392, 0, 493.88, 587.33, 659.25, 587.33, 523.25, 493.88,
-        329.63, 0, 440, 493.88, 523.25, 0, 493.88, 0,
-      ];
-      const step = musicStep % 32;
-      const chord = chords[Math.floor(step / 8)];
-      try {
-        // Warm brassy synth pad on each bar downbeat
-        if (step % 8 === 0) {
-          for (const freq of chord) {
-            const osc = audioCtx.createOscillator();
-            osc.type = 'sawtooth';
-            osc.frequency.setValueAtTime(freq, t);
-            const flt = audioCtx.createBiquadFilter();
-            flt.type = 'lowpass';
-            flt.frequency.setValueAtTime(680, t);
-            flt.frequency.linearRampToValueAtTime(1100, t + 1.2);
-            flt.frequency.linearRampToValueAtTime(520, t + 2.65);
-            const g = audioCtx.createGain();
-            g.gain.setValueAtTime(0.001, t);
-            g.gain.linearRampToValueAtTime(0.052, t + 0.32);
-            g.gain.exponentialRampToValueAtTime(0.001, t + 2.68);
-            osc.connect(flt); flt.connect(g); g.connect(audioCtx.destination);
-            osc.start(t); osc.stop(t + 2.72);
-          }
-        }
-        // Deep pulsing synth bass
-        if (step % 2 === 0) {
-          const bass = audioCtx.createOscillator();
-          bass.type = 'triangle';
-          bass.frequency.setValueAtTime(chord[0] * 0.5, t);
-          const bg = audioCtx.createGain();
-          bg.gain.setValueAtTime(0.095, t);
-          bg.gain.exponentialRampToValueAtTime(0.001, t + 0.30);
-          bass.connect(bg); bg.connect(audioCtx.destination);
-          bass.start(t); bass.stop(t + 0.32);
-        }
-        // Soaring aviation lead melody
-        const note = melody[step];
-        if (note > 0) {
-          const lead = audioCtx.createOscillator();
-          lead.type = 'triangle';
-          lead.frequency.setValueAtTime(note, t);
-          const lg = audioCtx.createGain();
-          lg.gain.setValueAtTime(0.001, t);
-          lg.gain.linearRampToValueAtTime(0.082, t + 0.03);
-          lg.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
-          lead.connect(lg); lg.connect(audioCtx.destination);
-          lead.start(t); lead.stop(t + 0.34);
-        }
-      } catch { /* ignore */ }
-      musicStep++;
-    }
-  } else {
-    musicTimer = 0.05;
-  }
+  sound.update(dt, {
+    mode,
+    player,
+    elapsed,
+    isProp: Boolean(airframes[selectedJet]?.prop),
+    propBroken: Boolean(player && broken(player, 'propeller')),
+    incomingMissile: Boolean(player && missiles.some(m => !m.friendly && m.target?.ref === player)),
+    lockedTarget,
+    lockProgress,
+  });
 }
 let zoomed = false, zoomLevel = 0, lockedTarget = null, lockProgress = 0, currentLockDuration = 1.6;
 let missileCam = false;
@@ -564,78 +92,26 @@ let groundFire, alliedFire, siteLaunches;
 let steeringTarget, lookTarget, firePointer;
 let selectedJet = 'f16', previewJet = 'f16', hangarFrom = 'menu', settingsFrom = 'menu', previewAngle = 0.55;
 let liveries = Object.create(null), draftLivery;
-let highScores = Object.create(null);
-const highScoreKey = 'vector-skies.highscores.v1';
-
+// High-score persistence delegated to SOLID src/services/scoreService.js (localStorage + optional SQLite API)
+const scoreService = VS.createScoreService();
 function loadHighScores() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(highScoreKey));
-    if (saved && typeof saved === 'object') {
-      for (const [id, val] of Object.entries(saved)) {
-        if (Number.isFinite(val) && val > 0) highScores[id] = Math.floor(val);
-      }
-    }
-  } catch { /* ignore storage errors */ }
+  scoreService.loadLocal();
+  scoreService.syncFromBackend(() => {
+    if (ui.best) ui.best.textContent = `BEST ${planeBest(selectedJet)}`;
+  });
 }
-
-function saveHighScores() {
-  try { localStorage.setItem(highScoreKey, JSON.stringify(highScores)); } catch { /* ignore */ }
-}
-
 function planeBest(id = selectedJet) {
-  return highScores[id] ?? 0;
+  return scoreService.getBest(id);
 }
-
 function recordHighScore(id = selectedJet, value = score) {
-  if (value > (highScores[id] ?? 0)) {
-    highScores[id] = value;
-    saveHighScores();
-    return true;
-  }
-  return false;
+  return scoreService.record(id, value, { difficulty: selectedDifficulty, wave });
 }
-const defaultSettings = { quality: 'high', fov: 92, shadows: true, weatherFx: true, mobileControls: 'auto', sensitivity: 1.32, invertY: false, sfx: true, music: true };
-let settings = { ...defaultSettings };
-const settingsKey = 'vector-skies.settings.v1';
-let detectedTouch = false;
-const isTouchDevice = () => detectedTouch || ('ontouchstart' in window) || ((navigator?.maxTouchPoints ?? 0) > 0) || Boolean(window.matchMedia?.('(pointer: coarse)')?.matches) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator?.userAgent || '');
-const mobileControlsEnabled = () => settings.mobileControls === 'on' || (settings.mobileControls === 'auto' && isTouchDevice());
-let mobileFiring = false;
-let mobileTouchId = null;
-let mobileThrottleTouchId = null;
-let mobileThrottleTarget = null;
-let mobileWep = false;
-
-function syncMobileHud() {
-  if (!ui.mobileHud) return;
-  const show = mode === 'playing' && mobileControlsEnabled();
-  ui.mobileHud.hidden = !show;
-  ui.main?.classList?.toggle('mobile-active', show);
-  if (!show || !player) return;
-  const pct = player.wep || mobileWep ? 100 : Math.round(player.throttle * 100);
-  if (ui.mobThrottleFill) {
-    ui.mobThrottleFill.style.height = `${pct}%`;
-    ui.mobThrottleFill.classList.toggle('wep', Boolean(player.wep || mobileWep));
-  }
-  if (ui.mobThrottleKnob) {
-    ui.mobThrottleKnob.style.bottom = `calc(${pct}% - 7px)`;
-  }
-  if (ui.mobThrottle) ui.mobThrottle.setAttribute('aria-valuenow', String(player.wep || mobileWep ? 105 : pct));
-  if (ui.mobThrottleVal) {
-    ui.mobThrottleVal.textContent = (player.wep || mobileWep) ? 'WEP' : `${pct}%`;
-  }
-  if (ui.mobGear) ui.mobGear.classList.toggle('active', player.gearDown || player.gearDeploy > 0.05);
-  if (ui.mobFlaps) ui.mobFlaps.classList.toggle('active', player.flapIndex > 0);
-  if (ui.mobAttack) ui.mobAttack.classList.toggle('active', mobileFiring);
-  if (ui.mobMissile) {
-    const armed = player.weapon === 'missile';
-    const locked = armed && Boolean(lockedTarget) && lockProgress >= 1;
-    ui.mobMissile.classList.toggle('armed', armed && !locked);
-    ui.mobMissile.classList.toggle('locked', locked);
-    ui.mobMissile.textContent = !player.maxMissiles ? 'NO MSL'
-      : armed ? `FIRE\nMSL (${player.missiles})` : `MSL\n(${player.missiles})`;
-  }
-}
+// Settings store & mobile touch controller delegated to SOLID src/config/settings.js & src/input/mobileControls.js
+const settingsStore = VS.createSettingsStore();
+const defaultSettings = VS.DEFAULT_SETTINGS;
+let settings = settingsStore.state;
+let mobileCtrl = null;
+const syncMobileHud = () => mobileCtrl?.syncHud();
 
 function applySettings() {
   baseFocal = (width / 2) / Math.tan((clamp(settings.fov, 75, 105) * Math.PI / 180) / 2);
@@ -657,25 +133,12 @@ function applySettings() {
 }
 
 function loadSettings() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(settingsKey));
-    if (saved && typeof saved === 'object') {
-      if (['low', 'medium', 'high'].includes(saved.quality)) settings.quality = saved.quality;
-      if (Number.isFinite(saved.fov)) settings.fov = clamp(Math.round(saved.fov), 75, 105);
-      if (typeof saved.shadows === 'boolean') settings.shadows = saved.shadows;
-      if (typeof saved.weatherFx === 'boolean') settings.weatherFx = saved.weatherFx;
-      if (['auto', 'on', 'off'].includes(saved.mobileControls)) settings.mobileControls = saved.mobileControls;
-      if (Number.isFinite(saved.sensitivity)) settings.sensitivity = clamp(Number(saved.sensitivity), 0.6, 2.2);
-      if (typeof saved.invertY === 'boolean') settings.invertY = saved.invertY;
-      if (typeof saved.sfx === 'boolean') settings.sfx = saved.sfx;
-      if (typeof saved.music === 'boolean') settings.music = saved.music;
-    }
-  } catch { /* ignore storage errors */ }
+  settings = settingsStore.load();
   applySettings();
 }
 
 function saveSettings() {
-  try { localStorage.setItem(settingsKey, JSON.stringify(settings)); } catch { /* ignore */ }
+  settingsStore.save();
 }
 
 function showNotice(text, duration = 2.4, color = '#d8f3ff') {
@@ -846,11 +309,10 @@ function updateThrottleDisplay() {
 function updateThrottle(dt) {
   const input = Number(keys.has('w')) - Number(keys.has('s'));
   if (input) {
-    mobileThrottleTarget = null;
-    mobileWep = false;
+    mobileCtrl?.clearThrottleOverride();
     player.throttle = clamp(player.throttle + input * 0.55 * dt, 0, 1);
-  } else if (mobileThrottleTarget !== null) {
-    player.throttle = clamp(mobileThrottleTarget, 0, 1);
+  } else if (mobileCtrl?.getThrottleTarget() !== null && mobileCtrl?.getThrottleTarget() !== undefined) {
+    player.throttle = clamp(mobileCtrl.getThrottleTarget(), 0, 1);
   }
   player.wep = false;
   if (broken(player, 'propeller')) {
@@ -863,7 +325,7 @@ function updateThrottle(dt) {
     if (player.wepCooldown > 0) {
       player.wepCooldown = Math.max(0, player.wepCooldown - dt);
       if (player.wepCooldown === 0) player.wepRemaining = player.stats.wepCap;
-    } else if ((input > 0 || mobileWep) && player.throttle >= 0.99 && !broken(player, 'engine')) {
+    } else if ((input > 0 || mobileCtrl?.isWepActive()) && player.throttle >= 0.99 && !broken(player, 'engine')) {
       player.wepRemaining = Math.max(0, player.wepRemaining - dt);
       player.wep = player.wepRemaining > 0;
       if (!player.wep) player.wepCooldown = player.stats.wepCool;
@@ -886,7 +348,7 @@ function hud() {
 
 function changeMode(next) {
   mode = next;
-  keys.clear(); steeringTarget = null; lookTarget = null; firePointer = null; mobileFiring = false; mobileTouchId = null;
+  keys.clear(); steeringTarget = null; lookTarget = null; firePointer = null; mobileCtrl?.resetTransient();
   ui.main?.classList?.toggle('playing', next === 'playing');
   ui.main?.classList?.toggle('menu-open', next === 'menu');
   ui.panel?.classList?.toggle('menu-home', next === 'menu');
@@ -1511,7 +973,7 @@ function updateReloads(dt) {
   player.flareCooldown = Math.max(0, player.flareCooldown - dt);
   // Gun barrel cooling (faster airflow at higher airspeed!)
   if (player.gunHeat > 0) {
-    const firingGun = (firePointer !== null || mobileFiring) && player.weapon === 'gun' && !player.gunOverheated && player.ammo > 0;
+    const firingGun = (firePointer !== null || Boolean(mobileCtrl?.isFiring())) && player.weapon === 'gun' && !player.gunOverheated && player.ammo > 0;
     const coolMult = firingGun ? 0.15 : (1 + clamp(player.speed / 360, 0, 0.55));
     player.gunHeat = Math.max(0, player.gunHeat - player.stats.coolRate * coolMult * dt);
     if (player.gunOverheated && player.gunHeat <= 0.22) {
@@ -2613,7 +2075,7 @@ function update(dt) {
     }
   }
   updateMissileLock(dt);
-  if (firePointer !== null || mobileFiring) {
+  if (firePointer !== null || Boolean(mobileCtrl?.isFiring())) {
     if (player.weapon === 'missile') fireMissile();
     else if (cooldown <= 0) { fire(player, true); cooldown = player.stats.gun.interval; }
   }
@@ -7322,9 +6784,8 @@ if (ui.settingsBtn) ui.settingsBtn.onclick = () => {
 };
 if (ui.settingsBack) ui.settingsBack.onclick = closeSettings;
 if (ui.settingsReset) ui.settingsReset.onclick = () => {
-  settings = { ...defaultSettings };
+  settings = settingsStore.reset();
   applySettings();
-  saveSettings();
 };
 if (ui.setQuality) ui.setQuality.onchange = () => { settings.quality = ui.setQuality.value; applySettings(); saveSettings(); };
 if (ui.setFov) ui.setFov.oninput = () => { settings.fov = Number(ui.setFov.value); applySettings(); saveSettings(); };
@@ -7350,23 +6811,27 @@ function aim(event) {
   const target = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) };
   if (keys.has('c')) lookTarget = target; else steeringTarget = target;
 }
-document.addEventListener('touchstart', () => {
-  if (!detectedTouch) { detectedTouch = true; syncMobileHud(); }
-  ensureAudio();
-}, { passive: true });
-ui.flight.addEventListener('touchstart', e => { if (mode === 'playing') e.preventDefault(); }, { passive: false });
-ui.flight.addEventListener('touchmove', e => { if (mode === 'playing') e.preventDefault(); }, { passive: false });
+mobileCtrl = VS.createMobileController({
+  ui,
+  getMode: () => mode,
+  getSettings: () => settings,
+  getPlayer: () => player,
+  getLockState: () => ({ lockedTarget, lockProgress }),
+  ensureAudio,
+  aim,
+  clearSteering: () => { steeringTarget = null; },
+  fireMissile,
+  toggleGear,
+  cycleFlaps,
+  deployFlares: () => deployCountermeasures(player, true),
+  beginEject: () => beginEject('Ejected safely'),
+  togglePause,
+  showNotice,
+});
 
 ui.flight.addEventListener('pointerdown', event => {
   if (mode !== 'playing') return;
-  if (event.pointerType === 'touch') { detectedTouch = true; syncMobileHud(); }
-  if (event.pointerType === 'touch' || mobileControlsEnabled()) {
-    if (mobileTouchId !== null) return;
-    mobileTouchId = event.pointerId;
-    try { ui.flight.setPointerCapture(event.pointerId); } catch { /* iOS Safari fallback */ }
-    aim(event);
-    return;
-  }
+  if (mobileCtrl.handleFlightPointerDown(event)) return;
   if (firePointer !== null || event.button !== 0) return;
   firePointer = event.pointerId;
   try { ui.flight.setPointerCapture(event.pointerId); } catch { /* ignore */ }
@@ -7374,115 +6839,13 @@ ui.flight.addEventListener('pointerdown', event => {
 });
 ui.flight.addEventListener('pointermove', event => {
   if (mode !== 'playing') return;
-  if (event.pointerId === mobileTouchId) { aim(event); return; }
+  if (mobileCtrl.handleFlightPointerMove(event)) return;
   if (event.pointerType === 'mouse' || firePointer === event.pointerId) aim(event);
 });
 for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   ui.flight.addEventListener(eventName, event => {
     if (firePointer === event.pointerId) firePointer = null;
-    if (mobileTouchId === event.pointerId) { mobileTouchId = null; steeringTarget = null; }
-  });
-}
-
-// Custom 100% iOS/Android touch-native vertical throttle bar (0% to WEP)
-if (ui.mobThrottle) {
-  const setThrottleFromClientY = clientY => {
-    const rect = ui.mobThrottle.getBoundingClientRect();
-    const frac = clamp((rect.bottom - clientY) / Math.max(1, rect.height), 0, 1);
-    const v = Math.round(frac * 105);
-    mobileWep = v >= 100;
-    mobileThrottleTarget = Math.min(1, v / 100);
-    if (player) player.throttle = mobileThrottleTarget;
-    syncMobileHud();
-  };
-  ui.mobThrottle.addEventListener('pointerdown', e => {
-    e.preventDefault(); e.stopPropagation();
-    ensureAudio();
-    mobileThrottleTouchId = e.pointerId;
-    try { ui.mobThrottle.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    setThrottleFromClientY(e.clientY);
-  });
-  ui.mobThrottle.addEventListener('pointermove', e => {
-    if (e.pointerId !== mobileThrottleTouchId) return;
-    e.preventDefault(); e.stopPropagation();
-    setThrottleFromClientY(e.clientY);
-  });
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    ui.mobThrottle.addEventListener(ev, e => {
-      if (e.pointerId === mobileThrottleTouchId) mobileThrottleTouchId = null;
-    });
-  }
-  ui.mobThrottle.addEventListener('touchstart', e => {
-    e.preventDefault(); e.stopPropagation();
-    if (e.touches[0]) setThrottleFromClientY(e.touches[0].clientY);
-  }, { passive: false });
-  ui.mobThrottle.addEventListener('touchmove', e => {
-    e.preventDefault(); e.stopPropagation();
-    if (e.touches[0]) setThrottleFromClientY(e.touches[0].clientY);
-  }, { passive: false });
-}
-if (ui.mobAttack) {
-  const startAttack = e => {
-    e.preventDefault(); e.stopPropagation();
-    ensureAudio();
-    if (mode !== 'playing') return;
-    if (player && player.weapon !== 'gun') { player.weapon = 'gun'; }
-    mobileFiring = true;
-    syncMobileHud();
-  };
-  const stopAttack = e => {
-    e.stopPropagation();
-    mobileFiring = false;
-    syncMobileHud();
-  };
-  ui.mobAttack.addEventListener('pointerdown', startAttack);
-  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) ui.mobAttack.addEventListener(ev, stopAttack);
-}
-if (ui.mobMissile) {
-  ui.mobMissile.addEventListener('pointerdown', e => {
-    e.preventDefault(); e.stopPropagation();
-    ensureAudio();
-    if (mode !== 'playing' || !player) return;
-    if (player.maxMissiles <= 0) { showNotice('NO MISSILES ON THIS AIRCRAFT', 1.4, '#f7b496'); return; }
-    if (player.weapon !== 'missile') {
-      player.weapon = 'missile';
-      showNotice('WEAPON: MISSILE SELECTED — TAP AGAIN TO FIRE', 1.8, '#ffe08a');
-    } else {
-      fireMissile();
-    }
-    syncMobileHud();
-  });
-}
-if (ui.mobGear) {
-  ui.mobGear.addEventListener('pointerdown', e => {
-    e.preventDefault(); e.stopPropagation();
-    if (mode === 'playing') toggleGear();
-    syncMobileHud();
-  });
-}
-if (ui.mobFlaps) {
-  ui.mobFlaps.addEventListener('pointerdown', e => {
-    e.preventDefault(); e.stopPropagation();
-    if (mode === 'playing') cycleFlaps();
-    syncMobileHud();
-  });
-}
-if (ui.mobFlares) {
-  ui.mobFlares.addEventListener('pointerdown', e => {
-    e.preventDefault(); e.stopPropagation();
-    if (mode === 'playing') deployCountermeasures(player, true);
-  });
-}
-if (ui.mobEject) {
-  ui.mobEject.addEventListener('pointerdown', e => {
-    e.preventDefault(); e.stopPropagation();
-    if (mode === 'playing') beginEject('Ejected safely');
-  });
-}
-if (ui.mobPause) {
-  ui.mobPause.addEventListener('pointerdown', e => {
-    e.preventDefault(); e.stopPropagation();
-    togglePause();
+    mobileCtrl.handleFlightPointerUp(event);
   });
 }
 
