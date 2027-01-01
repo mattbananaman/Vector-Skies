@@ -4,10 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>Vector Skies</title>
-  <link rel="stylesheet" href="styles/base.css?v=3">
-  <link rel="stylesheet" href="styles/menu.css?v=3">
-  <link rel="stylesheet" href="styles/hangar.css?v=3">
-  <link rel="stylesheet" href="styles/mobile.css?v=3">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <link rel="stylesheet" href="styles/base.css?v=5">
+  <link rel="stylesheet" href="styles/menu.css?v=5">
+  <link rel="stylesheet" href="styles/hangar.css?v=5">
+  <link rel="stylesheet" href="styles/mobile.css?v=5">
 </head>
 <body>
   <main id="main">
@@ -140,8 +148,16 @@
       <section class="panel hangar" id="hangarPanel" aria-labelledby="hangarTitle" hidden>
         <h2 id="hangarTitle">Hangar</h2>
         <div class="hangar-controls">
-          <label for="nation">Tech tree</label>
-          <select id="nation">
+          <div class="nation-tabs" id="nationTabs" role="tablist" aria-label="Choose country">
+            <button type="button" data-nation="USA" aria-pressed="true">USA</button>
+            <button type="button" data-nation="Soviet Union" aria-pressed="false">Soviet Union</button>
+            <button type="button" data-nation="China" aria-pressed="false">China</button>
+            <button type="button" data-nation="Japan" aria-pressed="false">Japan</button>
+            <button type="button" data-nation="Sweden" aria-pressed="false">Sweden</button>
+            <button type="button" data-nation="Germany" aria-pressed="false">Germany</button>
+          </div>
+          <label for="nation" class="flight-stat">Tech tree</label>
+          <select id="nation" aria-label="Tech tree country">
             <option value="USA">USA</option>
             <option value="Soviet Union">Soviet Union</option>
             <option value="China">China</option>
@@ -214,14 +230,14 @@
   </main>
 
   <!-- SOLID Modular Scripts (works on GitHub Pages, Nginx & local file://) -->
-  <script src="src/config/difficulties.js?v=3"></script>
-  <script src="src/config/maps.js?v=3"></script>
-  <script src="src/config/settings.js?v=3"></script>
-  <script src="src/services/scoreService.js?v=3"></script>
-  <script src="src/render/depthRenderer.js?v=4"></script>
-  <script src="src/render/pbrRenderer.js?v=4"></script>
-  <script src="src/audio/soundEngine.js?v=4"></script>
-  <script src="src/input/mobileControls.js?v=4"></script>
-  <script src="game.js?v=4"></script>
+  <script src="src/config/difficulties.js?v=5"></script>
+  <script src="src/config/maps.js?v=5"></script>
+  <script src="src/config/settings.js?v=5"></script>
+  <script src="src/services/scoreService.js?v=5"></script>
+  <script src="src/render/depthRenderer.js?v=5"></script>
+  <script src="src/render/pbrRenderer.js?v=5"></script>
+  <script src="src/audio/soundEngine.js?v=5"></script>
+  <script src="src/input/mobileControls.js?v=5"></script>
+  <script src="game.js?v=5"></script>
 </body>
 </html>

@@ -165,7 +165,7 @@
     model.faces.forEach(([indices, tint, , detailType, , customHex], index) => {
       if (!indices || indices.length < 3) return;
       const hex = resolveFaceColor(tint, detailType, customHex, index);
-      colorObj.set(hex);
+      try { colorObj.set(hex); } catch { colorObj.set('#8a959c'); }
       const isCanopy = tint === 3 || detailType === 'canopy';
       const isMetal = tint === 4 || tint === 5 || detailType === 'gunport' || detailType === 'nozzle';
 
@@ -527,29 +527,33 @@
 
     const render = (dt, jetId, model, paint) => {
       if (!ready || !renderer || !scene || !camera) return false;
-      animTime += dt;
-      const rect = canvas.getBoundingClientRect?.();
-      if (rect && rect.width > 40 && rect.height > 40) {
-        const w = Math.round(rect.width), h = Math.round(rect.height);
-        if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) {
-          renderer.setSize(w, h, false);
-          camera.aspect = w / h;
-          camera.updateProjectionMatrix();
+      try {
+        animTime += dt;
+        const rect = canvas.parentElement?.getBoundingClientRect?.() || canvas.getBoundingClientRect?.();
+        if (rect && rect.width > 40 && rect.height > 40) {
+          const w = Math.round(rect.width), h = Math.round(rect.height);
+          if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) {
+            renderer.setSize(w, h, false);
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+          }
         }
-      }
 
-      setAircraft(jetId, model, paint);
-      if (isMainMenu) {
-        aircraftRoot.rotation.y = Math.sin(animTime * 0.35) * 0.14;
-      } else {
-        aircraftRoot.rotation.y += dt * 0.65;
-      }
-      aircraftRoot.traverse(obj => {
-        if (obj.userData?.isProp) obj.rotation.z += dt * (isMainMenu ? 2.6 : 9.0);
-      });
+        setAircraft(jetId, model, paint);
+        if (isMainMenu) {
+          aircraftRoot.rotation.y = Math.sin(animTime * 0.35) * 0.14;
+        } else {
+          aircraftRoot.rotation.y += dt * 0.65;
+        }
+        aircraftRoot.traverse(obj => {
+          if (obj.userData?.isProp) obj.rotation.z += dt * (isMainMenu ? 2.6 : 9.0);
+        });
 
-      renderer.render(scene, camera);
-      return true;
+        renderer.render(scene, camera);
+        return true;
+      } catch {
+        return false;
+      }
     };
 
     return {

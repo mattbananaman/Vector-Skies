@@ -1,6 +1,6 @@
 'use strict';
 
-const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'mainMenuBtn', 'map', 'score', 'best', 'wave', 'hull', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'menuHangarCanvas', 'menuPbrCanvas', 'menuPlaneName', 'menuPlaneSub', 'difficultyPanel', 'diffEasy', 'diffNormal', 'diffHard', 'diffInsane', 'diffFlight', 'diffBack', 'hangar', 'hangarPanel', 'airframe', 'preview', 'hangarPbrCanvas', 'equip', 'back', 'nation', 'techTree', 'livery', 'accent', 'stickerPreset', 'stickerColor', 'savePaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'settingsTabGeneral', 'settingsTabControls', 'settingsGeneralPane', 'settingsControlsPane', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setMobileControls', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack', 'mobileHud', 'mobThrottle', 'mobThrottleFill', 'mobThrottleKnob', 'mobThrottleVal', 'mobGear', 'mobFlaps', 'mobFlares', 'mobEject', 'mobPause', 'mobMissile', 'mobAttack'].map(id => [id, document.getElementById(id)]));
+const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'mainMenuBtn', 'map', 'score', 'best', 'wave', 'hull', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'menuHangarCanvas', 'menuPbrCanvas', 'menuPlaneName', 'menuPlaneSub', 'difficultyPanel', 'diffEasy', 'diffNormal', 'diffHard', 'diffInsane', 'diffFlight', 'diffBack', 'hangar', 'hangarPanel', 'airframe', 'preview', 'hangarPbrCanvas', 'equip', 'back', 'nation', 'nationTabs', 'techTree', 'livery', 'accent', 'stickerPreset', 'stickerColor', 'savePaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'settingsTabGeneral', 'settingsTabControls', 'settingsGeneralPane', 'settingsControlsPane', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setMobileControls', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack', 'mobileHud', 'mobThrottle', 'mobThrottleFill', 'mobThrottleKnob', 'mobThrottleVal', 'mobGear', 'mobFlaps', 'mobFlares', 'mobEject', 'mobPause', 'mobMissile', 'mobAttack'].map(id => [id, document.getElementById(id)]));
 const ctx = ui.flight.getContext('2d');
 const preview = ui.preview.getContext('2d');
 const menuHangarCtx = ui.menuHangarCanvas?.getContext('2d');
@@ -877,18 +877,22 @@ function updateAirspeed(before, dt) {
   }
   const sweepSpeed = selectedJet === 'f14' ? (1 + player.wingSweep * 0.18) : 1;
   const isProp = Boolean(airframes[selectedJet]?.prop);
-  const baseMin = Math.max(36, (isProp ? 50 : 88) - flapMode.stallDrop - player.gearDeploy * 10);
+  const baseMin = Math.max(36, (isProp ? 56 : 88) - flapMode.stallDrop - player.gearDeploy * 10);
   const wepAdd = player.wep ? (player.stats.wepBoost ?? 100) : 0;
   const power = (baseMin + player.throttle * (player.stats.speed * sweepSpeed - baseMin) + wepAdd) * dmg.speedMult;
-  // Realistic per-plane acceleration (props & early jets spool/accelerate noticeably slower than modern fighters)
-  const effectiveAccel = power > player.speed ? accelRate : Math.max(0.32, accelRate * 0.85);
+  // Balanced per-plane acceleration so WWII props & early jets climb cleanly without stalling out
+  const effectiveAccel = power > player.speed
+    ? (isProp ? Math.max(0.42, accelRate * 1.75) : Math.max(0.36, accelRate))
+    : Math.max(0.32, accelRate * 0.85);
   const engineAcceleration = (power - player.speed) * effectiveAccel;
   // Progressive aerodynamic drag near the aircraft's max structural/top speed (so dives can't break Mach 1 on props/subsonic jets)
   const speedRatio = player.speed / player.stats.maxSpeed;
   const capDrag = speedRatio > 0.82 ? Math.pow((speedRatio - 0.82) / 0.18, 2) * 115 : 0;
-  const acceleration = engineAcceleration - current.y * 90 - turnDrag - capDrag - flapMode.drag * 0.55 - gearDrag * 0.5;
+  const climbGrav = isProp ? 44 : 80;
+  const scaledTurnDrag = isProp ? turnDrag * 0.38 : turnDrag * 0.85;
+  const acceleration = engineAcceleration - current.y * climbGrav - scaledTurnDrag - capDrag - flapMode.drag * 0.55 - gearDrag * 0.5;
   player.speed = clamp(player.speed + acceleration * dt, isProp ? 34 : 42, player.stats.maxSpeed);
-  const stallSpeed = Math.max(36, (isProp ? 46 : 76) - flapMode.stallDrop + dmg.stallAdd);
+  const stallSpeed = Math.max(34, (isProp ? 38 : 74) - flapMode.stallDrop + dmg.stallAdd);
   player.stalled = player.speed < stallSpeed || (player.stalled && player.speed < stallSpeed + 14);
   if (player.stalled && current.y > -0.18) {
     const recover = Math.cos(player.pitch) >= 0 ? -0.24 : -Math.PI + 0.24;
@@ -6699,8 +6703,26 @@ if (ui.diffFlight) ui.diffFlight.onclick = () => startWithDifficulty('flight');
 if (ui.diffBack) ui.diffBack.onclick = () => changeMode('menu');
 if (ui.mainMenuBtn) ui.mainMenuBtn.onclick = () => changeMode('menu');
 
+function syncNationTabs(activeNation) {
+  if (ui.nation && ui.nation.value !== activeNation) ui.nation.value = activeNation;
+  if (!ui.nationTabs) return;
+  for (const btn of ui.nationTabs.querySelectorAll('[data-nation]')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.nation === activeNation));
+  }
+}
+
+function selectNation(nation) {
+  if (!techTrees[nation]) return;
+  syncNationTabs(nation);
+  const [first] = techTrees[nation][0];
+  renderTechTree();
+  showAirframe(first);
+}
+
 function renderTechTree() {
-  const rows = techTrees[ui.nation.value].map((ids, index) => {
+  const nation = techTrees[ui.nation.value] ? ui.nation.value : 'USA';
+  syncNationTabs(nation);
+  const rows = techTrees[nation].map((ids, index) => {
     const row = document.createElement('div');
     row.className = 'tier-row airframes';
     const title = document.createElement('span');
@@ -6741,9 +6763,10 @@ function showAirframe(id) {
   applyCustomStickers(id, draftLivery);
   ui.saveStatus.textContent = '';
   if (ui.nation.value !== nation || !ui.techTree.children.length) {
-    ui.nation.value = nation;
+    syncNationTabs(nation);
     renderTechTree();
   } else {
+    syncNationTabs(nation);
     for (const button of ui.techTree.querySelectorAll('[data-jet]')) button.setAttribute('aria-pressed', String(button.dataset.jet === id));
   }
 }
@@ -6761,7 +6784,13 @@ ui.hangar.onclick = () => {
   showAirframe(selectedJet);
   ui.nation.focus();
 };
-ui.nation.onchange = () => { const [first] = techTrees[ui.nation.value][0]; renderTechTree(); showAirframe(first); };
+ui.nation.onchange = () => selectNation(ui.nation.value);
+ui.nation.oninput = () => selectNation(ui.nation.value);
+if (ui.nationTabs) {
+  for (const btn of ui.nationTabs.querySelectorAll('[data-nation]')) {
+    btn.onclick = () => selectNation(btn.dataset.nation);
+  }
+}
 ui.livery.onchange = () => { draftLivery.preset = ui.livery.value; ui.saveStatus.textContent = ''; };
 ui.accent.oninput = () => { draftLivery.accent = ui.accent.value; ui.saveStatus.textContent = ''; };
 if (ui.stickerPreset) ui.stickerPreset.onchange = () => {
