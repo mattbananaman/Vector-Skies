@@ -3009,6 +3009,41 @@ function makeAirframe(name, detail, colors, profile) {
       [0, noseY, nose - 0.5, 0.45, 0.45],
     ], [6, 6, 6, 6, 6, 6, 6, 6], null, null, 6);
   }
+  // Hawker Hunter F.6 signature details: twin ventral "Sabrina" 30mm ADEN shell-collector fairings
+  // and dorsal pen-nib fairing above the Avon jetpipe (tailplane bullet fairing is placed inside tailStart..tailEnd).
+  if (profile.hunterDetails) {
+    for (const side of [-1, 1]) {
+      addBody(model, smoothSections([
+        [side * 2.15, -0.5, 31, 0.28, 0.25],
+        [side * 2.25, -0.85, 25, 1.05, 0.95],
+        [side * 2.25, -0.85, 15, 1.02, 0.92],
+        [side * 2.1, -0.4, 9, 0.28, 0.25],
+      ]), [2, 2, 2, 2, 2, 2, 2, 2], null, 'detail', 8);
+    }
+    // Pen-nib fairing overhanging the rear of the Rolls-Royce Avon tailpipe
+    addBody(model, smoothSections([
+      [0, 6.4, -37.5, 1.45, 0.85],
+      [0, 6.5, -42.5, 1.1, 0.65],
+      [0, 6.3, -46.2, 0.22, 0.18],
+    ]), [0, 1, 2, 2, 2, 2, 1, 0], null, 'detail', 8);
+  }
+  // Dassault Rafale forward details: fixed starboard refueling probe & OSF nose sensor
+  // (fin-tip SPECTRA pod & dorsal fin-root tube are placed inside tailStart..tailEnd).
+  if (profile.rafaleDetails) {
+    // Fixed starboard (right-side) refueling probe curving up & forward ahead of the windscreen
+    addBody(model, [
+      [2.3, 5.6, 36.5, 0.42, 0.42],
+      [3.1, 8.2, 39.2, 0.34, 0.34],
+      [3.6, 10.2, 42.8, 0.28, 0.28],
+      [3.8, 10.5, 45.6, 0.18, 0.18],
+    ], [2, 2, 2, 2, 2, 2, 2, 2], null, 'detail', 6);
+    // OSF infrared/optical sensor fairing right ahead of the windscreen
+    addBody(model, [
+      [0, 5.9, 42.2, 0.35, 0.3],
+      [0, 6.2, 40.4, 0.85, 0.65],
+      [0, 6.1, 38.2, 0.75, 0.55],
+    ], [2, 2, 2, 2, 2, 2, 2, 2], null, 'detail', 6);
+  }
 
   // P-38 Lightning Twin Engine Booms, Twin Spinners, Chin & Mid-Boom Radiators!
   if (profile.twinBoom) {
@@ -3846,6 +3881,30 @@ function makeAirframe(name, detail, colors, profile) {
     for (const offsetIdx of [2, 3]) model.rudderVertices.push(rudFin.leftStart + offsetIdx, rudFin.rightStart + offsetIdx);
   }
 
+  if (profile.hunterDetails) {
+    // Cruciform tailplane-fin intersection bullet fairing (kept inside tailStart..tailEnd so it scales with the fin)
+    addBody(model, smoothSections([
+      [0, 11.4, -27.5, 0.25, 0.25],
+      [0, 11.4, -31.5, 1.25, 1.15],
+      [0, 11.4, -39.5, 1.1, 1.0],
+      [0, 11.4, -44.2, 0.3, 0.28],
+    ]), [0, 1, 2, 2, 2, 2, 1, 0], null, 'detail', 8);
+  }
+  if (profile.rafaleDetails) {
+    // Fin-tip SPECTRA ECM/RWR pod & dorsal fin-root cooling/avionics tube (kept inside tailStart..tailEnd)
+    addBody(model, smoothSections([
+      [0, 31.4, -31.8, 0.32, 0.35],
+      [0, 31.5, -34.2, 0.95, 0.92],
+      [0, 31.5, -41.5, 0.92, 0.88],
+      [0, 31.4, -44.2, 0.30, 0.32],
+    ]), [2, 2, 2, 2, 2, 2, 2, 2], null, 'detail', 8);
+    addBody(model, smoothSections([
+      [0, 7.6, -13.5, 0.55, 0.55],
+      [0, 7.6, -19.0, 1.35, 1.15],
+      [0, 7.4, -39.5, 1.35, 1.15],
+      [0, 7.3, -44.8, 0.85, 0.75],
+    ]), [0, 1, 2, 2, 2, 2, 1, 0], null, 'detail', 8);
+  }
   model.tailEnd = model.mesh.length;
 
   // Ventral Strakes / Fins
@@ -4013,6 +4072,16 @@ const pantherSections = [
   [0, 4.5, 20, 7.6, 6.1], [0, 4.4, 2, 8.2, 6.3], [0, 4.1, -16, 6.8, 5.4],
   [0, 3.7, -29, 4.6, 4.1], [0, 3.3, -39, 2.75, 2.75],
 ];
+const hunterSections = [
+  [0, 3.4, 54, 0.35, 0.35], [0, 3.5, 51, 1.6, 1.6], [0, 3.7, 46, 3.2, 3.1], [0, 4.0, 36, 5.1, 4.7],
+  [0, 4.2, 20, 6.6, 5.6], [0, 4.2, 2, 6.9, 5.8], [0, 4.0, -16, 6.1, 5.2],
+  [0, 3.7, -31, 4.5, 4.1], [0, 3.5, -43, 3.05, 3.05],
+];
+const rafaleSections = [
+  [0, 3.5, 59, 0.22, 0.22], [0, 3.6, 53, 1.8, 1.7], [0, 3.9, 44, 3.8, 3.4], [0, 4.2, 30, 5.9, 4.9],
+  [0, 4.3, 14, 7.6, 5.6], [0, 4.2, -6, 8.6, 5.8], [0, 4.0, -26, 8.4, 5.5],
+  [0, 3.8, -36, 7.9, 5.1], [0, 3.7, -41, 7.3, 4.6],
+];
 
 const airframes = {
   f16: makeAirframe('F-16A', 'Cropped delta · Bubble canopy · Chin intake', ['#899295', '#b3bab8', '#5b656a', '#344e59'], {
@@ -4151,11 +4220,13 @@ const airframes = {
     wing: { rootX: 9.5, rootY: 2.6, rootLeadZ: 12, rootTrailZ: -35, tipX: 49, tipY: 2.4, tipLeadZ: -27, tipTrailZ: -36 },
     vTail: { twin: false, x: 0, baseY: 6.4, topY: 31, leadZ: -16, tipLeadZ: -34, tipTrailZ: -42, trailZ: -42 },
   }),
-  rafale: makeAirframe('Dassault Rafale', 'Blended delta · Close-coupled canards · Twin engines', ['#808990', '#b0b8be', '#525b62', '#334a57'], {
-    body: [57, -42, 9.2], intake: 17, engines: [-6.5, 6.5], intakeStyle: 'sideBox', intakeSpread: 1.4,
-    canards: [7.5, 22, 6.2, 23, 12, 10],
-    wing: { rootX: 9.5, rootY: 2.8, rootLeadZ: 12, rootTrailZ: -34, tipX: 48, tipY: 2.6, tipLeadZ: -26, tipTrailZ: -35 },
-    vTail: { twin: false, x: 0, baseY: 6.4, topY: 30, leadZ: -15, tipLeadZ: -33, tipTrailZ: -42, trailZ: -42 },
+  rafale: makeAirframe('Dassault Rafale', 'French tactical grey · Gold canopy · Fixed probe · Close-coupled canards · Fin-tip SPECTRA pod', ['#757c82', '#92999f', '#52595f', '#9a753c'], {
+    body: [59, -41, 8.6], intake: 18, engines: [-4.1, 4.1], intakeStyle: 'sideBox', intakeX: 6.8, intakeScale: 0.62,
+    sections: rafaleSections, tipRails: true, noAntiGlare: true, rafaleDetails: true,
+    canopyZ: 28, canopyY: -0.55, canopyScale: 0.92,
+    canards: [6.5, 22.5, 5.6, 24.5, 13.5, 11.0],
+    wing: { rootX: 7.4, rootY: 3.1, rootLeadZ: 15, rootTrailZ: -31, tipX: 48, tipY: 2.7, tipLeadZ: -25, tipTrailZ: -35 },
+    vTail: { twin: false, x: 0, baseY: 5.8, topY: 31.5, leadZ: -12, tipLeadZ: -33.5, tipTrailZ: -42, trailZ: -40.5 },
   }),
   fa18: makeAirframe('F/A-18E Super Hornet', 'Wide LERX · Canted twin tails · Straight swept wings', ['#888f94', '#b8bfc4', '#586066', '#334c59'], {
     body: [60, -44, 9.8], intake: 18, engines: [-8, 8], intakeStyle: 'sideBox', intakeSpread: 1.5, tipRails: true,
@@ -4396,11 +4467,12 @@ const airframes = {
     hTail: [0, 18, 4.3, 4.3, -32, -36, -42, -41],
     vTail: { twin: false, x: 0, baseY: 4.0, topY: 21.5, leadZ: -26, tipLeadZ: -35, tipTrailZ: -43, trailZ: -43 },
   }),
-  hunter: makeAirframe('Hawker Hunter F.6', 'British swept-wing early jet · Wing-root intakes · 4× 30mm ADEN', ['#647066', '#8d998e', '#525c54', '#334b57'], {
-    body: [52, -41, 8.2], intake: 18, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.05, canopyZ: 21,
-    wing: { rootX: 7.2, rootY: 2.6, rootLeadZ: 14, rootTrailZ: -13, tipX: 45, tipY: 2.2, tipLeadZ: -9, tipTrailZ: -20 },
-    hTail: [4, 21, 5.4, 5.2, -31, -38, -43, -40],
-    vTail: { twin: false, x: 0, baseY: 5.5, topY: 27, leadZ: -19, tipLeadZ: -34, tipTrailZ: -42, trailZ: -41 },
+  hunter: makeAirframe('Hawker Hunter F.6', 'RAF swept-wing jet · Flush wing-root intakes · Cruciform tail · 4× 30mm ADEN & Sabrinas', ['#4f5e4b', '#6d787e', '#9ba4aa', '#2d4452'], {
+    body: [54, -43, 6.9], intake: 16, engines: [0], intakeStyle: 'wingRootJet', noseProbe: true, hunterDetails: true,
+    plainExhaust: { y: 3.5, r: 2.55 }, sections: hunterSections, canopyZ: 24, canopyY: -0.65, canopyScale: 0.78,
+    wing: { rootX: 5.8, rootY: 3.2, rootLeadZ: 15, rootTrailZ: -12, tipX: 43, tipY: 2.4, tipLeadZ: -11, tipTrailZ: -21 },
+    hTail: [0, 19.5, 11.4, 11.2, -31, -38.5, -43.5, -40.5],
+    vTail: { twin: false, x: 0, baseY: 5.2, topY: 27.5, leadZ: -18, tipLeadZ: -35, tipTrailZ: -43.5, trailZ: -42.5 },
   }),
   lightning: makeAirframe('EE Lightning F.6', 'Silver Mach 2 interceptor · Stacked twin Avon engines · Notched delta wing · Nose cone intake', ['#b4bec4', '#dce4e9', '#6e7880', '#334b57'], {
     body: [61, -45, 9.4], tallBody: 8.8, intake: 44, engines: [0], stackedEngines: [6.5, 0.3], noseIntake: true, wideNose: true, canopyZ: 28, canopyY: 1.5,
@@ -4547,7 +4619,7 @@ const gearSpecs = {
   d520:      { drop: 11.2, mainX: 13, mainZ: 8,  noseZ: -34, taildragger: true, wheelR: 2.5, noseWheelR: 1.2 },
   ouragan:   { drop: 10.2, noseDrop: 10.6, mainX: 13, mainZ: -6, noseZ: 26, wheelR: 2.7, noseWheelR: 2.0 },
   spitfire:  { drop: 11.6, mainX: 12, mainZ: 9,  noseZ: -35, taildragger: true, wheelR: 2.6, noseWheelR: 1.2 },
-  hunter:    { drop: 10.6, noseDrop: 11.0, mainX: 14, mainZ: -8, noseZ: 27, wheelR: 2.8, noseWheelR: 2.1 },
+  hunter:    { drop: 10.6, noseDrop: 11.0, mainX: 14, mainZ: -8, noseZ: 30, wheelR: 2.8, noseWheelR: 2.1 },
   lightning: { drop: 12.0, noseDrop: 12.4, mainX: 14, mainZ: -12, noseZ: 30, wheelR: 3.0, noseWheelR: 2.2 },
   harrier:   { drop: 11.2, noseDrop: 11.6, mainX: 18, mainZ: -8,  noseZ: 24, wheelR: 2.8, noseWheelR: 2.1 },
   typhoonuk: { drop: 11.6, noseDrop: 12.0, mainX: 14, mainZ: -12, noseZ: 24, wheelR: 3.0, noseWheelR: 2.2 },
@@ -4578,6 +4650,7 @@ const gearSpecs = {
     j5:    { noseBand: ['#d63232', '#f2c835'], sideStripe: '#f2c835', tailBand: '#d63232' },
     j29:   { noseBand: ['#f2c835', '#2b63a8'], bodyBand: ['#f2c835', '#2b63a8'], tailBand: '#f2c835' },
     me262: { noseBand: ['#d9322c', '#f2f4f0'], bodyBand: ['#f2c835', '#222629'], tailBand: '#f2c835' },
+    hunter:{ noseBand: ['#2b5ea8', '#d9322c'], tailBand: '#d9322c', wingStripe: '#f5c82e' },
     // Tier 3 · Early Supersonics
     f4:    { sharkMouth: true, noseChecker: ['#1c1f22', '#f5c82e'], tailBand: '#d9322c', wingStripe: '#f5c82e' },
     f4ej:  { bodyBand: ['#2b6cb0', '#f2f4f7'], tailBand: '#f5c82e', wingStripe: '#d92b34' },
