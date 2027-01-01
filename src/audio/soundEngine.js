@@ -20,7 +20,11 @@
           const d = noiseBuf.getChannelData(0);
           for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
         }
-        if (audioCtx.state === 'suspended') audioCtx.resume();
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().then(() => {
+            if (audioCtx && audioCtx.state === 'running') musicTimer = 0;
+          }).catch(() => {});
+        }
         return audioCtx;
       } catch { return null; }
     };
@@ -272,9 +276,11 @@
     };
 
     const update = (dt, state) => {
+      const settings = getSettings();
+      const inMenu = (state.mode === 'menu' || state.mode === 'difficulty' || state.mode === 'hangar' || state.mode === 'settings') && settings.music;
+      if (!audioCtx && inMenu) ensureAudio();
       if (!audioCtx || audioCtx.state !== 'running') return;
       const t = audioCtx.currentTime;
-      const settings = getSettings();
 
       const nodes = ensureEngineNodes();
       if (nodes) {
@@ -326,7 +332,6 @@
         } else lockToneTimer = 0;
       }
 
-      const inMenu = (state.mode === 'menu' || state.mode === 'difficulty' || state.mode === 'hangar' || state.mode === 'settings') && settings.music;
       if (inMenu) {
         musicTimer -= dt;
         if (musicTimer <= 0) {

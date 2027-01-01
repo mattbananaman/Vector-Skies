@@ -12,10 +12,10 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="styles/base.css?v=5">
-  <link rel="stylesheet" href="styles/menu.css?v=5">
-  <link rel="stylesheet" href="styles/hangar.css?v=5">
-  <link rel="stylesheet" href="styles/mobile.css?v=5">
+  <link rel="stylesheet" href="styles/base.css?v=6">
+  <link rel="stylesheet" href="styles/menu.css?v=6">
+  <link rel="stylesheet" href="styles/hangar.css?v=6">
+  <link rel="stylesheet" href="styles/mobile.css?v=6">
 </head>
 <body>
   <main id="main">
@@ -26,7 +26,6 @@
         <span id="best">BEST 0</span>
         <span id="wave">WAVE 1</span>
         <span id="map">MAP TEMPERATE</span>
-        <span id="hull" class="flight-stat">HULL 5/5</span>
         <span id="throttle" class="flight-stat">THROTTLE 65%</span>
         <span id="altitude" class="flight-stat" title="Height above local ground">ALT 1000 m AGL</span>
         <span id="airspeed" class="flight-stat" title="Simulated airspeed"></span>
@@ -155,6 +154,8 @@
             <button type="button" data-nation="Japan" aria-pressed="false">Japan</button>
             <button type="button" data-nation="Sweden" aria-pressed="false">Sweden</button>
             <button type="button" data-nation="Germany" aria-pressed="false">Germany</button>
+            <button type="button" data-nation="France" aria-pressed="false">France</button>
+            <button type="button" data-nation="Great Britain" aria-pressed="false">Great Britain</button>
           </div>
           <label for="nation" class="flight-stat">Tech tree</label>
           <select id="nation" aria-label="Tech tree country">
@@ -164,6 +165,8 @@
             <option value="Japan">Japan</option>
             <option value="Sweden">Sweden</option>
             <option value="Germany">Germany</option>
+            <option value="France">France</option>
+            <option value="Great Britain">Great Britain</option>
           </select>
         </div>
         <p id="airframe" aria-live="polite"></p>
@@ -195,7 +198,9 @@
             <option value="tigers">Tiger Stripes</option>
           </select>
           <label for="stickerColor">Sticker Color</label><input id="stickerColor" type="color" value="#f5ce38">
-          <button id="savePaint">Save paint</button><span id="saveStatus" role="status"></span>
+          <button id="savePaint" type="button">Save paint</button>
+          <button id="resetPaint" type="button">Reset paint</button>
+          <span id="saveStatus" role="status"></span>
         </div>
         <div class="menu-actions"><button id="equip">Equip jet</button><button id="back">Back</button></div>
       </section>
@@ -230,14 +235,14 @@
   </main>
 
   <!-- SOLID Modular Scripts (works on GitHub Pages, Nginx & local file://) -->
-  <script src="src/config/difficulties.js?v=5"></script>
-  <script src="src/config/maps.js?v=5"></script>
-  <script src="src/config/settings.js?v=5"></script>
-  <script src="src/services/scoreService.js?v=5"></script>
-  <script src="src/render/depthRenderer.js?v=5"></script>
-  <script src="src/render/pbrRenderer.js?v=5"></script>
-  <script src="src/audio/soundEngine.js?v=5"></script>
-  <script src="src/input/mobileControls.js?v=5"></script>
-  <script src="game.js?v=5"></script>
+  <script src="src/config/difficulties.js?v=6"></script>
+  <script src="src/config/maps.js?v=6"></script>
+  <script src="src/config/settings.js?v=6"></script>
+  <script src="src/services/scoreService.js?v=6"></script>
+  <script src="src/render/depthRenderer.js?v=6"></script>
+  <script src="src/render/pbrRenderer.js?v=6"></script>
+  <script src="src/audio/soundEngine.js?v=6"></script>
+  <script src="src/input/mobileControls.js?v=6"></script>
+  <script src="game.js?v=6"></script>
 </body>
 </html>

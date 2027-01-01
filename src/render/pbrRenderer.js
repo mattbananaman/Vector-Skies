@@ -139,10 +139,12 @@
     const group = new THREE.Group();
     const maps = getAerospacePbrMaps();
 
-    // Buckets: skin (per color), canopy, metal/nozzle, dark/gunport
+    // Buckets: skin (per color), stickers (crisp polygonOffset), canopy, metal/nozzle
     const skinPositions = [];
     const skinColors = [];
     const skinUvs = [];
+    const stickerPositions = [];
+    const stickerColors = [];
     const canopyPositions = [];
     const metalPositions = [];
     const metalColors = [];
@@ -150,11 +152,13 @@
     const colorObj = new THREE.Color();
     const resolveFaceColor = (tint, detailType, customHex, index) => {
       if (customHex) return customHex;
+      if (detailType === 'trim' && paint?.accent && paint.accent.toLowerCase() !== '#b8c4c3') {
+        return paint.accent;
+      }
       const palette = paint?.preset ? liveryPalettes?.[paint.preset] : null;
       if (palette && palette[tint] && detailType !== 'cockpit' && tint !== 3 && tint !== 4 && tint !== 8) {
         return palette[tint];
       }
-      if (tint === 1 && paint?.accent && paint.preset && paint.preset !== 'stock') return paint.accent;
       return model.faceColors?.[index] || model.base?.[tint] || '#8a959c';
     };
 
@@ -167,7 +171,8 @@
       const hex = resolveFaceColor(tint, detailType, customHex, index);
       try { colorObj.set(hex); } catch { colorObj.set('#8a959c'); }
       const isCanopy = tint === 3 || detailType === 'canopy';
-      const isMetal = tint === 4 || tint === 5 || detailType === 'gunport' || detailType === 'nozzle';
+      const isSticker = detailType === 'sticker' && Boolean(customHex);
+      const isMetal = !isSticker && (tint === 4 || tint === 5 || detailType === 'gunport' || detailType === 'nozzle');
 
       const v0 = model.mesh[indices[0]];
       if (!v0) return;
@@ -177,6 +182,9 @@
         if (!v1 || !v2) continue;
         if (isCanopy) {
           pushTri(canopyPositions, v0, v1, v2);
+        } else if (isSticker) {
+          pushTri(stickerPositions, v0, v1, v2);
+          for (let k = 0; k < 3; k++) stickerColors.push(colorObj.r, colorObj.g, colorObj.b);
         } else if (isMetal) {
           pushTri(metalPositions, v0, v1, v2);
           for (let k = 0; k < 3; k++) metalColors.push(colorObj.r, colorObj.g, colorObj.b);
@@ -213,6 +221,25 @@
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+
+    if (stickerPositions.length) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(stickerPositions, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(stickerColors, 3));
+      geo.computeVertexNormals();
+      const mat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        metalness: 0.18,
+        roughness: 0.46,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
       mesh.receiveShadow = true;
       group.add(mesh);
     }

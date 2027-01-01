@@ -54,9 +54,9 @@
     },
     foggy: {
       id: 'foggy', name: 'FOGGY',
-      horizon: [192, 208, 222], zenith: [112, 146, 178],
-      cloudColor: 'rgba(224,234,242,0.75)', cloudShade: 'rgba(176,190,204,0.55)',
-      fogMult: 2.1, rain: 0, thunder: false,
+      horizon: [204, 216, 226], zenith: [152, 170, 186],
+      cloudColor: 'rgba(228,236,242,0.88)', cloudShade: 'rgba(182,194,206,0.72)',
+      fogMult: 3.85, rain: 0, thunder: false,
     },
     rainy: {
       id: 'rainy', name: 'RAINY',

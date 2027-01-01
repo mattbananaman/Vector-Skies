@@ -1,6 +1,6 @@
 'use strict';
 
-const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'mainMenuBtn', 'map', 'score', 'best', 'wave', 'hull', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'menuHangarCanvas', 'menuPbrCanvas', 'menuPlaneName', 'menuPlaneSub', 'difficultyPanel', 'diffEasy', 'diffNormal', 'diffHard', 'diffInsane', 'diffFlight', 'diffBack', 'hangar', 'hangarPanel', 'airframe', 'preview', 'hangarPbrCanvas', 'equip', 'back', 'nation', 'nationTabs', 'techTree', 'livery', 'accent', 'stickerPreset', 'stickerColor', 'savePaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'settingsTabGeneral', 'settingsTabControls', 'settingsGeneralPane', 'settingsControlsPane', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setMobileControls', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack', 'mobileHud', 'mobThrottle', 'mobThrottleFill', 'mobThrottleKnob', 'mobThrottleVal', 'mobGear', 'mobFlaps', 'mobFlares', 'mobEject', 'mobPause', 'mobMissile', 'mobAttack'].map(id => [id, document.getElementById(id)]));
+const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'mainMenuBtn', 'map', 'score', 'best', 'wave', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'menuHangarCanvas', 'menuPbrCanvas', 'menuPlaneName', 'menuPlaneSub', 'difficultyPanel', 'diffEasy', 'diffNormal', 'diffHard', 'diffInsane', 'diffFlight', 'diffBack', 'hangar', 'hangarPanel', 'airframe', 'preview', 'hangarPbrCanvas', 'equip', 'back', 'nation', 'nationTabs', 'techTree', 'livery', 'accent', 'stickerPreset', 'stickerColor', 'savePaint', 'resetPaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'settingsTabGeneral', 'settingsTabControls', 'settingsGeneralPane', 'settingsControlsPane', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setMobileControls', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack', 'mobileHud', 'mobThrottle', 'mobThrottleFill', 'mobThrottleKnob', 'mobThrottleVal', 'mobGear', 'mobFlaps', 'mobFlares', 'mobEject', 'mobPause', 'mobMissile', 'mobAttack'].map(id => [id, document.getElementById(id)]));
 const ctx = ui.flight.getContext('2d');
 const preview = ui.preview.getContext('2d');
 const menuHangarCtx = ui.menuHangarCanvas?.getContext('2d');
@@ -179,7 +179,8 @@ function reset(changeMap = false) {
   homeBase = { x: baseX, z: baseZ, base: true, allied: true, seed: mapSeed + 77, name: 'ALLIED AIRBASE', home: true };
   const stats = statsFor(selectedJet);
   const spawnGround = terrainHeight(spawnX, spawnZ);
-  player = { x: spawnX, y: spawnGround + 1000, z: spawnZ, yaw: spawnYaw, pitch: 0, hp: stats.hull, maxHp: stats.hull, stats, throttle: 0.65, bank: 0,
+  const maxHits = Math.max(6, Math.round(stats.hull * 1.25));
+  player = { x: spawnX, y: spawnGround + 1000, z: spawnZ, yaw: spawnYaw, pitch: 0, hp: maxHits, maxHp: maxHits, hitsTaken: 0, maxHits, stats, throttle: 0.65, bank: 0,
     speed: (airframes[selectedJet]?.prop ? 72 : 135) + (stats.speed - (airframes[selectedJet]?.prop ? 72 : 135)) * 0.65, stalled: false,
     ammo: stats.ammo, maxAmmo: stats.ammo, gunReload: 0, gunHeat: 0, gunOverheated: false,
     missiles: stats.missiles, maxMissiles: stats.missiles, missileReload: 0, weapon: 'gun', missileSide: 1,
@@ -201,6 +202,7 @@ function reset(changeMap = false) {
   const dCfg = diffCfg();
   if (!dCfg.freeFlight) {
     for (let i = 0; i < dCfg.startGround; i++) spawnGroundTarget();
+    spawnGroundTarget(true);
     const initialEnemies = aircraftInfo[selectedJet]?.tier === 1 ? Math.max(2, dCfg.startEnemies) : dCfg.startEnemies;
     for (let i = 0; i < initialEnemies; i++) spawnEnemy();
   }
@@ -340,10 +342,10 @@ function hud() {
   ui.score.textContent = `SCORE ${score}`;
   if (ui.best) ui.best.textContent = `BEST ${planeBest(selectedJet)}`;
   ui.wave.textContent = `WAVE ${wave}`;
-  ui.hull.textContent = `HULL ${player.hp}/${player.maxHp}`;
   const parts = Object.keys(partNames).filter(part => broken(player, part));
   const upset = player.upset?.kind === 'spin' ? 'FLAT SPIN' : player.upset ? 'NOSE DIVE' : '';
-  ui.damage.textContent = [upset, ...parts.map(part => `${partNames[part]} damaged`)].filter(Boolean).join(' · ');
+  const heavyDmg = (player.hitsTaken ?? 0) >= Math.ceil((player.maxHits ?? 6) * 0.65) ? 'HEAVY DAMAGE' : '';
+  ui.damage.textContent = [heavyDmg, upset, ...parts.map(part => `${partNames[part]} damaged`)].filter(Boolean).join(' · ');
 }
 
 function changeMode(next) {
@@ -723,11 +725,19 @@ function hitPlayer(part, damage = 1) {
     if (airframes[selectedJet].propPoint) burst(pose(airframes[selectedJet].propPoint), '#3c4044', 18, true);
     showNotice('PROPELLER DESTROYED — ENGINE DEAD! GLIDE TO ALLIED AIRBASE', 4.5, '#ff7e66');
   }
-  player.hp = Math.max(0, player.hp - damage);
+  player.hitsTaken = (player.hitsTaken ?? 0) + Math.max(1, Math.round(damage));
+  player.hp = Math.max(0, (player.maxHits ?? player.maxHp) - player.hitsTaken);
   burst(player, '#e0c5a2', 10);
   playHit(true);
+  if (player.hp > 0 && player.hitsTaken >= (player.maxHits ?? player.maxHp) - 2) {
+    burst(player, '#3c4044', 10, true);
+    showNotice('TAKING HEAVY FIRE — EVADE!', 2.2, '#ff8e72');
+  }
   hud();
-  if (!player.hp) beginWreck('Shot down', { x: player.x, y: player.y, z: player.z }, false);
+  if (player.hitsTaken >= (player.maxHits ?? player.maxHp)) {
+    player.hp = 0;
+    beginWreck('Shot down', { x: player.x, y: player.y, z: player.z }, false);
+  }
 }
 
 function steer(dt) {
@@ -772,6 +782,13 @@ function steer(dt) {
     const inverted = Math.cos(player.pitch) < 0 ? -1 : 1;
     player.yaw = wrapAngle(player.yaw + turn * player.stats.agility * 1.2 * gControl * dmg.turnMult * sweepTurn * inverted * dt);
     player.pitch = wrapAngle(player.pitch + climb * player.stats.agility * 1.2 * gControl * 0.85 * flapPitchBoost * dmg.pitchMult * sweepTurn * dt);
+    // After a loop-de-loop, once the player stops pulling inverted, normalize (yaw, pitch, bank) onto the
+    // exact same 3D flight heading so pitch returns to (-pi/2, pi/2) and the chase camera smoothly turns upright behind the plane!
+    if (Math.cos(player.pitch) < -0.32 && Math.abs(climb) < 0.35 && !looking) {
+      player.yaw = wrapAngle(player.yaw + Math.PI);
+      player.pitch = wrapAngle(Math.PI - player.pitch);
+      player.bank = wrapAngle(player.bank + Math.PI);
+    }
   }
   if (roll || !looking) player.bank = wrapAngle(player.bank + (roll ? roll * 3.15 * rollPower * dt :
     wrapAngle(turn * 0.85 * rollPower + wingTilt - player.bank) * (1 - Math.exp(-6.2 * dt))));
@@ -1463,20 +1480,43 @@ function checkLanding(before, dt) {
   return false;
 }
 
-function spawnGroundTarget() {
-  if (groundTargets.length >= diffCfg().maxGround) return;
+function spawnGroundTarget(forceSupply = false) {
+  const maxTotal = diffCfg().freeFlight ? 0 : diffCfg().maxGround + 2;
+  if (groundTargets.length >= maxTotal) return;
+  const combatCount = groundTargets.filter(u => u.kind !== 'supplyTruck').length;
+  const spawnSupply = forceSupply || combatCount >= diffCfg().maxGround || Math.random() < 0.36;
   for (let attempt = 0; attempt < 8; attempt++) {
     const angle = (player?.yaw ?? 0) + (Math.random() - 0.5) * Math.PI * 1.7;
     const dist = 1100 + Math.random() * 2200;
     const x = (player?.x ?? 0) + Math.sin(angle) * dist;
     const z = (player?.z ?? 0) + Math.cos(angle) * dist;
+    if (isOverRiver(x, z)) continue;
     const base = airbaseAt({ x, z });
-    if (base?.allied) continue;
-    const isAA = Math.random() < 0.42;
+    if (!spawnSupply && base?.allied) continue;
     const y = terrainHeight(x, z);
+    if (spawnSupply) {
+      const allied = Math.random() < 0.42;
+      groundTargets.push({
+        x, y, z,
+        kind: 'supplyTruck',
+        allied,
+        name: allied ? 'ALLIED SUPPLY TRUCK' : 'ENEMY SUPPLY TRUCK',
+        hp: 6,
+        maxHp: 6,
+        points: allied ? 300 : 220,
+        speed: 24 + Math.random() * 8,
+        hullYaw: Math.random() * Math.PI * 2,
+        turretYaw: 0,
+        fire: 999,
+        radius: 17,
+      });
+      return;
+    }
+    const isAA = Math.random() < 0.42;
     groundTargets.push({
       x, y, z,
       kind: isAA ? 'aaTruck' : 'tank',
+      allied: false,
       name: isAA ? 'AA GUN' : 'TANK',
       hp: isAA ? 7 : 10,
       maxHp: isAA ? 7 : 10,
@@ -1492,15 +1532,31 @@ function spawnGroundTarget() {
 
 function updateGroundTargets(dt) {
   const dCfg = diffCfg();
+  const maxTotal = dCfg.freeFlight ? 0 : dCfg.maxGround + 2;
   groundTargetSpawn -= dt;
-  if (groundTargetSpawn <= 0 && groundTargets.length < dCfg.maxGround) {
+  if (groundTargetSpawn <= 0 && groundTargets.length < maxTotal) {
     spawnGroundTarget();
-    groundTargetSpawn = dCfg.groundSpawnSec;
+    groundTargetSpawn = Math.max(5, dCfg.groundSpawnSec * 0.78);
   }
   for (const unit of groundTargets) {
     if (unit.hp <= 0) continue;
     const dist = range(unit, player);
     if (dist > 6200) { unit.hp = 0; continue; }
+    if (unit.kind === 'supplyTruck') {
+      // Moving supply convoy truck: drives across terrain and steers around rivers, lakes & steep slopes
+      const aheadX = unit.x + Math.sin(unit.hullYaw) * 95;
+      const aheadZ = unit.z + Math.cos(unit.hullYaw) * 95;
+      if (isOverRiver(aheadX, aheadZ) || terrainHeight(aheadX, aheadZ) > unit.y + 42) {
+        unit.hullYaw = wrapAngle(unit.hullYaw + 1.45 * dt);
+      } else {
+        unit.hullYaw = wrapAngle(unit.hullYaw + Math.sin(elapsed * 0.35 + unit.points) * 0.12 * dt);
+      }
+      unit.x += Math.sin(unit.hullYaw) * unit.speed * dt;
+      unit.z += Math.cos(unit.hullYaw) * unit.speed * dt;
+      unit.y = terrainHeight(unit.x, unit.z);
+      unit.turretYaw = unit.hullYaw;
+      continue;
+    }
     const desiredYaw = Math.atan2(player.x - unit.x, player.z - unit.z);
     unit.turretYaw = wrapAngle(unit.turretYaw + clamp(wrapAngle(desiredYaw - unit.turretYaw), -1.6 * dt, 1.6 * dt));
     unit.fire -= dt;
@@ -1530,14 +1586,27 @@ function damageGroundTarget(unit, damage, impactPoint) {
   unit.hp = Math.max(0, unit.hp - damage);
   if (unit.hp > 0) {
     burst(impactPoint, '#ffdbc2', 6, false);
-    hitNotice = { text: `${unit.name} HIT (${Math.ceil(unit.hp / unit.maxHp * 100)}%)`, until: elapsed + 1.4 };
+    if (unit.allied) {
+      const penalty = Math.max(15, Math.round(damage * 15));
+      score = Math.max(0, score - penalty);
+      hud();
+      showNotice(`FRIENDLY FIRE! ${unit.name} (${Math.ceil(unit.hp / unit.maxHp * 100)}%)  -${penalty}`, 2.0, '#ff6e5e');
+    } else {
+      hitNotice = { text: `${unit.name} HIT (${Math.ceil(unit.hp / unit.maxHp * 100)}%)`, until: elapsed + 1.4 };
+    }
     return;
   }
-  score += unit.points;
-  burst({ x: unit.x, y: unit.y + 5, z: unit.z }, '#ff9442', 34, true);
+  burst({ x: unit.x, y: unit.y + 5, z: unit.z }, '#ff9442', 36, true);
   playExplosion(true);
-  spawnBuildingDebris(unit.x, unit.y + 6, unit.z, '#495246', 8, true);
-  killNotice = { text: `${unit.name} DESTROYED  +${unit.points}`, until: elapsed + 2.8 };
+  spawnBuildingDebris(unit.x, unit.y + 6, unit.z, unit.allied ? '#466c8a' : '#495246', 8, true);
+  if (unit.allied) {
+    score = Math.max(0, score - unit.points);
+    killNotice = { text: `FRIENDLY FIRE! ${unit.name} DESTROYED  -${unit.points}`, until: elapsed + 3.0 };
+    showNotice(`PENALTY -${unit.points} PTS · DON'T SHOOT ALLIED CONVOY!`, 3.0, '#ff5c5c');
+  } else {
+    score += unit.points;
+    killNotice = { text: `${unit.name} DESTROYED  +${unit.points}`, until: elapsed + 2.8 };
+  }
   hud();
 }
 
@@ -1546,7 +1615,7 @@ function findMissileTarget() {
   let best = null, bestScore = Infinity;
   const candidates = [
     ...enemies.filter(e => e.hp > 0).map(e => ({ ref: e, type: 'enemy', x: e.x, y: e.y, z: e.z })),
-    ...groundTargets.filter(u => u.hp > 0).map(u => ({ ref: u, type: 'ground', x: u.x, y: u.y + 6, z: u.z })),
+    ...groundTargets.filter(u => u.hp > 0 && !u.allied).map(u => ({ ref: u, type: 'ground', x: u.x, y: u.y + 6, z: u.z })),
   ];
   for (const c of candidates) {
     const dx = c.x - player.x, dy = c.y - player.y, dz = c.z - player.z;
@@ -1737,10 +1806,12 @@ function tileTrees(tx, tz) {
   const treeCount = currentMap.id === 'temperate' ? 10 : 5;
   const out = [];
   for (let i = 0; i < treeCount; i++) {
+    const id = `tree:${tx}:${tz}:${i}`;
+    if (destroyedObjects.has(id)) continue;
     const px = (tx + 0.05 + ((seed * 11 + i * 29) % 90) / 100) * terrainCell;
     const pz = (tz + 0.05 + ((seed * 17 + i * 33) % 90) / 100) * terrainCell;
-    if (airbaseAt({ x: px, z: pz })) continue;
-    out.push({ x: px, z: pz, size: 28 + (seed + i * 11) % 28 });
+    if (airbaseAt({ x: px, z: pz }) || isOverRiver(px, pz)) continue;
+    out.push({ id, x: px, z: pz, size: 28 + (seed + i * 11) % 28 });
   }
   return out;
 }
@@ -1760,6 +1831,21 @@ function checkObstacleCollisions() {
       if (Math.abs(player.x - s.x) < s.w + jetHalf && Math.abs(player.z - s.z) < s.d + jetHalf && player.y < ground + stageH + 2.5) {
         beginWreck(`Crashed into ${s.kind.toLowerCase()}`, { x: player.x, y: player.y, z: player.z }, false);
         return true;
+      }
+    }
+  }
+  // 1b. Exact AABB check against intact map landmarks (wind turbines, radar stations, pyramids, wrecks)
+  const lsx = Math.floor(player.x / sectorSize), lsz = Math.floor(player.z / sectorSize);
+  for (let dz = -1; dz <= 1; dz++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      for (const lm of sectorLandmarks(lsx + dx, lsz + dz)) {
+        if (destroyedObjects.has(lm.id)) continue;
+        if (Math.hypot(lm.x - player.x, lm.z - player.z) > 220) continue;
+        const ground = terrainHeight(lm.x, lm.z);
+        if (Math.abs(player.x - lm.x) < lm.w + jetHalf && Math.abs(player.z - lm.z) < lm.d + jetHalf && player.y < ground + lm.h + 2.5) {
+          beginWreck(`Crashed into ${lm.kind.toLowerCase()}`, { x: player.x, y: player.y, z: player.z }, false);
+          return true;
+        }
       }
     }
   }
@@ -1856,8 +1942,34 @@ function riverHalfWidth(z) {
   return 46 + Math.sin(z / 720) * 13;
 }
 
+function sectorLake(sx, sz) {
+  const code = Math.abs((sx + mapSeed) * 53 + (sz - mapSeed) * 97 + sx * sz * 19 + mapSeed * 29);
+  if (code % 3 === 0) return null;
+  const x = sx * sectorSize + 950 + (code % 4400);
+  const z = sz * sectorSize + 950 + ((code * 7) % 4400);
+  if (Math.abs(x - riverCenter(z)) < 980) return null;
+  const site = sectorSite(sx, sz);
+  if (Math.hypot(x - site.x, z - site.z) < (site.base ? 1350 : 1250)) return null;
+  if (homeBase && Math.hypot(x - homeBase.x, z - homeBase.z) < 1350) return null;
+  return { x, z, rx: 250 + (code % 190), rz: 220 + ((code * 3) % 175), seed: code };
+}
+
+function isOverLake(x, z) {
+  const sx = Math.floor(x / sectorSize), sz = Math.floor(z / sectorSize);
+  for (let dz = -1; dz <= 1; dz++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const lake = sectorLake(sx + dx, sz + dz);
+      if (!lake) continue;
+      const nx = (x - lake.x) / (lake.rx + 8);
+      const nz = (z - lake.z) / (lake.rz + 8);
+      if (nx * nx + nz * nz <= 1) return true;
+    }
+  }
+  return false;
+}
+
 function isOverRiver(x, z) {
-  return Math.abs(x - riverCenter(z)) <= riverHalfWidth(z) + 5;
+  return Math.abs(x - riverCenter(z)) <= riverHalfWidth(z) + 5 || isOverLake(x, z);
 }
 
 function emitGroundJetWash() {
@@ -1995,7 +2107,7 @@ function update(dt) {
     player.bank *= Math.exp(-6.5 * dt);
     if (player.pitch < 0) player.pitch *= Math.exp(-7 * dt);
     const base = airbaseAt(player);
-    const needsService = player.hp < player.maxHp || Object.keys(player.damage).length > 0 || player.bellyLanded
+    const needsService = (player.hitsTaken ?? 0) > 0 || player.hp < player.maxHp || Object.keys(player.damage).length > 0 || player.bellyLanded
       || player.ammo < player.maxAmmo || player.missiles < player.maxMissiles
       || player.flares < player.maxFlares || player.gunHeat > 0 || player.wepRemaining < player.stats.wepCap;
     if (base?.allied && !isBaseDestroyed(base) && player.speed < 28 && needsService) {
@@ -2008,7 +2120,8 @@ function update(dt) {
           player.gearDown = true;
           player.gearDeploy = 1;
         }
-        player.hp = player.maxHp;
+        player.hitsTaken = 0;
+        player.hp = player.maxHits ?? player.maxHp;
         player.ammo = player.maxAmmo;
         player.gunHeat = 0; player.gunOverheated = false;
         player.missiles = player.maxMissiles;
@@ -2108,7 +2221,7 @@ function update(dt) {
     const next = offset(shot, shot.direction, shot.speed * dt);
     const hit = firstHit(shot, next, shot.friendly ? enemyTargets : [{ actor: player, zones: playerZones }]);
     let hitUnit = null;
-    if (!hit && shot.friendly && liveGroundTargets.length) {
+    if (!hit && shot.friendly && !shot.ground && liveGroundTargets.length) {
       let closestU = Infinity;
       for (const u of liveGroundTargets) {
         if (u.hp <= 0) continue;
@@ -2118,7 +2231,7 @@ function update(dt) {
     }
     let hitObj = null;
     if (!hit && !hitUnit) {
-      if (shot.friendly && structureTargets.length) hitObj = firstStructureHit(shot, next, structureTargets);
+      if (shot.friendly && !shot.ground && structureTargets.length) hitObj = firstStructureHit(shot, next, structureTargets);
       else if (!shot.friendly && !shot.ground && alliedStructures.length) hitObj = firstStructureHit(shot, next, alliedStructures);
     }
     if (hit?.actor === player) hitPlayer(hit.part, shot.gun.damage);
@@ -2209,8 +2322,13 @@ function chaseCamera() {
     }
     missileCam = false;
   }
-  const yaw = player.yaw + (lookTarget?.x ?? 0) * Math.PI;
-  const pitch = wrapAngle(player.pitch + (lookTarget?.y ?? 0) * 0.9);
+  let yaw = player.yaw + (lookTarget?.x ?? 0) * Math.PI;
+  let pitch = wrapAngle(player.pitch + (lookTarget?.y ?? 0) * 0.9);
+  // Keep chase camera aligned behind the actual forward flight vector (never stuck backwards after a loop!)
+  if (!lookTarget && Math.cos(pitch) < 0) {
+    yaw = wrapAngle(yaw + Math.PI);
+    pitch = wrapAngle(Math.PI - pitch);
+  }
   const position = offset(player, heading(yaw, pitch), -94);
   Object.assign(position, offset(position, heading(yaw + Math.PI, Math.PI / 2 - pitch), 20));
   // Subtle supersonic shockwave camera shake right at the Mach 1 boom
@@ -2277,13 +2395,16 @@ function addBody(model, sections, tints, wing = null, detail = null, sides = 16)
   }
   for (let ring = 0; ring < sections.length - 1; ring++) {
     const base = start + ring * sides;
+    const faceDetail = detail === 'fuselage' ? (ring < 2 ? 'trim' : null) : detail;
     for (let i = 0; i < sides; i++) {
       const next = (i + 1) % sides;
-      model.faces.push([[base + i, base + sides + i, base + sides + next, base + next], tints[Math.floor(i * tints.length / sides)], wing, detail, true]);
+      model.faces.push([[base + i, base + sides + i, base + sides + next, base + next], tints[Math.floor(i * tints.length / sides)], wing, faceDetail, true]);
     }
   }
-  model.faces.push([Array.from({ length: sides }, (_, i) => model.mesh.length - 1 - i), 4, wing, detail, true]);
-  model.faces.push([Array.from({ length: sides }, (_, i) => start + i), tints[0], wing, detail, true]);
+  const backDetail = detail === 'fuselage' ? null : detail;
+  const frontDetail = detail === 'fuselage' ? 'trim' : detail;
+  model.faces.push([Array.from({ length: sides }, (_, i) => model.mesh.length - 1 - i), 4, wing, backDetail, true]);
+  model.faces.push([Array.from({ length: sides }, (_, i) => start + i), tints[0], wing, frontDetail, true]);
 }
 
 function addSlab(model, pts, thicks, tintTop, tintBottom, tintEdge, wing = null, detail = 'skin') {
@@ -2393,7 +2514,7 @@ function makeAirframe(name, detail, colors, profile) {
   const bodySections = smoothSections(rawBodySections);
   model.bodySections = bodySections;
   model.profile = profile;
-  addBody(model, bodySections, [1, 1, 0, 0, 2, 2, 2, 0], null, null, 16);
+  addBody(model, bodySections, [1, 1, 0, 0, 2, 2, 2, 0], null, profile.prop ? null : 'fuselage', 16);
 
   // WWII Radial Engine Cowling (smooth rounded dark matte cowling ring)
   if (profile.radialCowling) {
@@ -2411,7 +2532,7 @@ function makeAirframe(name, detail, colors, profile) {
       [0, noseY, nose + 6.4, 0.25, 0.25],
       [0, noseY, nose + 3.2, 2.8, 2.8],
       [0, noseY, nose - 0.6, noseR * 0.98, noseR * 0.98],
-    ]), [7, 7, 1, 1, 2, 2, 2, 7], null, null, 16);
+    ]), [7, 7, 1, 1, 2, 2, 2, 7], null, 'trim', 16);
   }
 
   // P-51D ventral belly radiator scoop
@@ -2614,7 +2735,7 @@ function makeAirframe(name, detail, colors, profile) {
       // Front lip bevel + dark recessed throat cap
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
-        model.faces.push([[start + i, start + j, start + n + j, start + n + i], 1]);
+        model.faces.push([[start + i, start + j, start + n + j, start + n + i], 1, null, 'trim']);
       }
       model.faces.push([lip.map((_, i) => start + n + i), 4, null, null, true]);
       // Closed 360-degree outer duct walls connecting lip -> mid -> fuselage
@@ -2731,7 +2852,7 @@ function makeAirframe(name, detail, colors, profile) {
     for (const side of [-1, 1]) {
       const cSlab = addSlab(model, [
         [side * cRoot, cy, czLead], [side * cxTip, cy + 0.5, czTip], [side * cxTip, cy + 0.5, czTip - 6], [side * cRoot, cy, czTrail],
-      ], [1.1, 0.55, 0.45, 0.85], side < 0 ? 1 : 0, 2, 2);
+      ], [1.1, 0.55, 0.45, 0.85], side < 0 ? 1 : 0, 2, 2, null, 'trim');
       const list = side < 0 ? model.canardLeft : model.canardRight;
       for (let idx = 0; idx < 4; idx++) list.push(cSlab.topStart + idx, cSlab.botStart + idx);
     }
@@ -2744,7 +2865,7 @@ function makeAirframe(name, detail, colors, profile) {
     for (const side of [-1, 1]) {
       const hSlab = addSlab(model, [
         [side * embeddedHRoot, hyRoot, hzLead], [side * hxTip, hyTip, hzTipLead], [side * hxTip, hyTip, hzTipTrail], [side * embeddedHRoot, hyRoot, hzRootTrail],
-      ], [1.2, 0.52, 0.42, 0.85], side < 0 ? 1 : 0, 2, 2);
+      ], [1.2, 0.52, 0.42, 0.85], side < 0 ? 1 : 0, 2, 2, null, 'trim');
       const list = side < 0 ? model.elevLeft : model.elevRight;
       for (const offsetIdx of [2, 3]) list.push(hSlab.topStart + offsetIdx, hSlab.botStart + offsetIdx);
     }
@@ -2761,14 +2882,14 @@ function makeAirframe(name, detail, colors, profile) {
       [vx + cant, vTail.topY, vTail.tipLeadZ],
       [vx + cant, vTail.topY, vTail.tipTrailZ + 2.5],
       [vx, vBaseY, vTail.trailZ + 3.2],
-    ], [1.3, 0.45, 0.34, 0.9], 1, 0);
+    ], [1.3, 0.45, 0.34, 0.9], 1, 0, null, 'trim');
     // Separated animated rudder panel aft of the vertical fin hinge line
     const rudFin = addFin3D(model, [
       [vx + cant * 0.15, vBaseY + 2.0, vTail.trailZ + 2.6],
       [vx + cant * 0.88, vTail.topY - 2.4, vTail.tipTrailZ + 2.1],
       [vx + cant * 0.88, vTail.topY - 2.4, vTail.tipTrailZ - 0.8],
       [vx + cant * 0.15, vBaseY + 2.0, vTail.trailZ - 1.1],
-    ], [0.62, 0.32, 0.18, 0.38], 2, 2);
+    ], [0.62, 0.32, 0.18, 0.38], 2, 2, null, 'trim');
     for (const offsetIdx of [2, 3]) model.rudderVertices.push(rudFin.leftStart + offsetIdx, rudFin.rightStart + offsetIdx);
   }
 
@@ -3014,54 +3135,54 @@ const airframes = {
     wing: { rootX: 8.5, rootY: 2.8, rootLeadZ: 9, rootTrailZ: -35, tipX: 45, tipY: 2.6, tipLeadZ: -26, tipTrailZ: -36 },
     vTail: { twin: false, x: 0, baseY: 6.4, topY: 29, leadZ: -14, tipLeadZ: -32, tipTrailZ: -41, trailZ: -41 },
   }),
-  // Tier 1 · WWII Propeller Monoplane Fighters (accurate silhouettes, cowlings, radiators, canopies & 3/4-blade props)
-  p51: makeAirframe('P-51D Mustang', 'Bare aluminum · 4-blade prop · Bubble canopy · Ventral scoop', ['#bcc2c6', '#dfe5e9', '#8a939a', '#354f5c'], {
+  // Tier 1 · WWII Propeller Monoplane Fighters (distinct silhouettes, cowlings, radiators, wings & colors!)
+  p51: makeAirframe('P-51D Mustang', 'Bright silver aluminum · 4-blade prop · Bubble canopy · Ventral scoop', ['#c8cfd4', '#eaf0f4', '#8e98a0', '#354f5c'], {
     body: [45, -40, 7.5], intake: 10, engines: [], prop: true, propBlades: 4, bellyScoop: true, canopyZ: 12,
     wing: { rootX: 4.5, rootY: 1.5, rootLeadZ: 18, rootTrailZ: -3, tipX: 48, tipY: 3.8, tipLeadZ: 11, tipTrailZ: 0 },
     hTail: [0, 19, 4.4, 4.4, -31, -35, -40, -39],
     vTail: { twin: false, x: 0, baseY: 4.0, topY: 22, leadZ: -24, tipLeadZ: -33, tipTrailZ: -41, trailZ: -41 },
   }),
-  f4u: makeAirframe('F4U-4 Corsair', 'Inverted gull wings · US Navy Sea Blue · 4-blade prop · Radial nose', ['#1f334d', '#314b6e', '#142236', '#2d4554'], {
-    body: [48, -40, 8.2], intake: 10, engines: [], prop: true, propBlades: 4, radialCowling: true, canopyZ: 5,
-    wing: { rootX: 4.8, rootY: 2.2, rootLeadZ: 19, rootTrailZ: -4, tipX: 50, tipY: 4.8, tipLeadZ: 12, tipTrailZ: -1, kink: [19, -1.6, 17, -4] },
+  f4u: makeAirframe('F4U-4 Corsair', 'Inverted gull wings · US Navy Midnight Blue · 4-blade prop · Radial nose', ['#1a2e4a', '#2b466b', '#101d30', '#2d4554'], {
+    body: [49, -40, 8.6], intake: 10, engines: [], prop: true, propBlades: 4, radialCowling: true, canopyZ: 4,
+    wing: { rootX: 4.8, rootY: 2.4, rootLeadZ: 19, rootTrailZ: -4, tipX: 51, tipY: 5.2, tipLeadZ: 12, tipTrailZ: -1, kink: [19, -2.0, 17, -4] },
     hTail: [0, 19, 4.4, 4.4, -30, -34, -40, -39],
     vTail: { twin: false, x: 0, baseY: 4.0, topY: 23, leadZ: -24, tipLeadZ: -33, tipTrailZ: -41, trailZ: -41 },
   }),
-  yak3: makeAirframe('Yak-3', 'Sleek Soviet grey-blue camo · Razorback · Elliptical tips', ['#697780', '#8d9ba4', '#9cb2bf', '#344c57'], {
-    body: [42, -38, 7.0], intake: 10, engines: [], prop: true, propBlades: 3, flushCanopy: true, canopyZ: 14, spine: [-2, -36, 7.6, 2.2],
-    wing: { rootX: 4.0, rootY: 1.5, rootLeadZ: 17, rootTrailZ: -3, tipX: 43, tipY: 3.4, tipLeadZ: 9, tipTrailZ: 0, kink: [33, 2.6, 12, -1] },
-    hTail: [0, 17, 4.2, 4.2, -29, -33, -38, -37],
-    vTail: { twin: false, x: 0, baseY: 4.0, topY: 20, leadZ: -24, tipLeadZ: -32, tipTrailZ: -39, trailZ: -39 },
+  yak3: makeAirframe('Yak-3', 'Compact Soviet grey-blue · Short sleek nose · Tapered wings', ['#6b7e8c', '#92a6b5', '#a6c0cf', '#344c57'], {
+    body: [40, -35, 6.4], intake: 10, engines: [], prop: true, propBlades: 3, flushCanopy: true, canopyZ: 13, spine: [-2, -33, 7.2, 2.0],
+    wing: { rootX: 3.8, rootY: 1.5, rootLeadZ: 16, rootTrailZ: -3, tipX: 41, tipY: 3.0, tipLeadZ: 9, tipTrailZ: 0, kink: [31, 2.4, 11, -1] },
+    hTail: [0, 16, 4.0, 4.0, -27, -31, -36, -35],
+    vTail: { twin: false, x: 0, baseY: 3.8, topY: 19, leadZ: -22, tipLeadZ: -30, tipTrailZ: -36, trailZ: -36 },
   }),
-  p40: makeAirframe('P-40E Warhawk', 'Flying Tigers · Deep sculpted chin radiator · Tall nose · Framed razorback', ['#626e50', '#8c7b58', '#a3aba0', '#354b54'], {
-    body: [48, -40, 6.2], tallBody: 7.6, canopyY: 1.0, intake: 10, engines: [], prop: true, propBlades: 3, chinRadiator: 'deep', flushCanopy: true, canopyZ: 11, spine: [-7, -37, 10.6, 2.1],
+  p40: makeAirframe('P-40E Warhawk', 'Flying Tigers · Deep sculpted chin radiator · Tall nose · Framed razorback', ['#5d6b47', '#967e54', '#a8b0a2', '#354b54'], {
+    body: [48, -40, 6.2], tallBody: 7.8, canopyY: 1.0, intake: 10, engines: [], prop: true, propBlades: 3, chinRadiator: 'deep', flushCanopy: true, canopyZ: 11, spine: [-7, -37, 10.6, 2.1],
     wing: { rootX: 4.2, rootY: 1.6, rootLeadZ: 17, rootTrailZ: -3, tipX: 47, tipY: 4.4, tipLeadZ: 10, tipTrailZ: 0 },
     hTail: [0, 18, 4.6, 4.6, -31, -35, -40, -39],
     vTail: { twin: false, x: 0, baseY: 4.4, topY: 22.5, leadZ: -24, tipLeadZ: -33, tipTrailZ: -41, trailZ: -41 },
   }),
-  a6m5: makeAirframe('A6M5 Zero', 'IJN radial cowling · Greenhouse canopy · Tapered rounded wings', ['#2f4734', '#456149', '#97a196', '#334c57'], {
+  a6m5: makeAirframe('A6M5 Zero', 'IJN emerald green · Wide rounded wings · Long greenhouse canopy', ['#243d2a', '#395940', '#a6b0a4', '#334c57'], {
     body: [43, -40, 7.6], intake: 10, engines: [], prop: true, propBlades: 3, radialCowling: true, flushCanopy: true, canopyZ: 15, spine: [-1, -37, 7.4, 2.2],
-    wing: { rootX: 4.4, rootY: 1.5, rootLeadZ: 18, rootTrailZ: -4, tipX: 50, tipY: 4.2, tipLeadZ: 10, tipTrailZ: 2, kink: [38, 3.2, 13, 0] },
-    hTail: [0, 18, 4.4, 4.4, -30, -34, -39, -38],
+    wing: { rootX: 4.4, rootY: 1.5, rootLeadZ: 18, rootTrailZ: -4, tipX: 53, tipY: 4.4, tipLeadZ: 10, tipTrailZ: 2, kink: [40, 3.4, 13, 0] },
+    hTail: [0, 19, 4.4, 4.4, -30, -34, -39, -38],
     vTail: { twin: false, x: 0, baseY: 4.0, topY: 20, leadZ: -24, tipLeadZ: -32, tipTrailZ: -39, trailZ: -40 },
   }),
-  j22: makeAirframe('FFVS J 22', 'Swedish radial cowling · Compact fuselage · Greenhouse canopy', ['#4e634a', '#6c8266', '#98acb8', '#334a54'], {
-    body: [41, -37, 8.0], intake: 10, engines: [], prop: true, propBlades: 3, radialCowling: true, flushCanopy: true, canopyZ: 14, spine: [-2, -35, 7.8, 2.5],
-    wing: { rootX: 4.6, rootY: 2.0, rootLeadZ: 16, rootTrailZ: -3, tipX: 44, tipY: 3.6, tipLeadZ: 10, tipTrailZ: 0 },
-    hTail: [0, 17, 4.2, 4.2, -29, -33, -38, -37],
-    vTail: { twin: false, x: 0, baseY: 4.0, topY: 20, leadZ: -23, tipLeadZ: -32, tipTrailZ: -38, trailZ: -38 },
+  j22: makeAirframe('FFVS J 22', 'Stubby barrel radial · High-set mid wings · Swedish olive-green', ['#485e42', '#688060', '#9ab0bd', '#334a54'], {
+    body: [38, -34, 8.7], intake: 10, engines: [], prop: true, propBlades: 3, radialCowling: true, flushCanopy: true, canopyZ: 13, spine: [-2, -32, 8.4, 2.7],
+    wing: { rootX: 4.8, rootY: 3.4, rootLeadZ: 15, rootTrailZ: -3, tipX: 42, tipY: 4.6, tipLeadZ: 10, tipTrailZ: 0 },
+    hTail: [0, 16, 4.6, 4.6, -27, -31, -36, -35],
+    vTail: { twin: false, x: 0, baseY: 4.2, topY: 20.5, leadZ: -21, tipLeadZ: -30, tipTrailZ: -35, trailZ: -35 },
   }),
-  bf109: makeAirframe('Bf 109 G-6', 'Slim DB 605 nose · Chin cooler · Clipped angular wings', ['#6a736c', '#8d968e', '#a3b3bd', '#354b54'], {
-    body: [44, -39, 6.8], intake: 10, engines: [], prop: true, propBlades: 3, chinRadiator: 'slim', flushCanopy: true, canopyZ: 13, spine: [-2, -36, 7.6, 2.1],
-    wing: { rootX: 4.0, rootY: 1.4, rootLeadZ: 16, rootTrailZ: -2, tipX: 43, tipY: 3.6, tipLeadZ: 11, tipTrailZ: 0 },
-    hTail: [0, 16, 6.2, 6.2, -30, -34, -39, -38],
-    vTail: { twin: false, x: 0, baseY: 4.0, topY: 21, leadZ: -25, tipLeadZ: -33, tipTrailZ: -40, trailZ: -40 },
+  bf109: makeAirframe('Bf 109 G-6', 'Slim angular DB 605 nose · High braced tail · Clipped square wings', ['#6f7c82', '#94a1a6', '#a3c2d4', '#354b54'], {
+    body: [44, -39, 6.4], intake: 10, engines: [], prop: true, propBlades: 3, chinRadiator: 'slim', flushCanopy: true, canopyZ: 13, spine: [-2, -36, 7.6, 2.0],
+    wing: { rootX: 3.8, rootY: 1.4, rootLeadZ: 16, rootTrailZ: -2, tipX: 42, tipY: 3.6, tipLeadZ: 12, tipTrailZ: 1 },
+    hTail: [0, 16, 7.6, 7.6, -30, -34, -39, -38],
+    vTail: { twin: false, x: 0, baseY: 4.0, topY: 21.5, leadZ: -25, tipLeadZ: -33, tipTrailZ: -40, trailZ: -40 },
   }),
-  fw190: makeAirframe('Fw 190 D-9', 'Long Dora inline nose · Annular radiator · Bubble hood', ['#5a6658', '#808c7a', '#9eb0ba', '#354b54'], {
-    body: [49, -40, 7.6], intake: 10, engines: [], prop: true, propBlades: 3, radialCowling: true, canopyZ: 10,
-    wing: { rootX: 4.6, rootY: 1.5, rootLeadZ: 17, rootTrailZ: -3, tipX: 46, tipY: 3.8, tipLeadZ: 11, tipTrailZ: 0 },
-    hTail: [0, 18, 4.6, 4.6, -31, -35, -40, -39],
-    vTail: { twin: false, x: 0, baseY: 4.0, topY: 22, leadZ: -25, tipLeadZ: -34, tipTrailZ: -41, trailZ: -41 },
+  fw190: makeAirframe('Fw 190 D-9', 'Extra-long Dora nose · Broad straight wings · Dark forest camo', ['#4b5748', '#6f7c6a', '#9eb0ba', '#354b54'], {
+    body: [52, -41, 7.6], intake: 10, engines: [], prop: true, propBlades: 3, radialCowling: true, canopyZ: 9,
+    wing: { rootX: 4.6, rootY: 1.5, rootLeadZ: 17, rootTrailZ: -4, tipX: 46, tipY: 3.8, tipLeadZ: 12, tipTrailZ: -1 },
+    hTail: [0, 18, 4.8, 4.8, -32, -36, -41, -40],
+    vTail: { twin: false, x: 0, baseY: 4.0, topY: 23, leadZ: -26, tipLeadZ: -35, tipTrailZ: -42, trailZ: -42 },
   }),
   // Tier 2 · Early Gun-Only Jets (accurate silhouettes, open nose intakes, pod engines, solid T-tails!)
   f86: makeAirframe('F-86F Sabre', 'Open oval nose intake · 35° swept low wings · No afterburner', ['#b8bfc4', '#dde3e8', '#7c858c', '#344d59'], {
@@ -3134,46 +3255,106 @@ const airframes = {
     hTail: [14, 32, 3.2, 3.0, -29, -39, -45, -42],
     vTail: { twin: true, x: 14, cant: 4.5, baseY: 5.5, topY: 28, leadZ: -15, tipLeadZ: -32, tipTrailZ: -41, trailZ: -41 },
   }),
-  // Tier 5 · 5th-Gen Stealth & Thrust-Vectoring Top-Tier Fighters
-  f22: makeAirframe('F-22A Raptor', 'Stealth diamond wings · Canted twin tails · Square 2D thrust-vectoring nozzles', ['#66717a', '#95a1ab', '#414a52', '#4c5742'], {
-    body: [62, -45, 10.6], intake: 22, engines: [-8.5, 8.5], intakeStyle: 'sideBox', intakeSpread: 1.48, flatBody: true, stealthNozzles: true,
+  // Tier 5 · 5th/6th-Gen Stealth & Thrust-Vectoring Top-Tier Fighters (distinct silhouettes & finishes!)
+  f22: makeAirframe('F-22A Raptor', 'Broad stealth diamond wings · Canted twin tails · Square 2D vectoring nozzles', ['#74808a', '#a3afb8', '#4a545d', '#5e6546'], {
+    body: [62, -45, 10.8], intake: 22, engines: [-8.5, 8.5], intakeStyle: 'sideBox', intakeSpread: 1.48, flatBody: true, stealthNozzles: true,
     lerx: [28, 18, 14],
-    wing: { rootX: 13, rootY: 4.0, rootLeadZ: 14, rootTrailZ: -22, tipX: 52, tipY: 3.6, tipLeadZ: -14, tipTrailZ: -24 },
-    hTail: [13, 33, 3.6, 3.2, -30, -41, -47, -44],
+    wing: { rootX: 13, rootY: 4.0, rootLeadZ: 15, rootTrailZ: -22, tipX: 54, tipY: 3.6, tipLeadZ: -14, tipTrailZ: -24 },
+    hTail: [13, 34, 3.6, 3.2, -30, -41, -47, -44],
     vTail: { twin: true, x: 13.5, cant: 8.5, baseY: 5.5, topY: 28, leadZ: -16, tipLeadZ: -33, tipTrailZ: -43, trailZ: -43 },
   }),
-  su57: makeAirframe('Su-57 Felon', 'Wide stealth lifting body · Short canted twin tails · 3D thrust vectoring', ['#dce4ea', '#eef3f7', '#8998a3', '#364d59'], {
-    body: [66, -46, 11.8], intake: 22, engines: [-13, 13], intakeStyle: 'underslung', flatBody: true, wideNacelle: true, droopNose: true, stinger: true,
-    wing: { rootX: 14.5, rootY: 4.0, rootLeadZ: 24, rootTrailZ: -25, tipX: 58, tipY: 3.6, tipLeadZ: -12, tipTrailZ: -27 },
-    hTail: [16, 40, 3.8, 3.6, -28, -38, -47, -45],
-    vTail: { twin: true, x: 16, cant: 8.5, baseY: 5.2, topY: 22.5, leadZ: -20, tipLeadZ: -33, tipTrailZ: -41, trailZ: -41 },
+  su57: makeAirframe('Su-57 Felon', 'Extra-wide lifting body · Short sharp canted twin tails · Arctic grey-white', ['#e2e9ef', '#f4f7fa', '#8a9aa6', '#364d59'], {
+    body: [66, -46, 12.2], intake: 22, engines: [-14, 14], intakeStyle: 'underslung', flatBody: true, wideNacelle: true, droopNose: true,
+    wing: { rootX: 15, rootY: 4.0, rootLeadZ: 24, rootTrailZ: -25, tipX: 59, tipY: 3.6, tipLeadZ: -12, tipTrailZ: -27 },
+    hTail: [16, 41, 3.8, 3.6, -28, -38, -47, -45],
+    vTail: { twin: true, x: 16.5, cant: 10.5, baseY: 5.2, topY: 20.5, leadZ: -20, tipLeadZ: -33, tipTrailZ: -41, trailZ: -41 },
   }),
-  j20: makeAirframe('Chengdu J-20', 'Mighty Dragon · Stealth canard delta · Canted twin tails', ['#5c656e', '#88939e', '#3b434a', '#465242'], {
-    body: [68, -46, 10.2], intake: 24, engines: [-8.5, 8.5], intakeStyle: 'sideBox', intakeSpread: 1.4, flatBody: true,
-    canards: [9.5, 25, 5.8, 28, 16, 14],
-    wing: { rootX: 12, rootY: 3.6, rootLeadZ: 10, rootTrailZ: -32, tipX: 48, tipY: 3.2, tipLeadZ: -22, tipTrailZ: -34 },
-    vTail: { twin: true, x: 13.5, cant: 8.5, baseY: 5.4, topY: 26, leadZ: -20, tipLeadZ: -36, tipTrailZ: -45, trailZ: -45 },
-    ventralFins: [12, 0.2, -5.2, -26, -42],
+  j20: makeAirframe('Chengdu J-20', 'Extra-long dark stealth fuselage · Forward canards · Tailless delta + ventral strakes', ['#485159', '#6e7982', '#2f363c', '#465242'], {
+    body: [74, -48, 9.6], intake: 26, engines: [-8.2, 8.2], intakeStyle: 'sideBox', intakeSpread: 1.38, flatBody: true,
+    canards: [9.5, 26, 5.8, 32, 19, 17],
+    wing: { rootX: 11.5, rootY: 3.6, rootLeadZ: 10, rootTrailZ: -34, tipX: 48, tipY: 3.2, tipLeadZ: -22, tipTrailZ: -36 },
+    vTail: { twin: true, x: 13.5, cant: 9.0, baseY: 5.4, topY: 25, leadZ: -22, tipLeadZ: -38, tipTrailZ: -47, trailZ: -47 },
+    ventralFins: [12, 0.2, -6.2, -26, -45],
   }),
-  f35j: makeAirframe('F-35A Lightning II', 'JASDF 5th-gen stealth · Single F135 nozzle · Canted twin tails', ['#5e6770', '#8b959e', '#3d454d', '#495443'], {
-    body: [56, -42, 9.8], intake: 19, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.32, flatBody: true,
+  f35j: makeAirframe('F-35A Lightning II', 'JASDF maritime blue-grey · Compact chubby single-nozzle stealth · Broad trapezoid wing', ['#4c5c6e', '#76899e', '#313d4a', '#495443'], {
+    body: [53, -40, 10.6], intake: 19, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.38, flatBody: true,
+    lerx: [21, 15, 11],
+    wing: { rootX: 11.5, rootY: 3.8, rootLeadZ: 12, rootTrailZ: -19, tipX: 45, tipY: 3.4, tipLeadZ: -8, tipTrailZ: -21 },
+    hTail: [11, 29, 3.6, 3.2, -27, -37, -43, -40],
+    vTail: { twin: true, x: 11.5, cant: 8.5, baseY: 5.4, topY: 25.5, leadZ: -14, tipLeadZ: -30, tipTrailZ: -39, trailZ: -39 },
+  }),
+  fs2020: makeAirframe('Saab FS 2020', 'Nordic ice-grey stealth · Cranked arrow-delta · Sharp V-tail + canards', ['#8596a3', '#b5c4cf', '#576570', '#394f59'], {
+    body: [58, -42, 8.8], intake: 18, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.18, flatBody: true,
+    canards: [7.5, 24, 6.2, 26, 15, 13],
+    wing: { rootX: 9.5, rootY: 3.2, rootLeadZ: 12, rootTrailZ: -34, tipX: 47, tipY: 2.8, tipLeadZ: -25, tipTrailZ: -36, kink: [26, 3.0, -8, -32] },
+    vTail: { twin: true, x: 10.5, cant: 12.5, baseY: 5.4, topY: 24, leadZ: -17, tipLeadZ: -33, tipTrailZ: -41, trailZ: -41 },
+  }),
+  f35g: makeAirframe('F-35A Luftwaffe', 'Luftwaffe matte charcoal · Single F135 nozzle · Stealth trapezoid wing', ['#565e63', '#828b91', '#363c40', '#495443'], {
+    body: [54, -41, 10.2], intake: 19, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.34, flatBody: true,
     lerx: [22, 15, 11],
-    wing: { rootX: 11.5, rootY: 3.8, rootLeadZ: 12, rootTrailZ: -20, tipX: 45, tipY: 3.4, tipLeadZ: -10, tipTrailZ: -22 },
-    hTail: [11, 29, 3.6, 3.2, -28, -38, -44, -41],
-    vTail: { twin: true, x: 11.5, cant: 8.0, baseY: 5.4, topY: 26, leadZ: -15, tipLeadZ: -31, tipTrailZ: -40, trailZ: -40 },
+    wing: { rootX: 11.5, rootY: 3.8, rootLeadZ: 12, rootTrailZ: -19, tipX: 45, tipY: 3.4, tipLeadZ: -9, tipTrailZ: -21 },
+    hTail: [11, 29, 3.6, 3.2, -27, -37, -43, -40],
+    vTail: { twin: true, x: 11.5, cant: 7.5, baseY: 5.4, topY: 26, leadZ: -15, tipLeadZ: -31, tipTrailZ: -40, trailZ: -40 },
   }),
-  fs2020: makeAirframe('Saab FS 2020', 'Swedish 5th-gen stealth · Canard delta · Canted twin tails', ['#636e76', '#929ea6', '#414a52', '#394f59'], {
-    body: [57, -42, 9.2], intake: 18, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.22, flatBody: true,
-    canards: [8, 23, 5.8, 24, 13, 11],
-    wing: { rootX: 10, rootY: 3.2, rootLeadZ: 11, rootTrailZ: -33, tipX: 46, tipY: 2.8, tipLeadZ: -24, tipTrailZ: -35 },
-    vTail: { twin: true, x: 11, cant: 8.5, baseY: 5.4, topY: 26, leadZ: -16, tipLeadZ: -32, tipTrailZ: -41, trailZ: -41 },
+  // France Tech Tree Additions (Tiers 1, 2, 5; Tiers 3–5 also feature Mirage III, Mirage 2000 & Rafale)
+  d520: makeAirframe('Dewoitine D.520', 'French WWII khaki-green camo · Far-aft canopy · Pointed inline nose', ['#6e6850', '#4c5d4c', '#9eb4c2', '#334c57'], {
+    body: [45, -39, 6.8], intake: 10, engines: [], prop: true, propBlades: 3, canopyZ: 4, spine: [-8, -37, 7.6, 2.0],
+    wing: { rootX: 4.0, rootY: 1.6, rootLeadZ: 16, rootTrailZ: -4, tipX: 43, tipY: 4.0, tipLeadZ: 9, tipTrailZ: -1 },
+    hTail: [0, 17, 4.2, 4.2, -29, -33, -39, -38],
+    vTail: { twin: false, x: 0, baseY: 4.0, topY: 21, leadZ: -23, tipLeadZ: -34, tipTrailZ: -40, trailZ: -40 },
   }),
-  f35g: makeAirframe('F-35A Luftwaffe', 'Luftwaffe 5th-gen stealth · Single F135 nozzle · Canted twin tails', ['#59626a', '#858f98', '#394148', '#495443'], {
-    body: [56, -42, 9.8], intake: 19, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.32, flatBody: true,
+  ouragan: makeAirframe('MD.450 Ouragan', 'French early jet · Straight wings · Nose intake · Tip tanks', ['#aeb6ba', '#d5dcdf', '#727b80', '#334c59'], {
+    body: [47, -38, 8.2], intake: 36, engines: [0], noseIntake: true, tipTanks: true, canopyZ: 18,
+    wing: { rootX: 6.5, rootY: 2.2, rootLeadZ: 12, rootTrailZ: -12, tipX: 45, tipY: 3.6, tipLeadZ: 2, tipTrailZ: -12 },
+    hTail: [4, 21, 5.2, 5.2, -29, -34, -40, -38],
+    vTail: { twin: false, x: 0, baseY: 5.5, topY: 26, leadZ: -18, tipLeadZ: -32, tipTrailZ: -40, trailZ: -39 },
+  }),
+  ngf: makeAirframe('FCAS NGF', 'Obsidian-blue 6th-gen · Wide cranked-lambda flying wing · Ultra-low V-fins', ['#434e5c', '#69788a', '#28303b', '#525b44'], {
+    body: [64, -45, 11.4], intake: 22, engines: [-8.5, 8.5], intakeStyle: 'sideBox', intakeSpread: 1.44, flatBody: true, stealthNozzles: true,
+    lerx: [30, 19, 15],
+    wing: { rootX: 13, rootY: 4.0, rootLeadZ: 16, rootTrailZ: -34, tipX: 60, tipY: 3.2, tipLeadZ: -24, tipTrailZ: -38, kink: [32, 3.6, -4, -30] },
+    vTail: { twin: true, x: 14, cant: 14.0, baseY: 5.2, topY: 16, leadZ: -22, tipLeadZ: -36, tipTrailZ: -43, trailZ: -43 },
+  }),
+  // Great Britain Tech Tree Additions (Tiers 1, 2, 3, 5; Tier 4 also features Tornado ADV)
+  spitfire: makeAirframe('Spitfire Mk IX', 'Iconic broad elliptical wings · 4-blade Merlin prop · RAF Green/Grey', ['#42573d', '#78838a', '#9fb0ba', '#324a56'], {
+    body: [45, -40, 7.0], intake: 10, engines: [], prop: true, propBlades: 4, canopyZ: 9, spine: [-6, -38, 7.8, 2.1],
+    wing: { rootX: 4.0, rootY: 1.4, rootLeadZ: 20, rootTrailZ: -6, tipX: 51, tipY: 4.4, tipLeadZ: 9, tipTrailZ: -1, kink: [32, 3.0, 16, -6] },
+    hTail: [0, 18, 4.3, 4.3, -30, -34, -40, -39],
+    vTail: { twin: false, x: 0, baseY: 4.0, topY: 21.5, leadZ: -24, tipLeadZ: -33, tipTrailZ: -41, trailZ: -41 },
+  }),
+  hunter: makeAirframe('Hawker Hunter F.6', 'British swept-wing early jet · Wing-root intakes · 4× 30mm ADEN', ['#647066', '#8d998e', '#525c54', '#334b57'], {
+    body: [52, -41, 8.2], intake: 18, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.05, canopyZ: 21,
+    wing: { rootX: 7.2, rootY: 2.6, rootLeadZ: 14, rootTrailZ: -13, tipX: 45, tipY: 2.2, tipLeadZ: -9, tipTrailZ: -20 },
+    hTail: [4, 21, 5.4, 5.2, -31, -38, -43, -40],
+    vTail: { twin: false, x: 0, baseY: 5.5, topY: 27, leadZ: -19, tipLeadZ: -34, tipTrailZ: -42, trailZ: -41 },
+  }),
+  lightning: makeAirframe('EE Lightning F.6', 'Silver Mach 2 interceptor · Deeply notched delta wing · Nose cone intake', ['#b4bec4', '#dce4e9', '#6e7880', '#334b57'], {
+    body: [61, -45, 9.8], intake: 44, engines: [0], noseIntake: true, wideNose: true, canopyZ: 28,
+    spine: [6, -42, 11.4, 3.6],
+    wing: { rootX: 8.8, rootY: 3.6, rootLeadZ: 16, rootTrailZ: -24, tipX: 44, tipY: 3.0, tipLeadZ: -24, tipTrailZ: -36 },
+    hTail: [8, 25, 3.2, 2.8, -34, -44, -49, -46],
+    vTail: { twin: false, x: 0, baseY: 7.0, topY: 32, leadZ: -16, tipLeadZ: -33, tipTrailZ: -44, trailZ: -44 },
+    ventralFins: [0, 0.2, -5.2, -26, -43],
+  }),
+  harrier: makeAirframe('Sea Harrier FRS.1', 'Royal Navy V/STOL jump jet · High drooping anhedral wings · Huge side intakes', ['#3c4752', '#5f6c78', '#252e36', '#324854'], {
+    body: [52, -41, 9.4], intake: 22, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.42, canopyZ: 24,
+    wing: { rootX: 8.0, rootY: 6.4, rootLeadZ: 14, rootTrailZ: -10, tipX: 43, tipY: 1.8, tipLeadZ: -9, tipTrailZ: -21 },
+    hTail: [4, 21, 5.2, 1.8, -31, -39, -44, -41],
+    vTail: { twin: false, x: 0, baseY: 5.5, topY: 27, leadZ: -18, tipLeadZ: -33, tipTrailZ: -42, trailZ: -41 },
+  }),
+  typhoonuk: makeAirframe('Typhoon FGR4', 'RAF pale barley-grey · Chin canards · Tall fin · Twin EJ200 engines', ['#8c959c', '#bac2c8', '#5c656c', '#334a57'], {
+    body: [58, -43, 9.6], intake: 18, engines: [-6.5, 6.5], intakeStyle: 'underslung', flatBody: true,
+    canards: [6.5, 20, 5.8, 35, 25, 23],
+    wing: { rootX: 10.5, rootY: 2.6, rootLeadZ: 12, rootTrailZ: -34, tipX: 47, tipY: 2.5, tipLeadZ: -22, tipTrailZ: -35 },
+    vTail: { twin: false, x: 0, baseY: 6.2, topY: 32, leadZ: -15, tipLeadZ: -33, tipTrailZ: -42, trailZ: -42 },
+  }),
+  f35b: makeAirframe('F-35B Lightning', 'Royal Navy sea-grey · Dorsal STOVL lift-fan hump · Canted twin tails', ['#6b7882', '#97a4ae', '#455059', '#495443'], {
+    body: [54, -41, 10.2], intake: 19, engines: [0], intakeStyle: 'sideBox', intakeSpread: 1.34, flatBody: true,
+    spine: [16, -12, 11.4, 4.4],
     lerx: [22, 15, 11],
-    wing: { rootX: 11.5, rootY: 3.8, rootLeadZ: 12, rootTrailZ: -20, tipX: 45, tipY: 3.4, tipLeadZ: -10, tipTrailZ: -22 },
-    hTail: [11, 29, 3.6, 3.2, -28, -38, -44, -41],
-    vTail: { twin: true, x: 11.5, cant: 8.0, baseY: 5.4, topY: 26, leadZ: -15, tipLeadZ: -31, tipTrailZ: -40, trailZ: -40 },
+    wing: { rootX: 11.5, rootY: 3.8, rootLeadZ: 12, rootTrailZ: -19, tipX: 45, tipY: 3.4, tipLeadZ: -9, tipTrailZ: -21 },
+    hTail: [11, 29, 3.6, 3.2, -27, -37, -43, -40],
+    vTail: { twin: true, x: 11.5, cant: 8.5, baseY: 5.4, topY: 25.5, leadZ: -15, tipLeadZ: -31, tipTrailZ: -40, trailZ: -40 },
   }),
 };
 
@@ -3185,7 +3366,9 @@ const spanRatios = { f4: 0.66, f16: 0.66, f14: 1.02, f15: 0.67, mig21: 0.58, mig
   p51: 1.14, f4u: 1.21, yak3: 1.08, p40: 1.12, a6m5: 1.22, j22: 1.12, bf109: 1.10, fw190: 1.05,
   f86: 0.99, f9f5: 1.02, mig15: 1.00, j5: 0.92, f86jp: 1.04, j29: 1.08, me262: 1.18, cl13: 0.99,
   f104: 0.44, f4f: 0.66, mig29g: 0.656,
-  f22: 0.72, su57: 0.70, j20: 0.64, f35j: 0.68, fs2020: 0.65, f35g: 0.68 };
+  f22: 0.72, su57: 0.70, j20: 0.64, f35j: 0.68, fs2020: 0.65, f35g: 0.68,
+  d520: 1.16, ouragan: 1.22, ngf: 0.72,
+  spitfire: 1.20, hunter: 0.74, lightning: 0.63, harrier: 0.54, typhoonuk: 0.69, f35b: 0.68 };
 const gearSpecs = {
   // Tier 1 · WWII Taildraggers (long forward main gear struts + small rear tailwheel)
   p51:   { drop: 12.2, mainX: 16, mainZ: 9,   noseZ: -35, taildragger: true, wheelR: 2.7, noseWheelR: 1.3 },
@@ -3240,6 +3423,15 @@ const gearSpecs = {
   mig31: { drop: 14.8, noseDrop: 14.8, mainX: 15, mainZ: -13, noseZ: 34, wheelR: 3.6, noseWheelR: 2.6 },
   f22:   { drop: 12.4, noseDrop: 12.8, mainX: 14, mainZ: -11, noseZ: 28, wheelR: 3.2, noseWheelR: 2.4 },
   su57:  { drop: 13.6, noseDrop: 14.0, mainX: 16, mainZ: -12, noseZ: 30, wheelR: 3.4, noseWheelR: 2.5 },
+  d520:      { drop: 11.2, mainX: 13, mainZ: 8,  noseZ: -34, taildragger: true, wheelR: 2.5, noseWheelR: 1.2 },
+  ouragan:   { drop: 10.2, noseDrop: 10.6, mainX: 13, mainZ: -6, noseZ: 26, wheelR: 2.7, noseWheelR: 2.0 },
+  ngf:       { drop: 12.4, noseDrop: 12.8, mainX: 14, mainZ: -12, noseZ: 28, wheelR: 3.2, noseWheelR: 2.4 },
+  spitfire:  { drop: 11.6, mainX: 12, mainZ: 9,  noseZ: -35, taildragger: true, wheelR: 2.6, noseWheelR: 1.2 },
+  hunter:    { drop: 10.6, noseDrop: 11.0, mainX: 14, mainZ: -8, noseZ: 27, wheelR: 2.8, noseWheelR: 2.1 },
+  lightning: { drop: 12.0, noseDrop: 12.4, mainX: 14, mainZ: -12, noseZ: 30, wheelR: 3.0, noseWheelR: 2.2 },
+  harrier:   { drop: 11.2, noseDrop: 11.6, mainX: 18, mainZ: -8,  noseZ: 24, wheelR: 2.8, noseWheelR: 2.1 },
+  typhoonuk: { drop: 11.6, noseDrop: 12.0, mainX: 14, mainZ: -12, noseZ: 24, wheelR: 3.0, noseWheelR: 2.2 },
+  f35b:      { drop: 11.8, noseDrop: 12.2, mainX: 13, mainZ: -11, noseZ: 25, wheelR: 3.0, noseWheelR: 2.2 },
   j20:   { drop: 13.2, noseDrop: 13.6, mainX: 15, mainZ: -12, noseZ: 31, wheelR: 3.3, noseWheelR: 2.4 },
   f35j:  { drop: 12.0, noseDrop: 12.4, mainX: 13, mainZ: -10, noseZ: 26, wheelR: 3.1, noseWheelR: 2.3 },
   fs2020:{ drop: 11.4, noseDrop: 11.8, mainX: 12, mainZ: -12, noseZ: 26, wheelR: 3.0, noseWheelR: 2.2 },
@@ -3306,18 +3498,41 @@ const gearSpecs = {
     f35g:  { noseBand: ['#1e2226', '#d9322c'], tailBand: '#f5c82e', wingStripe: '#d9322c' },
   };
 
+  function shadeHex(hex, factor = 0.65) {
+    const clean = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#f5ce38';
+    const ch = i => clamp(Math.round(Number.parseInt(clean.slice(i, i + 2), 16) * factor), 0, 255).toString(16).padStart(2, '0');
+    return `#${ch(1)}${ch(3)}${ch(5)}`;
+  }
+
   function customStickerSpec(id, preset, col) {
-    const c = col || '#f5ce38';
-    if (!preset || preset === 'default') return planeStickers[id] ?? null;
+    const c = /^#[0-9a-f]{6}$/i.test(col) ? col : '#f5ce38';
+    const darkC = shadeHex(c, 0.56);
+    const customCol = c.toLowerCase() !== '#f5ce38';
     if (preset === 'none') return null;
-    if (preset === 'pixel') return { pixelCamo: ['#435764', '#edf2f5', '#2a3842'] };
-    if (preset === 'checkered') return { noseChecker: ['#d9322c', c], bodyBand: ['#d9322c', c], tailBand: '#d9322c', wingStripe: c };
-    if (preset === 'shark') return { sharkMouth: true, noseBand: ['#d9322c', c], tailBand: c, wingStripe: c };
+    if (!preset || preset === 'default') {
+      const base = planeStickers[id];
+      if (!base) return { noseBand: [c, '#f2f4f7'], sideStripe: c, tailBand: c, wingStripe: c };
+      if (!customCol) return base;
+      const tinted = { ...base };
+      if (tinted.pixelCamo) tinted.pixelCamo = [c, '#edf2f5', darkC];
+      if (tinted.noseChecker) tinted.noseChecker = [c, tinted.noseChecker[1] === '#1a1d21' ? '#1a1d21' : '#f4f6f8'];
+      if (tinted.noseBand) tinted.noseBand = [c, '#f4f6f8'];
+      if (tinted.bodyBand) tinted.bodyBand = [c, darkC];
+      if (tinted.sideStripe) tinted.sideStripe = c;
+      if (tinted.tailBand) tinted.tailBand = c;
+      if (tinted.wingStripe) tinted.wingStripe = c;
+      if (tinted.tigerStripes) tinted.tigerStripes = ['#1b1e22', c];
+      if (tinted.invasionStripes) tinted.invasionColor = c;
+      return tinted;
+    }
+    if (preset === 'pixel') return { pixelCamo: customCol ? [c, '#edf2f5', darkC] : ['#435764', '#edf2f5', '#2a3842'] };
+    if (preset === 'checkered') return { noseChecker: [c, '#f4f6f8'], bodyBand: [c, '#1c1f24'], tailBand: c, wingStripe: c };
+    if (preset === 'shark') return { sharkMouth: true, noseBand: [c, '#f4f6f8'], sideStripe: c, tailBand: c, wingStripe: c };
     if (preset === 'lightning') return { noseBand: [c, '#f2f4f7'], sideStripe: c, lightningBolt: true, tailBand: c, wingStripe: c };
-    if (preset === 'invasion') return { invasionStripes: true, tailBand: c };
-    if (preset === 'ace') return { noseBand: [c, '#d9322c'], sideStripe: c, lightningBolt: true, tailBand: '#d9322c', wingStripe: c };
+    if (preset === 'invasion') return { invasionStripes: true, invasionColor: customCol ? c : null, tailBand: c, wingStripe: c };
+    if (preset === 'ace') return { noseBand: [c, darkC], sideStripe: c, lightningBolt: true, tailBand: c, wingStripe: c };
     if (preset === 'tigers') return { tigerStripes: ['#1b1e22', c], tailBand: c, wingStripe: c };
-    return planeStickers[id] ?? null;
+    return planeStickers[id] ?? { sideStripe: c, tailBand: c, wingStripe: c };
   }
 
   function addPlaneStickers(model, id, overrideSpec = undefined, xScale = 1) {
@@ -3539,7 +3754,8 @@ const gearSpecs = {
     // 4. Rear fuselage ID / racing bands or authentic 5-band WWII D-Day Invasion Stripes
     if (st.invasionStripes) {
       const midZ = tail + 20;
-      const cols = ['#f5f6f2', '#1a1d21', '#f5f6f2', '#1a1d21', '#f5f6f2'];
+      const stripeA = st.invasionColor || '#f5f6f2';
+      const cols = [stripeA, '#1a1d21', stripeA, '#1a1d21', stripeA];
       for (let i = 0; i < cols.length; i++) {
         addRingBand(midZ - i * 2.4, midZ - (i + 1) * 2.4 + 0.1, cols[i], cols[i], false);
       }
@@ -3870,6 +4086,8 @@ const techTrees = {
   Japan: [['a6m5'], ['f86jp'], ['f1'], ['f4ej'], ['f2a', 'f15j', 'f35j']],
   Sweden: [['j22'], ['j29'], ['draken'], ['viggen'], ['gripen', 'gripenE', 'fs2020']],
   Germany: [['bf109', 'fw190'], ['me262', 'cl13'], ['f104'], ['f4f', 'mig29g'], ['typhoon', 'f35g']],
+  France: [['d520'], ['ouragan'], ['mirage3'], ['mirage2000'], ['rafale', 'ngf']],
+  'Great Britain': [['spitfire'], ['hunter'], ['lightning', 'harrier'], ['tornado'], ['typhoonuk', 'f35b']],
 };
 const aircraftInfo = Object.fromEntries(Object.entries(techTrees).flatMap(([nation, tiers]) =>
   tiers.flatMap((ids, index) => ids.map(id => [id, { nation, tier: index + 1 }]))));
@@ -3879,9 +4097,7 @@ for (const [id, [model, nation]] of Object.entries(guestAircraft)) {
   aircraftInfo[id] = { nation, tier: aircraftInfo[model].tier, opponentOnly: true };
 }
 const extraOpponents = {
-  mirage3: ['France', 3], f5e: ['Iran', 3], mig23: ['Syria', 3],
-  mirage2000: ['France', 4], tornado: ['UK', 4],
-  rafale: ['France', 5], fa18: ['Australia', 5],
+  f5e: ['Iran', 3], mig23: ['Syria', 3], fa18: ['Australia', 5],
 };
 for (const [id, [nation, tier]] of Object.entries(extraOpponents)) {
   aircraftInfo[id] = { nation, tier, opponentOnly: true };
@@ -3919,11 +4135,11 @@ const flightProfiles = {
   f4ej:       [2370, '2,370 km/h · Mach 2.2',  8, 1.10, 'rapid',  639, 4, 'aim9l', 60, 29, 32, 13, 21, true, 0.47],
   f4f:        [2370, '2,370 km/h · Mach 2.2',  8, 1.15, 'rapid',  639, 4, 'aim9l', 60, 28, 36, 13, 20, true, 0.48],
   mig23:      [2499, '2,499 km/h · Mach 2.35', 7, 1.12, 'cannon', 200, 4, 'r3s',   60, 30, 24, 13, 24, true, 0.49],
-  mig21:      [2175, '2,175 km/h · Mach 2.05', 6, 1.26, 'cannon', 200, 4, 'r3s',   45, 32, 16, 12, 25, true, 0.48],
+  mig21:      [2175, '2,175 km/h · Mach 2.05', 6, 1.06, 'cannon', 200, 4, 'r3s',   45, 32, 16, 12, 25, true, 0.48],
   f1:         [1700, '1,700 km/h · Mach 1.6',  6, 1.30, 'rapid',  750, 4, 'aim9e', 55, 28, 24, 13, 22, true, 0.42],
-  j7:         [2175, '2,175 km/h · Mach 2.0',  5, 1.32, 'cannon', 120, 4, 'r3s',   45, 30, 18, 11, 24, true, 0.47],
-  mirage3:    [2350, '2,350 km/h · Mach 2.2',  5, 1.48, 'cannon', 250, 2, 'aim9e', 50, 30, 16, 12, 24, true, 0.45],
-  draken:     [2125, '2,125 km/h · Mach 2.0',  5, 1.56, 'cannon', 200, 4, 'aim9e', 50, 29, 20, 12, 23, true, 0.46],
+  j7:         [2175, '2,175 km/h · Mach 2.0',  5, 1.10, 'cannon', 120, 4, 'r3s',   45, 30, 18, 11, 24, true, 0.47],
+  mirage3:    [2350, '2,350 km/h · Mach 2.2',  5, 1.16, 'cannon', 250, 2, 'aim9e', 50, 30, 16, 12, 24, true, 0.45],
+  draken:     [2125, '2,125 km/h · Mach 2.0',  5, 1.22, 'cannon', 200, 4, 'aim9e', 50, 29, 20, 12, 23, true, 0.46],
   f5e:        [1700, '1,700 km/h · Mach 1.6',  5, 1.84, 'rapid',  560, 2, 'aim9e', 50, 26, 20, 12, 22, true, 0.44],
   // Tier 4–5 · Modern, Advanced & 5th-Gen Fighters
   mig31:      [3000, '3,000 km/h · Mach 2.83', 8, 0.82, 'cannon', 260, 6, 'r33',   80, 28, 48, 15, 26, true, 0.55],
@@ -3934,23 +4150,23 @@ const flightProfiles = {
   j15:        [2550, '2,550 km/h · Mach 2.4',  8, 1.58, 'heavy',  150, 6, 'r73',   70, 27, 54, 13, 19, true, 0.60],
   j16:        [2125, '2,125 km/h · Mach 2.0',  7, 1.62, 'heavy',  150, 8, 'pl10',  75, 25, 64, 13, 18, true, 0.58],
   su27:       [2500, '2,500 km/h · Mach 2.35', 8, 1.66, 'heavy',  150, 6, 'r73',   75, 26, 56, 13, 19, true, 0.63],
-  viggen:     [2231, '2,231 km/h · Mach 2.1',  7, 1.68, 'heavy',  150, 6, 'aim9l', 65, 26, 38, 13, 20, true, 0.56],
+  viggen:     [2231, '2,231 km/h · Mach 2.1',  7, 1.34, 'heavy',  150, 6, 'aim9l', 65, 26, 38, 13, 20, true, 0.56],
   fa18:       [1915, '1,915 km/h · Mach 1.8',  8, 1.74, 'rapid',  578, 6, 'aim9l', 65, 25, 48, 13, 20, true, 0.54],
-  mirage2000: [2336, '2,336 km/h · Mach 2.2',  6, 1.82, 'cannon', 250, 4, 'aim9l', 55, 26, 32, 12, 20, true, 0.57],
+  mirage2000: [2336, '2,336 km/h · Mach 2.2',  6, 1.42, 'cannon', 250, 4, 'aim9l', 55, 26, 32, 12, 20, true, 0.57],
   mig29:      [2400, '2,400 km/h · Mach 2.25', 6, 1.84, 'heavy',  150, 4, 'r73',   55, 26, 32, 13, 19, true, 0.65],
   mig29g:     [2400, '2,400 km/h · Mach 2.25', 6, 1.85, 'heavy',  150, 6, 'r73',   58, 25, 40, 13, 18, true, 0.65],
   f16:        [2120, '2,120 km/h · Mach 2.0',  5, 1.92, 'rapid',  511, 4, 'aim9l', 55, 25, 36, 12, 20, true, 0.64],
   f2a:        [2124, '2,124 km/h · Mach 2.0',  6, 1.96, 'rapid',  511, 6, 'aam3',  65, 24, 48, 12, 18, true, 0.62],
-  rafale:     [1912, '1,912 km/h · Mach 1.8',  7, 1.96, 'heavy',  125, 6, 'pl10',  70, 24, 52, 12, 18, true, 0.62],
-  j10:        [2327, '2,327 km/h · Mach 2.2',  5, 1.98, 'cannon', 200, 4, 'pl10',  60, 24, 40, 12, 18, true, 0.61],
-  gripen:     [2130, '2,130 km/h · Mach 2.0',  5, 1.98, 'cannon', 120, 6, 'irist', 55, 24, 36, 11, 19, true, 0.58],
-  typhoon:    [2125, '2,125 km/h · Mach 2.0',  7, 2.02, 'cannon', 150, 6, 'irist', 70, 24, 52, 12, 19, true, 0.68],
-  gripenE:    [2130, '2,130 km/h · Mach 2.0',  6, 2.04, 'cannon', 120, 8, 'irist', 70, 23, 60, 11, 17, true, 0.63],
+  rafale:     [1912, '1,912 km/h · Mach 1.8',  7, 1.54, 'heavy',  125, 6, 'pl10',  70, 24, 52, 12, 18, true, 0.62],
+  j10:        [2327, '2,327 km/h · Mach 2.2',  5, 1.56, 'cannon', 200, 4, 'pl10',  60, 24, 40, 12, 18, true, 0.61],
+  gripen:     [2130, '2,130 km/h · Mach 2.0',  5, 1.56, 'cannon', 120, 6, 'irist', 55, 24, 36, 11, 19, true, 0.58],
+  typhoon:    [2125, '2,125 km/h · Mach 2.0',  7, 1.58, 'cannon', 150, 6, 'irist', 70, 24, 52, 12, 19, true, 0.68],
+  gripenE:    [2130, '2,130 km/h · Mach 2.0',  6, 1.60, 'cannon', 120, 8, 'irist', 70, 23, 60, 11, 17, true, 0.63],
   // New Top-Tier 5th-Gen Stealth & Thrust-Vectoring Fighters
   f35j:       [1930, '1,930 km/h · Mach 1.6',  8, 1.82, 'rapid',  180, 8, 'aam3',  70, 24, 60, 12, 18, true, 0.66],
   f35g:       [1930, '1,930 km/h · Mach 1.6',  8, 1.82, 'rapid',  180, 8, 'irist', 70, 24, 60, 12, 18, true, 0.66],
-  j20:        [2125, '2,125 km/h · Mach 2.0',  8, 1.94, 'cannon', 200, 8, 'pl10',  75, 24, 64, 12, 17, true, 0.69],
-  fs2020:     [2130, '2,130 km/h · Mach 2.0',  7, 2.10, 'cannon', 150, 8, 'irist', 72, 23, 60, 11, 17, true, 0.68],
+  j20:        [2125, '2,125 km/h · Mach 2.0',  8, 1.52, 'cannon', 200, 8, 'pl10',  75, 24, 64, 12, 17, true, 0.69],
+  fs2020:     [2130, '2,130 km/h · Mach 2.0',  7, 1.62, 'cannon', 150, 8, 'irist', 72, 23, 60, 11, 17, true, 0.68],
   su57:       [2135, '2,135 km/h · Mach 2.0',  8, 2.16, 'heavy',  150, 8, 'r73',   78, 24, 64, 12, 17, true, 0.71],
   f22:        [2414, '2,414 km/h · Mach 2.25', 8, 2.18, 'rapid',  480, 8, 'aim9x', 80, 23, 64, 12, 17, true, 0.72],
   // Tier 1 · WWII Prop Fighters (tightest turn rates in the game!)
@@ -3971,6 +4187,16 @@ const flightProfiles = {
   f86:        [1106, '1,106 km/h · 687 mph', 6, 1.90, 'rapid',  1800, 0, null, 0,  0,  0, 13, 0, false, 0.32],
   cl13:       [1118, '1,118 km/h · 695 mph', 6, 1.92, 'rapid',  1800, 0, null, 0,  0,  0, 13, 0, false, 0.34],
   j5:         [1145, '1,145 km/h · 711 mph', 6, 2.02, 'heavy',   200, 0, null, 45, 28, 0, 12, 0, true,  0.35],
+  // France & Great Britain Tech Tree Profiles
+  d520:       [560,  '560 km/h · 348 mph',     5, 2.38, 'cannon',  420, 0, null, 42, 25, 0, 12, 0, false, 0.23],
+  ouragan:    [940,  '940 km/h · 584 mph',     6, 1.84, 'cannon',  500, 0, null, 0,  0,  0, 12, 0, false, 0.30],
+  ngf:        [2250, '2,250 km/h · Mach 2.1',  8, 1.66, 'heavy',   180, 8, 'irist', 76, 23, 64, 12, 17, true, 0.70],
+  spitfire:   [657,  '657 km/h · 408 mph',     5, 2.52, 'cannon',  540, 0, null, 45, 25, 0, 12, 0, false, 0.26],
+  hunter:     [1150, '1,150 km/h · 715 mph',   7, 1.88, 'heavy',   600, 0, null, 0,  0,  0, 13, 0, false, 0.34],
+  lightning:  [2414, '2,414 km/h · Mach 2.27', 7, 0.98, 'heavy',   240, 2, 'aim9e', 60, 28, 20, 13, 22, true, 0.56],
+  harrier:    [1185, '1,185 km/h · 736 mph',   7, 1.94, 'heavy',   260, 4, 'aim9l', 55, 24, 36, 12, 19, false, 0.52],
+  typhoonuk:  [2125, '2,125 km/h · Mach 2.0',  7, 1.60, 'cannon',  150, 6, 'irist', 70, 24, 52, 12, 18, true, 0.68],
+  f35b:       [1930, '1,930 km/h · Mach 1.6',  8, 1.86, 'rapid',   220, 8, 'aim9x', 72, 24, 60, 12, 18, true, 0.67],
 };
 
 function statsFor(id) {
@@ -4089,7 +4315,8 @@ function drawMesh(model, vertices, surface = ctx, actor = null, paint = null, ca
       if (area <= 0) return;
     }
     const isSticker = (detailType === 'sticker' || detailType === 'gunport') && customHex;
-    const color = isSticker ? customHex : (liveryPalettes[paint?.preset]?.[tint] ?? model.faceColors[index]);
+    const useTrim = detailType === 'trim' && paint?.accent && paint.accent.toLowerCase() !== defaultLivery.accent;
+    const color = isSticker ? customHex : useTrim ? paint.accent : (liveryPalettes[paint?.preset]?.[tint] ?? model.faceColors[index]);
     const mat = isSticker ? 0 : (tint === 3 || tint === 5) ? 1 : tint === 4 ? 5 : 0;
     faces.push({ points, raw, color, mat, bias: detailType === 'gunport' ? 0.14 : isSticker ? 0.06 : 0, depth: raw.reduce((sum, point) => sum + point.depth, 0) / raw.length, index });
   });
@@ -4248,13 +4475,30 @@ function sweptGroundContact(before, after, model, scale = playerModelScale) {
 const insignia = {
   USA: ['#244571', '#f0f0e4'], 'Soviet Union': ['#f2d6b9', '#b92d37'], China: ['#b83038', '#ffcc64'],
   Iran: ['#387c50', '#f1e8da'], Ukraine: ['#3568a4', '#f4ca50'], 'Saudi Arabia': ['#2b6c4c', '#eeeeda'],
-  France: ['#2c518a', '#d64545'], Sweden: ['#2b5f9e', '#f5cc45'], UK: ['#29497a', '#d44242'],
+  France: ['#2c518a', '#d64545'], Sweden: ['#2b5f9e', '#f5cc45'], UK: ['#29497a', '#d44242'], 'Great Britain': ['#29497a', '#d44242'],
   Syria: ['#2b2f30', '#488c58'], Australia: ['#244575', '#e8ece6'], Japan: ['#f0f1ea', '#c92a35'], Germany: ['#f0f1ea', '#1d2024'],
 };
 
+const roundels = {
+  France: ['#d63333', '#f4f6f8', '#1f4fa3'],          // Red outer · White middle · Blue center
+  'Great Britain': ['#1c3f7a', '#f4f6f8', '#c92a2a'], // Dark Blue outer · White middle · Red center
+  UK: ['#1c3f7a', '#f4f6f8', '#c92a2a'],
+  Japan: ['#f0f1ea', '#f0f1ea', '#c92a2a'],           // White disc · Red Hinomaru center
+};
+
 function drawInsignia(nation, place, surface = ctx, paint = polygon) {
-  const [field, star] = insignia[nation];
-  const circle = Array.from({ length: 16 }, (_, i) => place(Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)));
+  const ring = (radius) => Array.from({ length: 16 }, (_, i) => place(Math.cos(i * Math.PI / 8) * radius, Math.sin(i * Math.PI / 8) * radius));
+  const rings = roundels[nation];
+  if (rings) {
+    const outer = ring(1), mid = ring(0.66), inner = ring(0.34);
+    if ([...outer, ...mid, ...inner].some(p => !p)) return;
+    paint(outer, rings[0], surface, 0);
+    paint(mid, rings[1], surface, 1);
+    paint(inner, rings[2], surface, 2);
+    return;
+  }
+  const [field, star] = insignia[nation] || insignia.USA;
+  const circle = ring(1);
   const points = Array.from({ length: 10 }, (_, i) => {
     const angle = i * Math.PI / 5 - Math.PI / 2;
     const radius = i % 2 === 0 ? 0.86 : 0.35;
@@ -5043,7 +5287,7 @@ function siteKey(site) {
 }
 
 function isBaseDestroyed(site) {
-  return Boolean(site?.base && destroyedBases.has(siteKey(site)));
+  return Boolean((site?.base || site?.outpost) && destroyedBases.has(siteKey(site)));
 }
 
 function sectorSite(x, z) {
@@ -5052,9 +5296,13 @@ function sectorSite(x, z) {
   }
   const code = Math.abs((x + mapSeed) * 37 + (z - mapSeed) * 71 + x * z * 11 + mapSeed * 17);
   const base = code % 4 === 3;
-  const allied = base && (diffCfg().freeFlight || (code >> 2) % 3 === 0);
+  const outpost = !base && code % 4 === 2 && currentMap.id !== 'city';
+  const allied = (base || outpost) && (diffCfg().freeFlight || (code >> 2) % 3 === 0);
+  const name = base ? (allied ? 'ALLIED AIRBASE' : 'ENEMY AIRBASE')
+    : outpost ? (allied ? 'ALLIED MILITARY BASE' : 'ENEMY MILITARY BASE')
+    : (currentMap.id === 'city' ? 'DOWNTOWN' : 'TOWN');
   return { x: x * sectorSize + 1450 + code % 3000, z: z * sectorSize + 2550 + code % 1700,
-    base, allied, seed: code, name: base ? (allied ? 'ALLIED AIRBASE' : 'ENEMY AIRBASE') : (currentMap.id === 'city' ? 'DOWNTOWN' : 'TOWN') };
+    base, outpost, allied, seed: code, name };
 }
 
 function sitesAround(origin) {
@@ -5106,26 +5354,49 @@ function siteStructures(site) {
       w: 8, d: 8, h: 15, wall: site.allied ? '#4f6e82' : '#6f775d', roof: null, flatRoof: roofTint, maxHp: 22, points: 180, allied: site.allied, critical: true, isAAA: true, wallMat: 3 });
     list.push({ id: `${bKey}:tower`, baseKey: bKey, kind: 'Control Tower', x: x + 175, z: z + 155,
       w: 10, d: 11, h: 37, wall: '#9fa8a5', roof: null, flatRoof: roofTint, maxHp: 44, points: 300, allied: site.allied, critical: true, wallMat: 4 });
+  } else if (site.outpost) {
+    // Destroyable Allied & Enemy Forward Military Base (command bunker, ammo depot, barracks & fuel silos)
+    const accent = site.allied ? '#4b7fa8' : '#9e6244';
+    const wall = site.allied ? '#788d9c' : '#7b7868';
+    list.push({ id: `${bKey}:cmd`, baseKey: bKey, kind: 'Command Bunker', x: x - 26, z: z - 24,
+      w: 24, d: 22, h: 18, wall, roof: null, flatRoof: accent, maxHp: 42, points: 280, allied: site.allied, critical: true, wallMat: 3 });
+    list.push({ id: `${bKey}:ammo`, baseKey: bKey, kind: 'Ammo Depot', x: x + 36, z: z - 26,
+      w: 22, d: 18, h: 15, wall: '#858374', roof: null, flatRoof: accent, maxHp: 30, points: 240, allied: site.allied, critical: true, wallMat: 5 });
+    list.push({ id: `${bKey}:fuel1`, baseKey: bKey, kind: 'Fuel Depot', x: x - 34, z: z + 38,
+      w: 14, d: 14, h: 22, wall: '#aeb5b8', roof: null, flatRoof: accent, maxHp: 24, points: 200, allied: site.allied, critical: true, wallMat: 5 });
+    list.push({ id: `${bKey}:fuel2`, baseKey: bKey, kind: 'Fuel Depot', x: x + 6, z: z + 38,
+      w: 14, d: 14, h: 22, wall: '#aeb5b8', roof: null, flatRoof: accent, maxHp: 24, points: 200, allied: site.allied, critical: true, wallMat: 5 });
+    list.push({ id: `${bKey}:comm`, baseKey: bKey, kind: 'Comms Tower', x: x + 48, z: z + 34,
+      w: 9, d: 9, h: 36, wall: '#959d9f', roof: null, flatRoof: accent, maxHp: 28, points: 220, allied: site.allied, critical: true, wallMat: 4 });
   } else if (currentMap.id === 'city') {
-    // Massive 9x9 metropolitan skyline: soaring skyscrapers (up to 220m), mid-rises, and colorful street-level shops
+    // Massive Manhattan-style 13x13 metropolitan skyline: supertall towers (up to 350m with spires), mid-rises & street shops
     let idx = 0;
     const shopAwnings = ['#c94a3d', '#3a78a8', '#d49a3a', '#3f8a5c'];
-    for (let gx = -4; gx <= 4; gx++) {
-      for (let gz = -4; gz <= 4; gz++) {
-        if (gx === 0 || gz === 0 || (gx === 1 && gz === 1) || (gx === -2 && gz === 2)) continue;
-        const bx = x + gx * 96 + ((seed + idx * 17) % 15) - 7;
-        const bz = z + gz * 98 + ((seed + idx * 23) % 15) - 7;
-        const centerFactor = 1 - Math.min(1, Math.hypot(gx, gz) / 5.2);
-        const isShop = (Math.abs(gx) === 1 || Math.abs(gz) === 1) && (idx % 3 === 0);
-        const tall = isShop ? 14 + (idx % 4) * 2
-          : Math.round(36 + centerFactor * 115 + ((seed + idx * 29) % 72));
-        const w = isShop ? 14 : 16 + ((idx + seed) % 12);
-        const d = isShop ? 13 : 16 + ((idx * 3 + seed) % 12);
-        const wall = isShop ? '#d4cab8' : idx % 4 === 0 ? '#8a98a6' : idx % 4 === 1 ? '#a4acb2' : idx % 4 === 2 ? '#747f8a' : '#969da1';
-        list.push({ id: `${bKey}:city${idx}`, baseKey: bKey, kind: isShop ? 'Shop' : tall > 95 ? 'Skyscraper' : 'Building', x: bx, z: bz,
+    for (let gx = -6; gx <= 6; gx++) {
+      for (let gz = -6; gz <= 6; gz++) {
+        // Wide main avenues + Central Park rectangle in Midtown
+        if (gx === 0 || gz === 0 || (gx === 1 && gz >= -1 && gz <= 1) || (gx === -3 && gz === 2)) continue;
+        const bx = x + gx * 96 + ((seed + idx * 17) % 13) - 6;
+        const bz = z + gz * 98 + ((seed + idx * 23) % 13) - 6;
+        const distCore = Math.hypot(gx, gz);
+        const centerFactor = 1 - Math.min(1, distCore / 7.2);
+        const isShop = (Math.abs(gx) === 1 || Math.abs(gz) === 1) && (idx % 4 === 0);
+        const isSupertall = !isShop && distCore < 3.4 && ((seed + idx * 13) % 5 === 0);
+        const tall = isShop ? 15 + (idx % 4) * 2
+          : isSupertall ? Math.round(230 + ((seed + idx * 31) % 120))
+          : Math.round(44 + centerFactor * 145 + ((seed + idx * 29) % 88));
+        const w = isShop ? 14 : isSupertall ? 24 + ((idx + seed) % 8) : 16 + ((idx + seed) % 12);
+        const d = isShop ? 13 : isSupertall ? 24 + ((idx * 3 + seed) % 8) : 16 + ((idx * 3 + seed) % 12);
+        const wall = isShop ? '#d4cab8'
+          : isSupertall ? (idx % 2 === 0 ? '#7993a8' : '#8ea2b2')
+          : idx % 4 === 0 ? '#8a98a6' : idx % 4 === 1 ? '#a4acb2' : idx % 4 === 2 ? '#747f8a' : '#969da1';
+        list.push({ id: `${bKey}:city${idx}`, baseKey: bKey, kind: isShop ? 'Shop' : tall > 130 ? 'Skyscraper' : 'Building', x: bx, z: bz,
           w, d, h: tall, wall, roof: null, flatRoof: isShop ? shopAwnings[idx % shopAwnings.length] : '#58626b',
           awning: isShop ? shopAwnings[idx % shopAwnings.length] : null,
-          maxHp: isShop ? 16 : tall > 95 ? 42 : 26, points: isShop ? 80 : tall > 95 ? 180 : 110, allied: false, critical: false, wallMat: 4 });
+          spire: isSupertall ? 48 + (idx % 3) * 18 : tall > 175 ? 24 : 0,
+          maxHp: isShop ? 16 : isSupertall ? 68 : tall > 110 ? 46 : 26,
+          points: isShop ? 80 : isSupertall ? 320 : tall > 110 ? 180 : 110,
+          allied: false, critical: false, wallMat: 4 });
         idx++;
       }
     }
@@ -5142,6 +5413,32 @@ function siteStructures(site) {
   if (structureCache.size > 80) structureCache.clear();
   structureCache.set(bKey, list);
   return list;
+}
+
+function sectorLandmarks(sx, sz) {
+  const out = [];
+  const baseCode = Math.abs((sx + mapSeed) * 83 + (sz - mapSeed) * 41 + sx * sz * 23);
+  const site = sectorSite(sx, sz);
+  for (let slot = 0; slot < 3; slot++) {
+    const sc = Math.abs(baseCode * (slot + 1) + slot * 919);
+    const x = sx * sectorSize + 700 + (sc % 5000);
+    const z = sz * sectorSize + 700 + ((sc * 11) % 5000);
+    if (Math.abs(x - riverCenter(z)) < 420 || isOverLake(x, z)) continue;
+    if (Math.hypot(x - site.x, z - site.z) < 900) continue;
+    if (homeBase && Math.hypot(x - homeBase.x, z - homeBase.z) < 900) continue;
+    const id = `lm:${sx}:${sz}:${slot}`;
+    const rot = (sc % 628) / 100;
+    if (slot === 0) {
+      out.push({ id, type: 'wreck', kind: 'Plane Wreck', x, z, sc, rot, w: 26, d: 26, h: 16, maxHp: 12, points: 90, wall: '#4d5459', flatRoof: '#33383b', allied: false });
+    } else if (slot === 1) {
+      out.push({ id, type: 'radar', kind: 'Radar Station', x, z, sc, rot, w: 28, d: 22, h: 88, maxHp: 24, points: 160, wall: '#dce2e6', flatRoof: '#d4483b', allied: false });
+    } else if (currentMap.id === 'desert') {
+      out.push({ id, type: 'pyramid', kind: 'Desert Pyramid', x, z, sc, rot, w: 62, d: 62, h: 86, maxHp: 52, points: 220, wall: '#c4a26d', flatRoof: '#d2b27c', allied: false });
+    } else {
+      out.push({ id, type: 'windmill', kind: 'Wind Turbine', x, z, sc, rot, w: 16, d: 16, h: 110, maxHp: 16, points: 140, wall: '#e2e8ec', flatRoof: '#f2f6f8', allied: false });
+    }
+  }
+  return out;
 }
 
 function nearbyDestructibles(origin, onlyAllied = false, includeAllied = false) {
@@ -5161,6 +5458,44 @@ function nearbyDestructibles(origin, onlyAllied = false, includeAllied = false) 
         minY: ground - 2, maxY: ground + stageH + 2,
         minZ: s.z - s.d - 1.5, maxZ: s.z + s.d + 1.5,
       });
+    }
+  }
+  if (!onlyAllied) {
+    // Destructible map landmarks (wind turbines, radar stations, pyramids, plane wrecks)
+    const sx0 = Math.floor(origin.x / sectorSize), sz0 = Math.floor(origin.z / sectorSize);
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        for (const lm of sectorLandmarks(sx0 + dx, sz0 + dz)) {
+          if (destroyedObjects.has(lm.id)) continue;
+          if (Math.hypot(lm.x - origin.x, lm.z - origin.z) > 2400) continue;
+          const ground = terrainHeight(lm.x, lm.z);
+          targets.push({
+            ...lm, site: null,
+            minX: lm.x - lm.w - 2, maxX: lm.x + lm.w + 2,
+            minY: ground - 2, maxY: ground + lm.h + 2,
+            minZ: lm.z - lm.d - 2, maxZ: lm.z + lm.d + 2,
+          });
+        }
+      }
+    }
+    // Destructible trees within gun/missile range!
+    const tx0 = Math.floor(origin.x / terrainCell), tz0 = Math.floor(origin.z / terrainCell);
+    for (let dz = -2; dz <= 2; dz++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        for (const tree of tileTrees(tx0 + dx, tz0 + dz)) {
+          if (Math.hypot(tree.x - origin.x, tree.z - origin.z) > 1050) continue;
+          const ground = terrainHeight(tree.x, tree.z);
+          const r = tree.size * 0.34;
+          targets.push({
+            id: tree.id, kind: 'Tree', x: tree.x, z: tree.z, h: tree.size,
+            w: r, d: r, maxHp: 3, points: 25, wall: currentMap.treeCanopy[0], flatRoof: currentMap.treeTrunk,
+            allied: false, critical: false, site: null,
+            minX: tree.x - r - 1.5, maxX: tree.x + r + 1.5,
+            minY: ground - 1, maxY: ground + tree.size + 1,
+            minZ: tree.z - r - 1.5, maxZ: tree.z + r + 1.5,
+          });
+        }
+      }
     }
   }
   return targets;
@@ -5188,11 +5523,14 @@ function damageStructure(obj, damage, impactPoint, byPlayer = true) {
     burst(impactPoint, '#ffdbc2', 6, false);
     spawnBuildingDebris(impactPoint.x, impactPoint.y, impactPoint.z, obj.wall, 2, false);
     if (obj.allied) {
-      showNotice(
-        byPlayer ? `FRIENDLY FIRE! DAMAGED ALLIED ${obj.kind.toUpperCase()} (${pct}%)`
-          : `ALLIED ${obj.kind.toUpperCase()} UNDER ATTACK (${pct}%)`,
-        2.2, '#ff6e5e'
-      );
+      if (byPlayer) {
+        const penalty = Math.max(15, Math.round(damage * 15));
+        score = Math.max(0, score - penalty);
+        hud();
+        showNotice(`FRIENDLY FIRE! DAMAGED ALLIED ${obj.kind.toUpperCase()} (${pct}%)  -${penalty}`, 2.2, '#ff6e5e');
+      } else {
+        showNotice(`ALLIED ${obj.kind.toUpperCase()} UNDER ATTACK (${pct}%)`, 2.2, '#ff6e5e');
+      }
       return;
     }
     if (prevFrac > 0.75 && nextFrac <= 0.75) {
@@ -5224,16 +5562,17 @@ function damageStructure(obj, damage, impactPoint, byPlayer = true) {
     } else {
       showNotice(`ALLIED ${obj.kind.toUpperCase()} DESTROYED!`, 3.0, '#ff7d6b');
     }
-    if (obj.site.base && !destroyedBases.has(obj.baseKey)) {
+    const baseLabel = obj.site?.outpost ? 'MILITARY BASE' : 'AIRBASE';
+    if ((obj.site?.base || obj.site?.outpost) && !destroyedBases.has(obj.baseKey)) {
       const remaining = siteStructures(obj.site).filter(s => s.critical && !destroyedObjects.has(s.id));
       if (remaining.length === 0) {
         destroyedBases.add(obj.baseKey);
         if (byPlayer) {
           score = Math.max(0, score - 500);
-          killNotice = { text: 'ALLIED AIRBASE DESTROYED BY FRIENDLY FIRE!  -500', until: elapsed + 4.5 };
-          showNotice('ALLIED AIRBASE DESTROYED — -500 PTS PENALTY!', 4.5, '#ff4757');
+          killNotice = { text: `ALLIED ${baseLabel} DESTROYED BY FRIENDLY FIRE!  -500`, until: elapsed + 4.5 };
+          showNotice(`ALLIED ${baseLabel} DESTROYED — -500 PTS PENALTY!`, 4.5, '#ff4757');
         } else {
-          showNotice('ALLIED AIRBASE DESTROYED BY ENEMY!', 4.5, '#ff5c5c');
+          showNotice(`ALLIED ${baseLabel} DESTROYED BY ENEMY!`, 4.5, '#ff5c5c');
         }
       }
     }
@@ -5242,13 +5581,14 @@ function damageStructure(obj, damage, impactPoint, byPlayer = true) {
   }
   score += obj.points;
   killNotice = { text: `${obj.kind.toUpperCase()} DESTROYED  +${obj.points}`, until: elapsed + 2.6 };
-  if (obj.site.base && !obj.site.allied && !destroyedBases.has(obj.baseKey)) {
+  if ((obj.site?.base || obj.site?.outpost) && !obj.site.allied && !destroyedBases.has(obj.baseKey)) {
+    const baseLabel = obj.site?.outpost ? 'MILITARY BASE' : 'AIRBASE';
     const remaining = siteStructures(obj.site).filter(s => s.critical && !destroyedObjects.has(s.id));
     if (remaining.length === 0) {
       destroyedBases.add(obj.baseKey);
       score += 600;
-      killNotice = { text: 'ENEMY AIRBASE DESTROYED  +600', until: elapsed + 4.2 };
-      showNotice('ENEMY AIRBASE NEUTRALIZED', 3.6, '#ffe08a');
+      killNotice = { text: `ENEMY ${baseLabel} DESTROYED  +600`, until: elapsed + 4.2 };
+      showNotice(`ENEMY ${baseLabel} NEUTRALIZED`, 3.6, '#ffe08a');
     }
   }
   hud();
@@ -5298,16 +5638,23 @@ function hill(x, z) {
   const cached = hillCache.get(key);
   if (cached !== undefined) return cached;
   const worldX = x * terrainCell, worldZ = z * terrainCell;
-  // Carve a wide, clean riverbed valley along the exact smooth riverCenter(worldZ) so terrain never pokes into the river
+  // Carve a wide, clean riverbed valley & smooth lake basins so terrain never pokes into water
   const distFromRiver = Math.abs(worldX - riverCenter(worldZ));
-  const valley = distFromRiver <= 480 ? 0 : clamp((distFromRiver - 480) / 760, 0, 1);
-  const site = sectorSite(Math.floor(worldX / sectorSize), Math.floor(worldZ / sectorSize));
+  let valley = distFromRiver <= 480 ? 0 : clamp((distFromRiver - 480) / 760, 0, 1);
+  const sx = Math.floor(worldX / sectorSize), sz = Math.floor(worldZ / sectorSize);
+  const lake = sectorLake(sx, sz);
+  if (lake) {
+    const ld = Math.hypot((worldX - lake.x) / lake.rx, (worldZ - lake.z) / lake.rz);
+    const lakeValley = ld <= 1.15 ? 0 : clamp((ld - 1.15) / 0.85, 0, 1);
+    valley = Math.min(valley, lakeValley);
+  }
+  const site = sectorSite(sx, sz);
   const rolling = 72 + Math.sin(x * 0.52 + z * 0.28 + mapSeed * 0.11) * 44 + Math.cos(z * 0.48 - x * 0.31 + mapSeed * 0.07) * 32;
-  // Real 3D mountain ranges (ridged peaks rising naturally out of the hills)
+  // Dramatic higher alpine mountain ranges rising naturally out of the rolling hills
   const ridgeWave = Math.abs(Math.sin(x * 0.13 + z * 0.09 + mapSeed * 0.03) * Math.cos(z * 0.11 - x * 0.08 + mapSeed * 0.05));
-  const mountain = ridgeWave > 0.42 ? Math.pow((ridgeWave - 0.42) / 0.58, 1.55) * 420 : 0;
+  const mountain = ridgeWave > 0.36 ? Math.pow((ridgeWave - 0.36) / 0.64, 1.48) * 760 : 0;
   const rawHeight = valley * (rolling + mountain) * currentMap.hillScale;
-  const flattenSite = site.base ? 1 - clamp((Math.hypot(worldX - site.x, worldZ - site.z) - 820) / 690, 0, 1) : 0;
+  const flattenSite = (site.base || site.outpost) ? 1 - clamp((Math.hypot(worldX - site.x, worldZ - site.z) - (site.base ? 820 : 320)) / 620, 0, 1) : 0;
   const flattenHome = homeBase ? 1 - clamp((Math.hypot(worldX - homeBase.x, worldZ - homeBase.z) - 820) / 690, 0, 1) : 0;
   const flatten = distFromRiver <= 440 ? 0 : Math.max(flattenSite, flattenHome);
   const baseElevation = currentMap.id === 'city' ? 22 : 42;
@@ -5441,7 +5788,21 @@ function drawGroundTargets(camera, faces) {
       { x: x - 11, y: y + 0.9, z: z - 14, u: 0.1, v: 0.1 }, { x: x + 13, y: y + 0.9, z: z - 14, u: 0.9, v: 0.1 },
       { x: x + 15, y: y + 0.9, z: z + 12, u: 0.9, v: 0.9 }, { x: x - 9, y: y + 0.9, z: z + 12, u: 0.1, v: 0.9 },
     ], '#0d1214', camera, 0.45, 1, 0.14, 9, true);
-    if (unit.kind === 'tank') {
+    if (unit.kind === 'supplyTruck') {
+      // Moving 6-wheel Military Supply Truck (Allied blue-stripe or Enemy olive-drab cargo truck)
+      const cabCol = unit.allied ? '#476e8c' : '#55614a';
+      const tarpCol = unit.allied ? '#6e94ad' : '#787e64';
+      const stripeCol = unit.allied ? '#5ec2ff' : '#d68f45';
+      for (const wz of [-8.5, -1.5, 6.5]) {
+        hullBox(-5.6, 1.8, wz, 1.2, 1.8, 2.0, '#1e2022', 3);
+        hullBox(5.6, 1.8, wz, 1.2, 1.8, 2.0, '#1e2022', 3);
+      }
+      hullBox(0, 3.2, 0, 5.2, 1.2, 11.8, '#2d3133', 5);          // chassis
+      hullBox(0, 6.0, 7.6, 4.8, 2.4, 3.6, cabCol, 5);           // armored cab
+      hullBox(0, 6.8, 10.6, 4.2, 1.3, 0.9, '#7a9ab0', 1);       // windshield
+      hullBox(0, 7.2, -3.2, 5.1, 3.3, 7.4, tarpCol, 0);         // covered cargo bed
+      hullBox(0, 10.7, -3.2, 5.15, 0.35, 2.2, stripeCol, 0);    // IFF Allied/Enemy roof stripe
+    } else if (unit.kind === 'tank') {
       // Main Battle Tank: armored tracks, sloped hull, rotating turret, long main gun barrel
       hullBox(-7.5, 2.2, 0, 2.3, 2.2, 12.5, '#2b2d2a', 3);
       hullBox(7.5, 2.2, 0, 2.3, 2.2, 12.5, '#2b2d2a', 3);
@@ -5567,6 +5928,21 @@ function drawSites(camera, faces) {
         face([top[0], ridge[0], top[1]], wall, 0, wallMat); face([top[3], top[2], ridge[1]], wall, 0, wallMat);
       } else {
         face(top, flatRoof, 0, 5);
+        if (s.spire) {
+          // Stepped Manhattan skyscraper crown + illuminated spire antenna
+          const cw = w * 0.56, cd = d * 0.56, ch = 18;
+          const cTopY = ground + stageH + ch;
+          const cBase = [[-cw, -cd], [cw, -cd], [cw, cd], [-cw, cd]].map(([a, b]) => ({ x: x + a, y: ground + stageH, z: z + b }));
+          const cTop = cBase.map(p => ({ ...p, y: cTopY }));
+          for (let i = 0; i < 4; i++) face([cBase[i], cBase[(i + 1) % 4], cTop[(i + 1) % 4], cTop[i]], i % 2 ? '#596773' : '#8596a6', 0.04, 4);
+          face(cTop, '#46525c', 0.04, 5);
+          const sw = 1.6, tipY = cTopY + s.spire;
+          face([{ x: x - sw, y: cTopY, z }, { x: x + sw, y: cTopY, z }, { x, y: tipY, z }], '#cbd6de', 0.06, 5);
+          face([{ x, y: cTopY, z: z - sw }, { x, y: cTopY, z: z + sw }, { x, y: tipY, z }], '#aebac2', 0.06, 5);
+          if (Math.sin(elapsed * 4 + x) > 0) {
+            face([{ x: x - 2.2, y: tipY - 2, z }, { x: x + 2.2, y: tipY - 2, z }, { x, y: tipY + 2.8, z }], '#ff4a4a', 0.1, 5);
+          }
+        }
         if (s.awning) {
           // Colorful shop storefront awning projecting over the sidewalk
           const awY = ground + 9.5;
@@ -5715,23 +6091,24 @@ function drawSites(camera, faces) {
       }
     } else {
       if (currentMap.id === 'city') {
-        // Massive multi-avenue metropolitan grid, urban parks & animated cars on the roads
+        // Massive Manhattan-style 13x13 metropolitan grid, Central Park + pond & animated avenue traffic
         const roadCol = '#3b4046';
-        for (const offsetR of [-384, -288, -192, -96, 0, 96, 192, 288, 384]) {
-          const w = offsetR === 0 ? 16 : 8.5;
-          surface(x + offsetR, z, w, 460, roadCol, 0.06, 0.9, 3);
-          surface(x, z + offsetR, 460, w, roadCol, 0.06, 0.9, 3);
+        for (const offsetR of [-576, -480, -384, -288, -192, -96, 0, 96, 192, 288, 384, 480, 576]) {
+          const w = offsetR === 0 ? 18 : 8.5;
+          surface(x + offsetR, z, w, 650, roadCol, 0.06, 0.9, 3);
+          surface(x, z + offsetR, 650, w, roadCol, 0.06, 0.9, 3);
         }
         // Central avenue dashed lane markings
-        for (let i = -9; i <= 9; i++) {
+        for (let i = -13; i <= 13; i++) {
           surface(x, z + i * 46, 0.9, 10, '#c4c1ad', 0.11, 0.96, 3);
           surface(x + i * 46, z, 10, 0.9, '#c4c1ad', 0.11, 0.96, 3);
         }
-        // Urban green park blocks
-        surface(x + 96, z + 98, 40, 40, '#4e6f3d', 0.08, 0.94, 2);
-        surface(x - 192, z + 196, 40, 40, '#4e6f3d', 0.08, 0.94, 2);
+        // Manhattan Central Park greenbelt + shimmering park pond
+        surface(x + 96, z, 42, 138, '#4a6e39', 0.08, 0.94, 2);
+        surface(x + 96, z + 18, 22, 44, currentMap.water, 0.12, 0.98, 7);
+        surface(x - 288, z + 196, 40, 40, '#4e6f3d', 0.08, 0.94, 2);
         // Animated 3D cars cruising along the city avenues
-        if (dist < 2600) {
+        if (dist < 3000) {
           const carColors = ['#c9443a', '#3d6ea3', '#e0d8c8', '#2c3238', '#d9a43b', '#4b8058'];
           const drawCar = (cx, cz, alongZ, color) => {
             const cy = terrainHeight(cx, cz) + 0.9;
@@ -5746,14 +6123,21 @@ function drawSites(camera, faces) {
             box3d(cy + 0.4, cy + 2.6, hw, hd, color, 0);
             box3d(cy + 2.6, cy + 4.3, hw * 0.78, hd * 0.56, '#7f99a8', 1);
           };
-          for (let c = 0; c < 14; c++) {
+          for (let c = 0; c < 18; c++) {
             const lane = c % 2 ? 1 : -1;
-            const pos = (((elapsed * (34 + (c % 4) * 9) * lane + c * 137) % 860) + 860) % 860 - 430;
+            const pos = (((elapsed * (34 + (c % 4) * 9) * lane + c * 151) % 1200) + 1200) % 1200 - 600;
             const col = carColors[(c + seed) % carColors.length];
-            if (c < 7) drawCar(x + (c % 3 - 1) * 96 + lane * 5.2, z + pos, true, col);
-            else drawCar(x + pos, z + ((c - 7) % 3 - 1) * 96 + lane * 5.2, false, col);
+            if (c < 9) drawCar(x + (c % 5 - 2) * 96 + lane * 5.2, z + pos, true, col);
+            else drawCar(x + pos, z + ((c - 9) % 5 - 2) * 96 + lane * 5.2, false, col);
           }
         }
+      } else if (site.outpost) {
+        // Military Base concrete compound, perimeter road & IFF beacon lights
+        surface(x, z, 95, 95, '#4c5250', 0.05, 0.88, 3);
+        surface(x, z, 9, 130, '#6a6d68', 0.08, 0.92, 3);
+        surface(x, z, 130, 9, '#6a6d68', 0.08, 0.92, 3);
+        const bTint = site.allied ? '#5ec2ff' : isBaseDestroyed(site) ? '#55524d' : '#ff9c49';
+        for (const bx of [-86, 86]) for (const bz of [-86, 86]) surface(x + bx, z + bz, 2.6, 2.6, bTint, 0.24, 1.3);
       } else {
         surface(x, z, 6, 145, '#818077', 0.06, 0.9, 3);
         surface(x, z, 146, 6, '#818077', 0.06, 0.9, 3);
@@ -5855,31 +6239,211 @@ function clipGround(points) {
   return clipped;
 }
 
+function drawLandmarks(camera, faces) {
+  const sx0 = Math.floor(camera.x / sectorSize), sz0 = Math.floor(camera.z / sectorSize);
+  const waterY = 2.4;
+  const fogMax = currentWeather.id === 'foggy' ? 3000 : 5400;
+
+  // 0. Broken Bridges spanning the river every 2,400 m (concrete piers + collapsed center span into water)
+  const bridgeStep = 2400;
+  const bz0 = Math.floor((camera.z - 4200) / bridgeStep) * bridgeStep;
+  for (let bz = bz0; bz <= camera.z + 4200; bz += bridgeStep) {
+    const bx = riverCenter(bz);
+    const bDist = Math.hypot(bx - camera.x, bz - camera.z);
+    if (bDist > 4600 || cameraPoint({ x: bx, y: 12, z: bz }, camera).depth < -260) continue;
+    const hw = riverHalfWidth(bz);
+    const fog = clamp(1 - bDist / fogMax, 0.16, 1);
+    const deckY = 24;
+    const bw = 18;
+    // Left & right intact approach decks
+    const addDeck = (x1, y1, x2, y2, col) => {
+      addWorldFace(faces, [
+        { x: x1, y: y1, z: bz - bw }, { x: x2, y: y2, z: bz - bw },
+        { x: x2, y: y2, z: bz + bw }, { x: x1, y: y1, z: bz + bw },
+      ], col, camera, fog, 1, 0.18, 3);
+      // Side steel girder railings
+      for (const sz of [-bw, bw]) {
+        addWorldFace(faces, [
+          { x: x1, y: y1, z: bz + sz }, { x: x2, y: y2, z: bz + sz },
+          { x: x2, y: y2 + 5.5, z: bz + sz }, { x: x1, y: y1 + 5.5, z: bz + sz },
+        ], '#5d666b', camera, fog, 0.92, 0.2, 5);
+      }
+    };
+    addDeck(bx - hw - 110, deckY, bx - 36, deckY, '#52575a');
+    addDeck(bx + 42, deckY, bx + hw + 110, deckY, '#52575a');
+    // Collapsed broken center deck slabs tilting sharply down into the river water!
+    addDeck(bx - 36, deckY, bx - 8, waterY + 2.5, '#3f4346');
+    addDeck(bx + 14, waterY + 4.0, bx + 42, deckY, '#3f4346');
+    // Concrete bridge piers rising out of the river
+    for (const px of [bx - hw * 0.72, bx - 42, bx + 46, bx + hw * 0.72]) {
+      const pw = 7.5;
+      addWorldFace(faces, [{ x: px - pw, y: waterY, z: bz - bw }, { x: px + pw, y: waterY, z: bz - bw }, { x: px + pw, y: deckY, z: bz - bw }, { x: px - pw, y: deckY, z: bz - bw }], '#8c8f8a', camera, fog, 0.95, 0.16, 3);
+      addWorldFace(faces, [{ x: px + pw, y: waterY, z: bz + bw }, { x: px - pw, y: waterY, z: bz + bw }, { x: px - pw, y: deckY, z: bz + bw }, { x: px + pw, y: deckY, z: bz + bw }], '#727670', camera, fog, 0.88, 0.16, 3);
+      addWorldFace(faces, [{ x: px - pw, y: waterY, z: bz + bw }, { x: px - pw, y: waterY, z: bz - bw }, { x: px - pw, y: deckY, z: bz - bw }, { x: px - pw, y: deckY, z: bz + bw }], '#7e827d', camera, fog, 0.9, 0.16, 3);
+    }
+  }
+
+  for (let dz = -1; dz <= 1; dz++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const sx = sx0 + dx, sz = sz0 + dz;
+      // 1. Scenic Lakes with shorelines & animated shimmer
+      const lake = sectorLake(sx, sz);
+      if (lake) {
+        const lDist = Math.hypot(lake.x - camera.x, lake.z - camera.z);
+        if (lDist < 5400) {
+          const fog = clamp(1 - lDist / fogMax, 0.16, 1);
+          const sides = 16;
+          const shorePts = [], waterPts = [];
+          for (let i = 0; i < sides; i++) {
+            const a = (i / sides) * Math.PI * 2;
+            const wob = 1 + Math.sin(a * 3 + lake.seed) * 0.14;
+            const ca = Math.cos(a) * wob, sa = Math.sin(a) * wob;
+            shorePts.push({ x: lake.x + ca * (lake.rx + 28), y: waterY - 0.15, z: lake.z + sa * (lake.rz + 28) });
+            waterPts.push({ x: lake.x + ca * lake.rx, y: waterY + 0.05, z: lake.z + sa * lake.rz });
+          }
+          addWorldFace(faces, shorePts, currentMap.shore, camera, fog, 0.96, 0.14, 2);
+          addWorldFace(faces, waterPts, currentMap.water, camera, fog, 0.95 + Math.sin(elapsed * 2.5 + lake.seed) * 0.06, 0.22, 7);
+        }
+      }
+
+      // 2. Destructible Plane Wrecks, Radar Stations, Wind Turbines & Desert Pyramids
+      for (const lm of sectorLandmarks(sx, sz)) {
+        const lx = lm.x, lz = lm.z, sc = lm.sc, rot = lm.rot;
+        const dist = Math.hypot(lx - camera.x, lz - camera.z);
+        if (dist > 4400) continue;
+        if (cameraPoint({ x: lx, y: 0, z: lz }, camera).depth < -120) continue;
+
+        const gy = terrainHeight(lx, lz);
+        const fog = clamp(1 - dist / fogMax, 0.18, 1);
+        const cs = Math.cos(rot), sn = Math.sin(rot);
+        const rp = (px, py, pz) => ({ x: lx + px * cs + pz * sn, y: gy + py, z: lz + pz * cs - px * sn });
+
+        if (destroyedObjects.has(lm.id)) {
+          // Scorched rubble crater where the landmark was destroyed
+          addWorldFace(faces, [rp(-18, 0.5, -18), rp(18, 0.5, -18), rp(18, 0.5, 18), rp(-18, 0.5, 18)], '#242220', camera, fog * 0.9, 1, 0.12, 8);
+          continue;
+        }
+
+        if (lm.type === 'wreck') {
+          // Smoking Crashed Plane Wreck (charred crater, tilted fuselage, snapped wing & tail fin)
+          const crater = [];
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI * 2;
+            crater.push({ x: lx + Math.cos(a) * 38, y: terrainHeight(lx + Math.cos(a) * 38, lz + Math.sin(a) * 38) + 0.55, z: lz + Math.sin(a) * 38 });
+          }
+          addWorldFace(faces, crater, '#252320', camera, fog * 0.9, 1, 0.12, 8);
+          addWorldFace(faces, [rp(-5, 0, -24), rp(5, 0, -24), rp(4, 11, 22), rp(-4, 11, 22)], '#4d5459', camera, fog, 0.95, 0.18, 8);
+          addWorldFace(faces, [rp(5, 0, -24), rp(7, 4, -24), rp(6, 13, 22), rp(4, 11, 22)], '#33383b', camera, fog, 0.9, 0.18, 8);
+          addWorldFace(faces, [rp(4, 5, 4), rp(30, 12, -14), rp(28, 10, -22), rp(4, 2, -14)], '#5d656b', camera, fog, 1, 0.18, 0);
+          addWorldFace(faces, [rp(-26, 0.8, 12), rp(-8, 2.2, 18), rp(-10, 1.4, 4), rp(-28, 0.8, 2)], '#464d52', camera, fog, 0.92, 0.16, 8);
+          addWorldFace(faces, [rp(-1, 2, -14), rp(1, 2, -24), rp(3, 18, -28), rp(-1, 16, -20)], '#703d32', camera, fog, 1, 0.19, 8);
+          for (let k = 0; k < 3; k++) {
+            const ph = ((elapsed * 0.45 + k * 0.33 + sc * 0.01) % 1);
+            const sy = gy + 6 + ph * 68;
+            const sw = 7 + ph * 22;
+            const sxW = lx + ph * 22;
+            addWorldFace(faces, [
+              { x: sxW - sw, y: sy, z: lz }, { x: sxW + sw, y: sy, z: lz },
+              { x: sxW + sw * 0.8, y: sy + sw * 0.9, z: lz + 2 }, { x: sxW - sw * 0.8, y: sy + sw * 0.9, z: lz + 2 },
+            ], '#2b2d2e', camera, fog * (1 - ph) * 0.58, 1, 0.25, 9, true);
+          }
+        } else if (lm.type === 'radar') {
+          const r = 18;
+          for (let i = 0; i < 6; i++) {
+            const a1 = (i / 6) * Math.PI * 2, a2 = ((i + 1) / 6) * Math.PI * 2;
+            addWorldFace(faces, [
+              rp(Math.cos(a1) * r, 0, Math.sin(a1) * r), rp(Math.cos(a2) * r, 0, Math.sin(a2) * r),
+              rp(Math.cos(a2) * r * 0.85, 16, Math.sin(a2) * r * 0.85), rp(Math.cos(a1) * r * 0.85, 16, Math.sin(a1) * r * 0.85),
+            ], i % 2 ? '#c4cbd0' : '#dce2e6', camera, fog, 1, 0.16, 5);
+            addWorldFace(faces, [
+              rp(Math.cos(a1) * r * 0.85, 16, Math.sin(a1) * r * 0.85), rp(Math.cos(a2) * r * 0.85, 16, Math.sin(a2) * r * 0.85),
+              rp(0, 27, 0),
+            ], i % 2 ? '#e4eaee' : '#f2f6f8', camera, fog, 1.05, 0.16, 5);
+          }
+          const mh = 88;
+          addWorldFace(faces, [rp(26, 0, -4), rp(34, 0, -4), rp(31, mh, -1), rp(29, mh, -1)], '#d4483b', camera, fog, 1, 0.16, 5);
+          addWorldFace(faces, [rp(30, 0, -8), rp(30, 0, 0), rp(30, mh, -2), rp(30, mh, 0)], '#eef2f5', camera, fog, 1, 0.16, 5);
+        } else if (lm.type === 'pyramid') {
+          const pw = 68, ph = 86;
+          const b0 = rp(-pw, 0, -pw), b1 = rp(pw, 0, -pw), b2 = rp(pw, 0, pw), b3 = rp(-pw, 0, pw), apex = rp(0, ph, 0);
+          addWorldFace(faces, [b0, b1, apex], '#d2b27c', camera, fog, 1.06, 0.14, 3);
+          addWorldFace(faces, [b1, b2, apex], '#b3905c', camera, fog, 0.92, 0.14, 3);
+          addWorldFace(faces, [b2, b3, apex], '#c4a26d', camera, fog, 0.98, 0.14, 3);
+          addWorldFace(faces, [b3, b0, apex], '#9e7d4e', camera, fog, 0.85, 0.14, 3);
+        } else {
+          const th = 92;
+          addWorldFace(faces, [rp(-3.4, 0, -3.4), rp(3.4, 0, -3.4), rp(1.6, th, -1.6), rp(-1.6, th, -1.6)], '#e2e8ec', camera, fog, 1, 0.16, 5);
+          addWorldFace(faces, [rp(3.4, 0, -3.4), rp(3.4, 0, 3.4), rp(1.6, th, 1.6), rp(1.6, th, -1.6)], '#c4cdd4', camera, fog, 0.94, 0.16, 5);
+          const spin = elapsed * 1.65 + sc;
+          for (let b = 0; b < 3; b++) {
+            const ba = spin + b * (Math.PI * 2 / 3);
+            const bx = Math.cos(ba) * 34, by = Math.sin(ba) * 34;
+            const nx = -Math.sin(ba) * 2.2, ny = Math.cos(ba) * 2.2;
+            addWorldFace(faces, [
+              rp(nx * 0.6, th + ny * 0.6, 3), rp(-nx * 0.6, th - ny * 0.6, 3),
+              rp(bx - nx * 0.25, th + by - ny * 0.25, 3.6), rp(bx + nx * 0.25, th + by + ny * 0.25, 3.6),
+            ], '#f2f6f8', camera, fog, 1.06, 0.2, 5);
+          }
+        }
+      }
+    }
+  }
+}
+
 function drawClouds(camera) {
-  const cloudCell = 2200;
-  const cx = Math.floor(camera.x / cloudCell), cz = Math.floor(camera.z / cloudCell);
+  const highAlt = clamp((camera.y - 1550) / 550, 0, 1);
   const drift = elapsed * 18;
   const list = [];
+
+  // Layer 1: Standard sky clouds (or low thick fog banks in foggy weather)
+  const cloudCell = 2200;
+  const cx = Math.floor(camera.x / cloudCell), cz = Math.floor(camera.z / cloudCell);
   for (let dz = -5; dz <= 5; dz++) {
     for (let dx = -5; dx <= 5; dx++) {
       const gx = cx + dx, gz = cz + dz;
       const seed = Math.abs(gx * 47 + gz * 89 + gx * gz * 13 + mapSeed);
-      if (seed % 3 === 0 && currentWeather.id === 'sunny') continue;
+      if (seed % 3 === 0 && currentWeather.id === 'sunny' && highAlt < 0.2) continue;
       const wx = gx * cloudCell + (seed % 1400) + drift;
       const wz = gz * cloudCell + ((seed * 7) % 1400);
-      const wy = (currentWeather.id === 'foggy' ? 520 : 1080) + (seed % 520);
+      const wy = (currentWeather.id === 'foggy' ? 380 : 1080) + (seed % 520);
       const pt = cameraPoint({ x: wx, y: wy, z: wz }, camera);
       if (pt.depth < 180 || pt.depth > 14500) continue;
       const p = project(pt);
-      const rx = (220 + (seed % 210)) * focal / pt.depth;
-      const ry = (62 + (seed % 55)) * focal / pt.depth;
+      const fogBoost = currentWeather.id === 'foggy' ? 1.45 : 1.0;
+      const rx = (220 + (seed % 210)) * fogBoost * focal / pt.depth;
+      const ry = (62 + (seed % 55)) * fogBoost * focal / pt.depth;
       if (p.x + rx * 1.6 < 0 || p.x - rx * 1.6 > width || p.y + ry * 2 < 0 || p.y - ry * 2 > height) continue;
-      list.push({ p, rx, ry, depth: pt.depth, seed });
+      list.push({ p, rx, ry, depth: pt.depth, alphaMult: 1 });
     }
   }
+
+  // Layer 2: Dense high-altitude cloud sea above 2,000 m!
+  if (highAlt > 0.02 || camera.y > 1300) {
+    const denseCell = 1320;
+    const hcx = Math.floor(camera.x / denseCell), hcz = Math.floor(camera.z / denseCell);
+    const radius = settings.quality === 'low' ? 4 : 6;
+    const visibility = highAlt > 0 ? (0.35 + highAlt * 0.65) : clamp((camera.y - 1300) / 300, 0, 0.35);
+    for (let dz = -radius; dz <= radius; dz++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        const gx = hcx + dx, gz = hcz + dz;
+        const seed = Math.abs(gx * 73 + gz * 131 + gx * gz * 17 + mapSeed * 3);
+        const wx = gx * denseCell + (seed % 960) + drift * 1.35;
+        const wz = gz * denseCell + ((seed * 11) % 960);
+        const wy = 1920 + (seed % 820);
+        const pt = cameraPoint({ x: wx, y: wy, z: wz }, camera);
+        if (pt.depth < 140 || pt.depth > 11500) continue;
+        const p = project(pt);
+        const rx = (290 + (seed % 240)) * focal / pt.depth;
+        const ry = (84 + (seed % 68)) * focal / pt.depth;
+        if (p.x + rx * 1.8 < 0 || p.x - rx * 1.8 > width || p.y + ry * 2.2 < 0 || p.y - ry * 2.2 > height) continue;
+        list.push({ p, rx, ry, depth: pt.depth, alphaMult: visibility });
+      }
+    }
+  }
+
   list.sort((a, b) => b.depth - a.depth);
   for (const c of list) {
-    const fade = clamp(1 - c.depth / 14500, 0.12, 1);
+    const fade = clamp(1 - c.depth / 14500, 0.12, 1) * c.alphaMult;
     ctx.globalAlpha = fade;
     ctx.fillStyle = currentWeather.cloudShade;
     ctx.beginPath(); ctx.ellipse(c.p.x, c.p.y + c.ry * 0.25, c.rx, c.ry * 0.72, 0, 0, Math.PI * 2); ctx.fill();
@@ -5904,6 +6468,22 @@ function drawWeatherEffects(camera) {
   }
   if (lightningFlash > 0.02) {
     ctx.fillStyle = `rgba(225,240,255,${(lightningFlash * 0.34).toFixed(2)})`;
+    ctx.fillRect(0, 0, width, height);
+  }
+  if (currentWeather.id === 'foggy') {
+    // Thick low-visibility fog veil across the cockpit view
+    const lowFog = clamp(1 - camera.y / 2800, 0.28, 1);
+    const mist = ctx.createLinearGradient(0, 0, 0, height);
+    mist.addColorStop(0, `rgba(196,210,222,${(0.24 * lowFog).toFixed(2)})`);
+    mist.addColorStop(0.55, `rgba(210,220,228,${(0.46 * lowFog).toFixed(2)})`);
+    mist.addColorStop(1, `rgba(202,214,224,${(0.38 * lowFog).toFixed(2)})`);
+    ctx.fillStyle = mist;
+    ctx.fillRect(0, 0, width, height);
+  }
+  if (camera.y > 1950 && camera.y < 2850) {
+    // Soft white cloud-passing haze when slicing through the dense >2000m cloud deck
+    const deck = clamp(1 - Math.abs(camera.y - 2350) / 480, 0, 1);
+    ctx.fillStyle = `rgba(240,248,255,${(deck * 0.16).toFixed(2)})`;
     ctx.fillRect(0, 0, width, height);
   }
   if (currentWeather.rain > 0) {
@@ -6075,6 +6655,7 @@ function terrain(camera) {
   for (const grass of grasses) grassAt(grass.x, grass.z, grass.seed, camera, groundFaces);
   for (const tree of trees) treeAt(tree.x, tree.z, tree.size, camera, groundFaces);
   if (stride <= 2) drawRiver(camera, groundFaces);
+  drawLandmarks(camera, groundFaces);
   drawSites(camera, groundFaces);
   if (groundTargets.length) drawGroundTargets(camera, groundFaces);
   if (buildingDebris.length) drawBuildingDebris(camera, groundFaces);
@@ -6131,7 +6712,7 @@ function radar(camera) {
     const sideways = dx * Math.cos(camera.yaw) - dz * Math.sin(camera.yaw);
     const forward = dx * Math.sin(camera.yaw) + dz * Math.cos(camera.yaw);
     const scale = Math.min(radius / radarRange, (radius - 5) / Math.max(1, Math.hypot(dx, dz)));
-    ctx.fillStyle = '#ff7b47';
+    ctx.fillStyle = unit.allied ? '#5ec2ff' : unit.kind === 'supplyTruck' ? '#ffd25a' : '#ff7b47';
     ctx.fillRect(x + sideways * scale - 2, y - forward * scale - 2, 4, 4);
   }
   const alliedBase = nearestBase(player, 12000, true);
@@ -6251,7 +6832,8 @@ function drawFlightHud() {
     : player.gearDown ? 'GEAR EXT...' : 'GEAR RET...';
   const parts = Object.keys(partNames).filter(part => broken(player, part));
   const upset = player.upset?.kind === 'spin' ? 'FLAT SPIN' : player.upset ? 'NOSE DIVE' : '';
-  const dmgText = [upset, ...parts.map(part => `${partNames[part]} DMG`)].filter(Boolean).join(' · ');
+  const heavyDmg = (player.hitsTaken ?? 0) >= Math.ceil((player.maxHits ?? 6) * 0.65) ? 'HEAVY DAMAGE' : '';
+  const dmgText = [heavyDmg, upset, ...parts.map(part => `${partNames[part]} DMG`)].filter(Boolean).join(' · ');
 
   const gunReloadTag = player.gunOverheated ? ' (OVERHEAT)' : player.gunReload > 0 ? ` (RLD ${Math.ceil(player.gunReload)}s)` : player.gunHeat > 0.45 ? ` (HEAT ${Math.round(player.gunHeat * 100)}%)` : '';
   const mslReloadTag = player.missileReload > 0 ? ` (+1 ${Math.ceil(player.missileReload)}s)` : (missileCooldown > 0 ? ` (${missileCooldown.toFixed(1)}s)` : '');
@@ -6264,7 +6846,7 @@ function drawFlightHud() {
     { text: altText, color: '#dcebd4' },
     { text: `${thrPart}  ·  ${wepPart}`, color: propDead ? '#ff8e72' : player.wep ? '#ffd27a' : '#dcebd4' },
     { text: `${flapText}  ·  ${gearText}${selectedJet === 'f14' ? `  ·  WINGS ${wingSweepModes[player.wingSweepIndex ?? 0].name} [I]` : ''}`, color: (player.flapIndex > 0 || player.gearDown || (selectedJet === 'f14' && (player.wingSweepIndex ?? 0) > 0)) ? '#9eeefa' : '#c6d6c4' },
-    { text: `HULL  ${player.hp}/${player.maxHp}  ·  ${weaponLabel}`, color: player.hp <= 2 ? '#ffb090' : '#dcebd4' },
+    { text: `WPN  ${weaponLabel}`, color: player.weapon === 'missile' ? '#9eeefa' : '#dcebd4' },
     { text: `GUN  ${player.ammo}/${player.maxAmmo}${gunReloadTag}`, color: player.gunReload > 0 ? '#ffd27a' : '#dcebd4' },
   ];
   if (player.maxMissiles > 0 || player.maxFlares > 0) {
@@ -6497,11 +7079,13 @@ function draw() {
       if (p.x < 25 || p.x > width - 25 || p.y < 25 || p.y > height - 20) continue;
       ctx.textAlign = 'center';
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = '#241814';
-      ctx.fillStyle = '#ff9975';
+      ctx.strokeStyle = unit.allied ? '#0c2338' : '#241814';
+      ctx.fillStyle = unit.allied ? '#6ccaff' : '#ff9975';
       ctx.font = 'bold 11px system-ui';
       ctx.strokeText(unit.name, p.x, p.y - 6);
       ctx.fillText(unit.name, p.x, p.y - 6);
+      ctx.strokeStyle = unit.allied ? '#6ccaff' : '#ff9975';
+      ctx.lineWidth = 1.6;
       ctx.strokeRect(p.x - 5, p.y, 10, 10);
       ctx.textAlign = 'start';
     }
@@ -6751,7 +7335,7 @@ function showAirframe(id) {
   const mslDesc = stats.missiles > 0 && stats.missile ? `${stats.missiles}× ${stats.missile.name}` : 'Guns only';
   const cmDesc = stats.flares > 0 ? ` · ${stats.flares} Flares/Chaff` : '';
   const bestDesc = `Best ${planeBest(id)}`;
-  ui.airframe.textContent = `${model.name} · Tier ${tier} · ${bestDesc} · ${stats.reference} · Hull ${stats.hull} · ${stats.gun.name} (${stats.ammo}) · ${mslDesc}${cmDesc}`;
+  ui.airframe.textContent = `${model.name} · Tier ${tier} · ${bestDesc} · ${stats.reference} · ${stats.gun.name} (${stats.ammo}) · ${mslDesc}${cmDesc}`;
   ui.airframe.title = 'Published speeds depend on variant, altitude and loadout. Flight handling and damage use arcade tuning.';
   ui.equip.textContent = id === selectedJet ? 'Equipped' : 'Equip jet';
   ui.equip.disabled = id === selectedJet;
@@ -6792,21 +7376,42 @@ if (ui.nationTabs) {
   }
 }
 ui.livery.onchange = () => { draftLivery.preset = ui.livery.value; ui.saveStatus.textContent = ''; };
-ui.accent.oninput = () => { draftLivery.accent = ui.accent.value; ui.saveStatus.textContent = ''; };
+const onAccentChange = () => { draftLivery.accent = ui.accent.value; ui.saveStatus.textContent = ''; };
+ui.accent.oninput = onAccentChange;
+ui.accent.onchange = onAccentChange;
 if (ui.stickerPreset) ui.stickerPreset.onchange = () => {
   draftLivery.sticker = ui.stickerPreset.value;
   applyCustomStickers(previewJet, draftLivery);
   ui.saveStatus.textContent = '';
 };
-if (ui.stickerColor) ui.stickerColor.oninput = () => {
+const onStickerColorChange = () => {
   draftLivery.stickerColor = ui.stickerColor.value;
+  if (draftLivery.sticker === 'none') {
+    draftLivery.sticker = 'default';
+    if (ui.stickerPreset) ui.stickerPreset.value = 'default';
+  }
   applyCustomStickers(previewJet, draftLivery);
   ui.saveStatus.textContent = '';
 };
+if (ui.stickerColor) {
+  ui.stickerColor.oninput = onStickerColorChange;
+  ui.stickerColor.onchange = onStickerColorChange;
+}
 ui.savePaint.onclick = () => {
   liveries[previewJet] = { ...draftLivery };
   applyCustomStickers(previewJet, liveries[previewJet]);
   ui.saveStatus.textContent = saveHangar() ? 'Paint & stickers saved' : 'Saved for this session';
+};
+if (ui.resetPaint) ui.resetPaint.onclick = () => {
+  draftLivery = { ...defaultLivery };
+  delete liveries[previewJet];
+  ui.livery.value = draftLivery.preset;
+  ui.accent.value = draftLivery.accent;
+  if (ui.stickerPreset) ui.stickerPreset.value = draftLivery.sticker;
+  if (ui.stickerColor) ui.stickerColor.value = draftLivery.stickerColor;
+  applyCustomStickers(previewJet, draftLivery);
+  saveHangar();
+  ui.saveStatus.textContent = 'Reset to factory paint';
 };
 ui.equip.onclick = () => {
   selectedJet = previewJet;
@@ -6856,9 +7461,15 @@ if (ui.setSens) ui.setSens.oninput = () => { settings.sensitivity = Number(ui.se
 if (ui.setInvertY) ui.setInvertY.onchange = () => { settings.invertY = ui.setInvertY.checked; applySettings(); saveSettings(); };
 if (ui.setSfx) ui.setSfx.onchange = () => { settings.sfx = ui.setSfx.checked; applySettings(); saveSettings(); };
 if (ui.setMusic) ui.setMusic.onchange = () => { settings.music = ui.setMusic.checked; applySettings(); saveSettings(); };
-document.addEventListener('pointerdown', () => ensureAudio(), { passive: true });
-document.addEventListener('click', () => ensureAudio(), { passive: true });
-document.addEventListener('keydown', () => ensureAudio(), { passive: true });
+const unlockAudio = () => ensureAudio();
+for (const evt of ['pointerdown', 'mousedown', 'touchstart', 'click', 'keydown']) {
+  window.addEventListener(evt, unlockAudio, { capture: true, passive: true });
+}
+window.addEventListener('pageshow', unlockAudio, { passive: true });
+window.addEventListener('focus', unlockAudio, { passive: true });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) ensureAudio();
+});
 ensureAudio();
 
 let mouseSensitivity = 1.32;
