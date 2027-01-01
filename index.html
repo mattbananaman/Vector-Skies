@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Vector Skies</title>
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#060b14;color:#dff7ff;font:15px system-ui,sans-serif;padding:16px}main{width:min(100%,960px)}header,footer,.stats{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{margin-bottom:12px}h1{margin:0;letter-spacing:.18em;text-transform:uppercase;font-size:clamp(20px,4vw,34px)}.stats{font:700 13px ui-monospace,monospace;color:#9eeefa}.stage{position:relative;border:1px solid #3a586d;border-radius:14px;overflow:hidden;background:#0c2032}canvas{display:block;width:100%;max-height:72dvh;object-fit:contain;touch-action:none}.panel{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:#070f20bd;padding:20px}.panel[hidden]{display:none}h2{font-size:clamp(26px,6vw,58px);margin:0;text-transform:uppercase;letter-spacing:.12em}.panel p{color:#b6d2e7;max-width:32ch;margin:12px auto 20px}button{border:1px solid #70e1ef;background:#133449;color:#e8fbff;border-radius:8px;padding:9px 16px;font:700 14px system-ui;cursor:pointer}.panel button{background:#9eeefa;color:#091724;justify-self:center}footer{margin-top:12px;color:#a8becd;font-size:13px}
 .menu-actions,.airframes{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}.menu-actions button+button,.airframes button{background:#133449;color:#e8fbff}.hangar{background:radial-gradient(ellipse at 50% 45%,#223851,#091423 72%);place-content:stretch;grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:8px;overflow:auto;padding:clamp(8px,2vw,20px)}.hangar h2{font-size:clamp(18px,4vw,35px)}.hangar p{margin:0 auto;max-width:none;font:700 12px ui-monospace,monospace}.hangar canvas{width:100%;height:100%;min-height:0}.hangar .airframes button{padding:5px 9px;font-size:clamp(11px,2.2vw,14px)}.hangar .airframes button[aria-pressed=true]{background:#9eeefa;color:#091724}.hangar .menu-actions button{padding:5px 10px;font-size:13px}
 body{background:#151b1d;color:#edf0e8}h1{letter-spacing:.12em}.stats{color:#dce6d4}.stage{border-color:#68736b;border-radius:6px}.panel{background:#171e20ba}.panel p,footer{color:#cbd4ce}button,.menu-actions button+button,.airframes button{background:#343f3b;color:#f0f3ea;border-color:#849587;border-radius:4px}.panel button,.hangar .airframes button[aria-pressed=true]{background:#dde6cf;color:#263328}.hangar{background:radial-gradient(ellipse at 50% 44%,#58635f,#222b2c 73%)}button:disabled{opacity:.65}
-html,body{padding:0;margin:0;width:100%;height:100%;overflow:hidden;display:block}main{width:100vw;height:100dvh;position:fixed;inset:0}.stage{position:fixed;inset:0;width:100vw;height:100dvh;border:0;border-radius:0;box-shadow:none}#flight{position:fixed;inset:0;width:100%;height:100%;max-height:none;object-fit:fill}header{position:fixed;top:12px;left:16px;right:auto;z-index:2;margin:0;pointer-events:none;text-shadow:0 2px 6px #000d;flex-direction:column;align-items:flex-start;gap:6px}
+html,body{padding:0;margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;display:block;touch-action:none}main{width:100vw;height:100dvh;position:fixed;inset:0}.stage{position:fixed;inset:0;width:100vw;height:100dvh;border:0;border-radius:0;box-shadow:none}#flight{position:fixed;inset:0;width:100%;height:100%;max-height:none;object-fit:fill}header{position:fixed;top:12px;left:16px;right:auto;z-index:2;margin:0;pointer-events:none;text-shadow:0 2px 6px #000d;flex-direction:column;align-items:flex-start;gap:6px}
 main.menu-open header{display:none}header h1{font-size:clamp(15px,1.8vw,20px);opacity:.88}.stats{justify-content:flex-start;gap:14px;font:800 clamp(16px,1.9vw,22px) ui-monospace,monospace;color:#eef7e6;background:#101a1cb8;padding:7px 14px;border-radius:6px;border:1px solid #84958766;letter-spacing:.03em}#score{color:#ffe694}#best{color:#9eeefa}#wave{color:#b8f0be}#map{color:#d2e2da;font-size:clamp(13px,1.4vw,16px)}footer{position:fixed;bottom:10px;left:14px;z-index:2;margin:0;gap:10px;background:#101a1cb0;padding:5px 10px;border-radius:4px;border:1px solid #84958755;font-size:12px}footer button{padding:4px 10px;font-size:12px}@media(max-width:600px){footer span{display:none}}
-.panel{background:radial-gradient(ellipse at 50% 42%,#152229d4,#0b1116ec 74%);backdrop-filter:blur(6px)}
+.panel{background:radial-gradient(ellipse at 50% 42%,#152229d4,#0b1116ec 74%);backdrop-filter:blur(6px);overflow-y:auto;-webkit-overflow-scrolling:touch}
 .menu-card{background:linear-gradient(160deg,#1a262cd9,#10171be6);border:1px solid #84958766;border-radius:10px;padding:clamp(22px,3.5vw,38px) clamp(24px,4.5vw,48px);box-shadow:0 20px 60px #000a,inset 0 1px 0 #ffffff18;max-width:min(92vw,540px);margin:auto}
 .menu-eyebrow{font:700 11px ui-monospace,monospace;letter-spacing:.26em;text-transform:uppercase;color:#8ed4e6;margin-bottom:6px}
 .menu-card h2{letter-spacing:.14em;background:linear-gradient(180deg,#f5faef,#b7c9be);-webkit-background-clip:text;color:transparent}
@@ -60,23 +60,34 @@ main.menu-open header{display:none}header h1{font-size:clamp(15px,1.8vw,20px);op
 .controls-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px 14px;font-size:12px;color:#d8e3dc}
 .control-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid #84958724}
 .control-key{font:700 11px ui-monospace,monospace;color:#9eeefa;background:#1c292e;border:1px solid #84958755;border-radius:4px;padding:2px 6px;white-space:nowrap}
-#mobileHud{position:fixed;inset:0;z-index:3;pointer-events:none;user-select:none;-webkit-user-select:none;touch-action:none}
+#mobileHud{position:fixed;inset:0;z-index:5;pointer-events:none;user-select:none;-webkit-user-select:none;touch-action:none}
 #mobileHud[hidden]{display:none}
-.mob-throttle-wrap{position:fixed;left:14px;bottom:62px;pointer-events:auto;display:flex;flex-direction:column;align-items:center;gap:6px;background:#0d161cc8;border:1px solid #84958766;border-radius:10px;padding:10px 8px}
-.mob-throttle-lbl{font:800 11px ui-monospace,monospace;color:#9eeefa;letter-spacing:.08em}
-.mob-throttle-val{font:800 11px ui-monospace,monospace;color:#ffe694;min-width:34px;text-align:center}
-#mobThrottle{writing-mode:bt-lr;-webkit-appearance:slider-vertical;appearance:slider-vertical;width:28px;height:148px;accent-color:#9eeefa;cursor:pointer;touch-action:none}
-.mob-actions{position:fixed;right:16px;bottom:22px;pointer-events:auto;display:flex;align-items:flex-end;gap:10px}
-.mob-btn{pointer-events:auto;touch-action:none;border-radius:10px;border:1px solid #84958788;background:#0d161cd8;color:#eef7e6;font:800 12px ui-monospace,monospace;letter-spacing:.05em;padding:10px 12px;min-width:58px;text-align:center;box-shadow:0 4px 14px #0008}
-.mob-btn:active,.mob-btn.active{transform:scale(.96);background:#253d47;border-color:#9eeefa;color:#9eeefa}
-.mob-btn-attack{width:82px;height:82px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#c84b31,#7c2114);border:2px solid #ff9e85;color:#fff;font-size:13px;display:grid;place-items:center;padding:0}
+main.mobile-active footer{display:none}
+.mob-throttle-wrap{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(20px,env(safe-area-inset-bottom));pointer-events:auto;display:flex;flex-direction:column;align-items:center;gap:6px;background:#0d161cd8;border:1px solid #84958777;border-radius:12px;padding:10px 10px;touch-action:none}
+.mob-throttle-lbl{font:800 11px ui-monospace,monospace;color:#ffae6e;letter-spacing:.08em}
+.mob-throttle-val{font:800 11px ui-monospace,monospace;color:#ffe694;min-width:36px;text-align:center}
+.mob-throttle-track{position:relative;width:36px;height:150px;border-radius:18px;background:#162229;border:1px solid #84958788;overflow:hidden;touch-action:none;cursor:pointer}
+.mob-throttle-fill{position:absolute;left:0;right:0;bottom:0;height:62%;background:linear-gradient(0deg,#3d7b91,#9eeefa);pointer-events:none}
+.mob-throttle-fill.wep{background:linear-gradient(0deg,#c94c24,#ffb347)}
+.mob-throttle-knob{position:absolute;left:3px;right:3px;height:14px;bottom:calc(62% - 7px);border-radius:7px;background:#eef7e6;border:1px solid #162229;box-shadow:0 2px 6px #000a;pointer-events:none}
+.mob-actions{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));pointer-events:auto;display:flex;align-items:flex-end;gap:10px;touch-action:none}
+.mob-btn{pointer-events:auto;touch-action:none;border-radius:10px;border:1px solid #84958788;background:#0d161ce0;color:#eef7e6;font:800 12px ui-monospace,monospace;letter-spacing:.05em;padding:9px 11px;min-width:54px;text-align:center;box-shadow:0 4px 14px #0008;-webkit-tap-highlight-color:transparent}
+.mob-btn:active,.mob-btn.active{transform:scale(.95);background:#253d47;border-color:#9eeefa;color:#9eeefa}
+.mob-btn-attack{width:84px;height:84px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#c84b31,#7c2114);border:2px solid #ff9e85;color:#fff;font-size:13px;display:grid;place-items:center;padding:0}
 .mob-btn-attack:active,.mob-btn-attack.active{background:radial-gradient(circle at 35% 30%,#ef6345,#9c2a19);border-color:#ffd0c2;color:#fff}
-.mob-btn-msl{width:70px;height:70px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#2c5368,#162a36);border:2px solid #8ed4e6;color:#dff7ff;font-size:11px;line-height:1.2;display:grid;place-items:center;padding:4px}
+.mob-btn-msl{width:70px;height:70px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#2c5368,#162a36);border:2px solid #8ed4e6;color:#dff7ff;font-size:11px;line-height:1.15;display:grid;place-items:center;padding:4px;white-space:pre-line}
 .mob-btn-msl.armed{background:radial-gradient(circle at 35% 30%,#d48a24,#7a470c);border-color:#ffe08a;color:#fff7d6}
 .mob-btn-msl.locked{background:radial-gradient(circle at 35% 30%,#d93829,#7a150e);border-color:#ff9b92;color:#fff}
-.mob-utils{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;pointer-events:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.mob-utils{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));pointer-events:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:62vw}
 .mob-btn-eject{background:#38161a;border-color:#ff7a7a88;color:#ffb4b4}
 .mob-btn-eject:active{background:#5c2026;border-color:#ff9e9e;color:#fff}
+@media(max-width:640px),(max-height:500px){
+  .mob-throttle-track{width:32px;height:118px}
+  .mob-btn{padding:7px 8px;min-width:46px;font-size:10px}
+  .mob-btn-attack{width:72px;height:72px;font-size:12px}
+  .mob-btn-msl{width:60px;height:60px;font-size:10px}
+  .mob-utils{max-width:74vw;gap:5px}
+}
 .settings-group{background:#121b20b8;border:1px solid #84958744;border-radius:6px;padding:12px 14px;display:grid;gap:10px}
 .settings-group h3{margin:0;font:700 11px ui-monospace,monospace;letter-spacing:.18em;text-transform:uppercase;color:#9eeefa}
 .setting-row{display:flex;align-items:center;justify-content:space-between;gap:14px;font-size:13px;color:#dce6df}
@@ -199,7 +210,10 @@ main.menu-open header{display:none}header h1{font-size:clamp(15px,1.8vw,20px);op
     <div id="mobileHud" aria-label="Mobile touch controls" hidden>
       <div class="mob-throttle-wrap">
         <span class="mob-throttle-lbl">WEP</span>
-        <input id="mobThrottle" type="range" min="0" max="105" step="1" value="65" aria-label="Throttle and WEP">
+        <div id="mobThrottle" class="mob-throttle-track" role="slider" aria-label="Throttle and WEP" aria-valuemin="0" aria-valuemax="105" aria-valuenow="65">
+          <div id="mobThrottleFill" class="mob-throttle-fill"></div>
+          <div id="mobThrottleKnob" class="mob-throttle-knob"></div>
+        </div>
         <span id="mobThrottleVal" class="mob-throttle-val">65%</span>
       </div>
       <div class="mob-utils">
@@ -217,6 +231,6 @@ main.menu-open header{display:none}header h1{font-size:clamp(15px,1.8vw,20px);op
   </div>
   <footer><button id="fullscreenBtn" type="button">Fullscreen</button><button id="pause" type="button">Pause</button></footer>
 </main>
-<script src="depth.js"></script>
-<script src="game.js"></script>
+<script src="depth.js?v=2"></script>
+<script src="game.js?v=2"></script>
 </html>

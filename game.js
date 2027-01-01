@@ -1,6 +1,6 @@
 'use strict';
 
-const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'mainMenuBtn', 'map', 'score', 'best', 'wave', 'hull', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'menuHangarCanvas', 'menuPlaneName', 'menuPlaneSub', 'difficultyPanel', 'diffEasy', 'diffNormal', 'diffHard', 'diffInsane', 'diffFlight', 'diffBack', 'hangar', 'hangarPanel', 'airframe', 'preview', 'equip', 'back', 'nation', 'techTree', 'livery', 'accent', 'stickerPreset', 'stickerColor', 'savePaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'settingsTabGeneral', 'settingsTabControls', 'settingsGeneralPane', 'settingsControlsPane', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setMobileControls', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack', 'mobileHud', 'mobThrottle', 'mobThrottleVal', 'mobGear', 'mobFlaps', 'mobFlares', 'mobEject', 'mobPause', 'mobMissile', 'mobAttack'].map(id => [id, document.getElementById(id)]));
+const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'mainMenuBtn', 'map', 'score', 'best', 'wave', 'hull', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'menuHangarCanvas', 'menuPlaneName', 'menuPlaneSub', 'difficultyPanel', 'diffEasy', 'diffNormal', 'diffHard', 'diffInsane', 'diffFlight', 'diffBack', 'hangar', 'hangarPanel', 'airframe', 'preview', 'equip', 'back', 'nation', 'techTree', 'livery', 'accent', 'stickerPreset', 'stickerColor', 'savePaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'settingsTabGeneral', 'settingsTabControls', 'settingsGeneralPane', 'settingsControlsPane', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setMobileControls', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack', 'mobileHud', 'mobThrottle', 'mobThrottleFill', 'mobThrottleKnob', 'mobThrottleVal', 'mobGear', 'mobFlaps', 'mobFlares', 'mobEject', 'mobPause', 'mobMissile', 'mobAttack'].map(id => [id, document.getElementById(id)]));
 const ctx = ui.flight.getContext('2d');
 const preview = ui.preview.getContext('2d');
 const menuHangarCtx = ui.menuHangarCanvas?.getContext('2d');
@@ -597,10 +597,12 @@ function recordHighScore(id = selectedJet, value = score) {
 const defaultSettings = { quality: 'high', fov: 92, shadows: true, weatherFx: true, mobileControls: 'auto', sensitivity: 1.32, invertY: false, sfx: true, music: true };
 let settings = { ...defaultSettings };
 const settingsKey = 'vector-skies.settings.v1';
-const isTouchDevice = () => ('ontouchstart' in window) || ((navigator?.maxTouchPoints ?? 0) > 0);
+let detectedTouch = false;
+const isTouchDevice = () => detectedTouch || ('ontouchstart' in window) || ((navigator?.maxTouchPoints ?? 0) > 0) || Boolean(window.matchMedia?.('(pointer: coarse)')?.matches) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator?.userAgent || '');
 const mobileControlsEnabled = () => settings.mobileControls === 'on' || (settings.mobileControls === 'auto' && isTouchDevice());
 let mobileFiring = false;
 let mobileTouchId = null;
+let mobileThrottleTouchId = null;
 let mobileThrottleTarget = null;
 let mobileWep = false;
 
@@ -608,12 +610,19 @@ function syncMobileHud() {
   if (!ui.mobileHud) return;
   const show = mode === 'playing' && mobileControlsEnabled();
   ui.mobileHud.hidden = !show;
+  ui.main?.classList?.toggle('mobile-active', show);
   if (!show || !player) return;
-  if (ui.mobThrottle && mobileThrottleTarget === null) {
-    ui.mobThrottle.value = String(player.wep ? 105 : Math.round(player.throttle * 100));
+  const pct = player.wep || mobileWep ? 100 : Math.round(player.throttle * 100);
+  if (ui.mobThrottleFill) {
+    ui.mobThrottleFill.style.height = `${pct}%`;
+    ui.mobThrottleFill.classList.toggle('wep', Boolean(player.wep || mobileWep));
   }
+  if (ui.mobThrottleKnob) {
+    ui.mobThrottleKnob.style.bottom = `calc(${pct}% - 7px)`;
+  }
+  if (ui.mobThrottle) ui.mobThrottle.setAttribute('aria-valuenow', String(player.wep || mobileWep ? 105 : pct));
   if (ui.mobThrottleVal) {
-    ui.mobThrottleVal.textContent = player.wep ? 'WEP' : `${Math.round(player.throttle * 100)}%`;
+    ui.mobThrottleVal.textContent = (player.wep || mobileWep) ? 'WEP' : `${pct}%`;
   }
   if (ui.mobGear) ui.mobGear.classList.toggle('active', player.gearDown || player.gearDeploy > 0.05);
   if (ui.mobFlaps) ui.mobFlaps.classList.toggle('active', player.flapIndex > 0);
@@ -7341,18 +7350,26 @@ function aim(event) {
   const target = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) };
   if (keys.has('c')) lookTarget = target; else steeringTarget = target;
 }
+document.addEventListener('touchstart', () => {
+  if (!detectedTouch) { detectedTouch = true; syncMobileHud(); }
+  ensureAudio();
+}, { passive: true });
+ui.flight.addEventListener('touchstart', e => { if (mode === 'playing') e.preventDefault(); }, { passive: false });
+ui.flight.addEventListener('touchmove', e => { if (mode === 'playing') e.preventDefault(); }, { passive: false });
+
 ui.flight.addEventListener('pointerdown', event => {
   if (mode !== 'playing') return;
+  if (event.pointerType === 'touch') { detectedTouch = true; syncMobileHud(); }
   if (event.pointerType === 'touch' || mobileControlsEnabled()) {
     if (mobileTouchId !== null) return;
     mobileTouchId = event.pointerId;
-    ui.flight.setPointerCapture(event.pointerId);
+    try { ui.flight.setPointerCapture(event.pointerId); } catch { /* iOS Safari fallback */ }
     aim(event);
     return;
   }
   if (firePointer !== null || event.button !== 0) return;
   firePointer = event.pointerId;
-  ui.flight.setPointerCapture(event.pointerId);
+  try { ui.flight.setPointerCapture(event.pointerId); } catch { /* ignore */ }
   aim(event);
 });
 ui.flight.addEventListener('pointermove', event => {
@@ -7367,17 +7384,42 @@ for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   });
 }
 
-// Mobile touch HUD controls: drag-steer, hold Attack for guns, tap Missile to select & tap again to fire, 0–WEP throttle, gear/flaps/flares/eject/pause
+// Custom 100% iOS/Android touch-native vertical throttle bar (0% to WEP)
 if (ui.mobThrottle) {
-  const applyMobThrottle = () => {
-    const v = Number(ui.mobThrottle.value);
-    mobileWep = v > 100;
+  const setThrottleFromClientY = clientY => {
+    const rect = ui.mobThrottle.getBoundingClientRect();
+    const frac = clamp((rect.bottom - clientY) / Math.max(1, rect.height), 0, 1);
+    const v = Math.round(frac * 105);
+    mobileWep = v >= 100;
     mobileThrottleTarget = Math.min(1, v / 100);
     if (player) player.throttle = mobileThrottleTarget;
     syncMobileHud();
   };
-  ui.mobThrottle.addEventListener('input', applyMobThrottle);
-  ui.mobThrottle.addEventListener('change', applyMobThrottle);
+  ui.mobThrottle.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation();
+    ensureAudio();
+    mobileThrottleTouchId = e.pointerId;
+    try { ui.mobThrottle.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    setThrottleFromClientY(e.clientY);
+  });
+  ui.mobThrottle.addEventListener('pointermove', e => {
+    if (e.pointerId !== mobileThrottleTouchId) return;
+    e.preventDefault(); e.stopPropagation();
+    setThrottleFromClientY(e.clientY);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    ui.mobThrottle.addEventListener(ev, e => {
+      if (e.pointerId === mobileThrottleTouchId) mobileThrottleTouchId = null;
+    });
+  }
+  ui.mobThrottle.addEventListener('touchstart', e => {
+    e.preventDefault(); e.stopPropagation();
+    if (e.touches[0]) setThrottleFromClientY(e.touches[0].clientY);
+  }, { passive: false });
+  ui.mobThrottle.addEventListener('touchmove', e => {
+    e.preventDefault(); e.stopPropagation();
+    if (e.touches[0]) setThrottleFromClientY(e.touches[0].clientY);
+  }, { passive: false });
 }
 if (ui.mobAttack) {
   const startAttack = e => {
