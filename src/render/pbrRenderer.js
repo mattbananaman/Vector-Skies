@@ -281,7 +281,7 @@
     }
 
     // Deployed realistic 3D landing gear (oleo struts, chrome pistons & slim tires) for parked Main Menu showcase
-    if (showGear && model.gear) {
+    if (showGear && model.gear && (!model.gear.noGear || model.gear.dollyWheels)) {
       const gearGroup = new THREE.Group();
       const strutMat = new THREE.MeshStandardMaterial({ color: 0xd0d6da, metalness: 0.6, roughness: 0.35 });
       const chromeMat = new THREE.MeshStandardMaterial({ color: 0xeef3f7, metalness: 0.92, roughness: 0.14 });
@@ -319,25 +319,38 @@
       const wr = (model.gear.wheelR ?? 3.05) * 0.88;
       const nwr = (model.gear.noseWheelR ?? 2.35) * 0.86;
 
-      if (model.gear.taildragger) {
-        addCylinderBetween([nx, 1.0, nz], [nx, -4.0, nz - 0.9], 0.32, strutMat);
-        addWheel(nx, -4.0 - nwr * 0.6, nz - 1.0, nwr, 0.72);
+      if (model.gear.dollyWheels) {
+        const axleY = -drop - wr * 0.45;
+        addCylinderBetween([-mx, axleY, mz], [mx, axleY, mz], 0.55, strutMat);
+        for (const side of [-1, 1]) {
+          addCylinderBetween([side * mx * 0.55, axleY, mz], [side * 1.4, -3.2, mz + 1.5], 0.36, strutMat);
+          addCylinderBetween([side * mx * 0.55, axleY, mz], [side * 1.4, -3.2, mz - 1.5], 0.36, strutMat);
+          addWheel(side * mx, axleY, mz, wr, 2.8);
+        }
+        addCylinderBetween([nx, -2.5, nz], [nx, -4.8, nz - 0.6], 0.28, strutMat);
+        addWheel(nx, -5.6, nz - 0.7, nwr, 0.9);
+        group.add(gearGroup);
       } else {
-        addCylinderBetween([nx, 0.7, nz], [nx, -noseDrop * 0.58, nz + 0.5], 0.52, strutMat);
-        addCylinderBetween([nx, -noseDrop * 0.58, nz + 0.5], [nx, -noseDrop, nz + 0.8], 0.34, chromeMat);
-        addCylinderBetween([nx, 0.6, nz - 4.4], [nx, -noseDrop * 0.5, nz + 0.45], 0.25, strutMat);
-        addWheel(nx, -noseDrop - nwr * 0.55, nz + 0.85, nwr, 1.0);
-      }
+        if (model.gear.taildragger) {
+          addCylinderBetween([nx, 1.0, nz], [nx, -4.0, nz - 0.9], 0.32, strutMat);
+          addWheel(nx, -4.0 - nwr * 0.6, nz - 1.0, nwr, 0.72);
+        } else {
+          addCylinderBetween([nx, 0.7, nz], [nx, -noseDrop * 0.58, nz + 0.5], 0.52, strutMat);
+          addCylinderBetween([nx, -noseDrop * 0.58, nz + 0.5], [nx, -noseDrop, nz + 0.8], 0.34, chromeMat);
+          addCylinderBetween([nx, 0.6, nz - 4.4], [nx, -noseDrop * 0.5, nz + 0.45], 0.25, strutMat);
+          addWheel(nx, -noseDrop - nwr * 0.55, nz + 0.85, nwr, 1.0);
+        }
 
-      for (const side of [-1, 1]) {
-        const gx = side * mx;
-        const rf = model.gear.rootFrac ?? 0.76, ry = model.gear.rootY ?? 1.0;
-        addCylinderBetween([gx * rf, ry, mz], [gx * 0.94, -drop * 0.58, mz], 0.60, strutMat);
-        addCylinderBetween([gx * 0.94, -drop * 0.58, mz], [gx, -drop, mz], 0.38, chromeMat);
-        addCylinderBetween([gx * rf * 0.63, ry, mz + 3.8], [gx * 0.92, -drop * 0.54, mz], 0.28, strutMat);
-        addWheel(gx + side * 0.65, -drop - wr * 0.52, mz, wr, 1.4);
+        for (const side of [-1, 1]) {
+          const gx = side * mx;
+          const rf = model.gear.rootFrac ?? 0.76, ry = model.gear.rootY ?? 1.0;
+          addCylinderBetween([gx * rf, ry, mz], [gx * 0.94, -drop * 0.58, mz], 0.60, strutMat);
+          addCylinderBetween([gx * 0.94, -drop * 0.58, mz], [gx, -drop, mz], 0.38, chromeMat);
+          addCylinderBetween([gx * rf * 0.63, ry, mz + 3.8], [gx * 0.92, -drop * 0.54, mz], 0.28, strutMat);
+          addWheel(gx + side * 0.65, -drop - wr * 0.52, mz, wr, 1.4);
+        }
+        group.add(gearGroup);
       }
-      group.add(gearGroup);
     }
 
     // Propeller blades for WWII aircraft

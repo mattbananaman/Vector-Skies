@@ -243,6 +243,10 @@ function cycleFlaps() {
 
 function toggleGear() {
   if (mode !== 'playing') return;
+  if (airframes[selectedJet]?.gear?.noGear) {
+    showNotice('NO RETRACTABLE GEAR — LANDS ON VENTRAL SKID', 2.2, '#ffd6a0');
+    return;
+  }
   if (player.grounded) {
     showNotice('GEAR LOCKED ON GROUND', 2, '#ffd6a0');
     return;
@@ -1028,7 +1032,7 @@ function flightSpeed() {
 function updateAirspeed(before, dt) {
   if (dt <= 0) return;
   const flapMode = broken(player, 'flaps') ? flapModes[0] : flapModes[player.flapIndex];
-  const gearDrag = player.gearDeploy * 22;
+  const gearDrag = airframes[selectedJet]?.gear?.noGear ? 0 : player.gearDeploy * 22;
   const propDead = broken(player, 'propeller');
   const accelRate = player.stats.accel ?? 0.44;
   const tier = aircraftInfo[selectedJet]?.tier ?? 3;
@@ -1646,8 +1650,29 @@ function checkLanding(before, dt) {
   const gliding = broken(player, 'propeller');
   const sinkRate = (before.y - player.y) / Math.max(dt, 0.001);
   if (sinkRate < -0.5) return false;
-  // 1. Standard Gear-Down Landing
+  // 0. Me 163B Komet Ventral Skid Landing (no retractable gear — super forgiving skid touchdown!)
+  const isSkid = Boolean(airframes[selectedJet]?.gear?.noGear);
   const gearHeight = planeGearClearance();
+  if (isSkid && player.y <= ground + gearHeight + 4.5) {
+    const skidLevel = Math.cos(player.pitch) > 0.35 && player.pitch > -0.68 && player.pitch < 0.65 && Math.abs(player.bank) < 0.9;
+    const skidGentle = sinkRate < 145 && player.speed < 210;
+    if (!skidLevel || !skidGentle) return false;
+    player.grounded = true;
+    player.bellyLanded = false;
+    player.abandonTimer = 0;
+    player.gearCompression = clamp(sinkRate / 65, 0.1, 0.75);
+    player.gearVel = 0;
+    player.y = ground + gearHeight - player.gearCompression * 1.4;
+    player.pitch = 0;
+    player.bank *= 0.2;
+    player.upset = null;
+    player.stalled = false;
+    burst({ x: player.x, y: ground + 1.2, z: player.z }, '#d8dad4', 8, false);
+    showNotice(onAllied ? 'SKID LANDING — ALLIED AIRBASE · SLOW DOWN TO REPAIR & REARM'
+      : 'SKID LANDING COMPLETE — HOLD S TO BRAKE', 3.2, onAllied ? '#8fd8ff' : '#d6f5c8');
+    return true;
+  }
+  // 1. Standard Gear-Down Landing
   if (player.gearDeploy >= 0.78 && player.y <= ground + gearHeight + 2.2) {
     const level = Math.cos(player.pitch) > (onAllied ? 0.48 : 0.6)
       && player.pitch > (onAllied ? -0.55 : -0.45) && player.pitch < 0.55
@@ -2459,10 +2484,11 @@ function update(dt) {
       }
     }
   } else {
-    // Gentle ground-effect cushion when flaring with gear down close to the ground
+    // Gentle ground-effect cushion when flaring with gear down (or Komet ventral skid) close to the ground
     const aglBefore = player.y - terrainHeight(player.x, player.z);
-    if (player.gearDeploy > 0.7 && aglBefore < 36 && player.pitch < -0.05 && Math.cos(player.pitch) > 0.65) {
-      player.pitch += (-0.04 - player.pitch) * (1 - Math.exp(-2.8 * dt));
+    const isSkid = Boolean(airframes[selectedJet]?.gear?.noGear);
+    if ((player.gearDeploy > 0.7 || isSkid) && aglBefore < (isSkid ? 46 : 36) && player.pitch < -0.04 && Math.cos(player.pitch) > 0.55) {
+      player.pitch += (-0.03 - player.pitch) * (1 - Math.exp(-(isSkid ? 3.8 : 2.8) * dt));
     }
     fly(player, flightSpeed(), dt);
   }
@@ -2482,14 +2508,17 @@ function update(dt) {
         const contact = sweptGroundContact(positionBefore, player, airframes[selectedJet]);
         if (contact) {
           const onAllied = Boolean(airbaseAt(contact.point)?.allied);
-          if (onAllied && player.gearDeploy >= 0.7) {
-            // Own airbase cushion: gently settle onto gear instead of killing player
+          const isSkid = Boolean(airframes[selectedJet]?.gear?.noGear);
+          if ((onAllied && player.gearDeploy >= 0.7) || (isSkid && player.pitch > -0.75 && Math.cos(player.pitch) > 0.35)) {
+            // Own airbase / Komet skid cushion: gently settle onto skid/gear instead of killing player
             player.grounded = true;
-            player.gearCompression = 0.7;
-            player.y = terrainHeight(player.x, player.z) + planeGearClearance() - 1.4;
+            player.bellyLanded = false;
+            player.gearCompression = 0.55;
+            player.y = terrainHeight(player.x, player.z) + planeGearClearance() - 1.2;
             player.pitch = 0;
             player.bank *= 0.25;
-            showNotice('TOUCHDOWN — ALLIED AIRBASE · SLOW DOWN TO REPAIR & REARM', 3.2, '#8fd8ff');
+            showNotice(onAllied ? 'TOUCHDOWN — ALLIED AIRBASE · SLOW DOWN TO REPAIR & REARM'
+              : 'SKID LANDING COMPLETE — HOLD S TO BRAKE', 3.2, '#8fd8ff');
           } else {
             crash(contact, player.gearDeploy >= 0.85 ? 'Hard landing crash' : 'You crashed');
             return;
@@ -3043,6 +3072,35 @@ function makeAirframe(name, detail, colors, profile) {
       [0, 6.2, 40.4, 0.85, 0.65],
       [0, 6.1, 38.2, 0.75, 0.55],
     ], [2, 2, 2, 2, 2, 2, 2, 2], null, 'detail', 6);
+  }
+  // Messerschmitt Me 163B Komet: tiny black nose generator spinner + 2-blade mini prop,
+  // curved forward landing skid, deep rear ventral keel, dorsal radio mast, and wing pitot boom.
+  if (profile.me163Details) {
+    // Tiny black nose generator spinner & 2-blade mini prop
+    addBody(model, [
+      [0, 3.8, nose + 3.4, 0.25, 0.25],
+      [0, 3.8, nose + 0.1, 1.15, 1.15],
+    ], [4, 4, 4, 4, 4, 4, 4, 4], null, 'detail', 8);
+    addBox(model, 0, 3.8, nose + 2.1, 0.3, 4.4, 0.35, 6, null, 'detail');
+    // Prominent curved forward ventral landing skid fairing (pale RLM 76 underside)
+    addBody(model, smoothSections([
+      [0, -1.6, 20, 1.2, 0.8],
+      [0, -4.6, 14, 2.2, 1.9],
+      [0, -4.8, 3, 2.1, 1.8],
+      [0, -2.0, -4, 1.4, 0.9],
+    ]), [2, 2, 2, 2, 2, 2, 2, 2], null, 'skin', 8);
+    // Deep flat-sided light-blue rear ventral keel running back to the tailwheel
+    addBox(model, 0, -1.1, -18.5, 1.5, 3.2, 12.2, 2, null, 'skin');
+    // Angled dorsal radio mast right behind the cockpit
+    addBody(model, [
+      [0, 12.0, 4.0, 0.32, 0.45],
+      [0, 17.5, 2.2, 0.16, 0.24],
+    ], [4, 4, 4, 4, 4, 4, 4, 4], null, 'detail', 6);
+    // Left-wing leading-edge pitot boom
+    addBody(model, [
+      [-18, 3.6, 8.0, 0.22, 0.22],
+      [-18, 3.6, 21.5, 0.14, 0.14],
+    ], [6, 6, 6, 6, 6, 6, 6, 6], null, 'detail', 6);
   }
 
   // P-38 Lightning Twin Engine Booms, Twin Spinners, Chin & Mid-Boom Radiators!
@@ -4082,6 +4140,15 @@ const rafaleSections = [
   [0, 4.3, 14, 7.6, 5.6], [0, 4.2, -6, 8.6, 5.8], [0, 4.0, -26, 8.4, 5.5],
   [0, 3.8, -36, 7.9, 5.1], [0, 3.7, -41, 7.3, 4.6],
 ];
+const mig31Sections = [
+  [0, 3.6, 70, 0.28, 0.28], [0, 3.8, 62, 2.2, 2.0], [0, 4.1, 50, 4.6, 4.1], [0, 4.4, 35, 7.2, 5.5],
+  [0, 4.6, 18, 11.8, 6.4], [0, 4.6, -4, 12.2, 6.5], [0, 4.5, -24, 11.6, 6.2],
+  [0, 4.3, -40, 11.1, 5.7], [0, 4.0, -50, 10.6, 5.2],
+];
+const me163Sections = [
+  [0, 3.8, 33, 0.75, 0.8], [0, 4.0, 30, 3.3, 3.5], [0, 4.3, 23, 6.2, 6.8], [0, 4.8, 12, 8.2, 8.9],
+  [0, 4.8, -1, 8.0, 8.6], [0, 4.4, -14, 6.2, 6.9], [0, 4.0, -24, 4.2, 4.8], [0, 3.8, -30.5, 3.0, 3.4],
+];
 
 const airframes = {
   f16: makeAirframe('F-16A', 'Cropped delta · Bubble canopy · Chin intake', ['#899295', '#b3bab8', '#5b656a', '#344e59'], {
@@ -4143,12 +4210,13 @@ const airframes = {
     vTail: { twin: false, x: 0, baseY: 7.4, topY: 31, leadZ: -14, tipLeadZ: -31, tipTrailZ: -41, trailZ: -42 },
     ventralFins: [0, 0.2, -5.6, -26, -41],
   }),
-  mig31: makeAirframe('MiG-31', 'Heavy interceptor · Slab box intakes · Tandem framed canopy', ['#858c91', '#b4bbc0', '#545c63', '#354852'], {
-    body: [70, -50, 11.4], intake: 25, engines: [-10, 10], intakeStyle: 'sideBox', intakeSpread: 1.48, tandem: true, flushCanopy: true, canopyZ: 34,
-    wing: { rootX: 15, rootY: 6.2, rootLeadZ: 14, rootTrailZ: -26, tipX: 50, tipY: 5.2, tipLeadZ: -14, tipTrailZ: -27 },
-    hTail: [14, 33, 3.6, 3.2, -34, -46, -52, -49],
-    vTail: { twin: true, x: 14.5, cant: 2.2, baseY: 6.2, topY: 33, leadZ: -21, tipLeadZ: -39, tipTrailZ: -49, trailZ: -49 },
-    ventralFins: [12, 0.2, -5.5, -30, -47],
+  mig31: makeAirframe('MiG-31', 'Heavy interceptor · Wide slab fuselage · Twin canted tails · Tandem canopy', ['#858c91', '#b4bbc0', '#545c63', '#354852'], {
+    body: [70, -50, 11.8], intake: 25, engines: [-5.6, 5.6], intakeStyle: 'sideBox', intakeX: 11.8, intakeScale: 0.92,
+    sections: mig31Sections, flatBody: true, tandem: true, flushCanopy: true, canopyZ: 34, noseProbe: true,
+    wing: { rootX: 11.2, rootY: 6.2, rootLeadZ: 15, rootTrailZ: -25, tipX: 50, tipY: 4.8, tipLeadZ: -14, tipTrailZ: -26 },
+    hTail: [10.4, 31.5, 3.6, 3.2, -34, -45, -51.5, -48.5],
+    vTail: { twin: true, x: 9.2, cant: 4.2, baseY: 5.2, topY: 31.5, leadZ: -20, tipLeadZ: -38, tipTrailZ: -49, trailZ: -49.5 },
+    ventralFins: [8.4, 0.2, -5.2, -28, -46],
   }),
   j7: makeAirframe('Chengdu J-7', 'Wide nose intake · Double-delta cranked wing', ['#979e98', '#c6ccc0', '#636c68', '#385260'], {
     body: [57, -43, 10.4], intake: 40, engines: [0], noseIntake: true, wideNose: true, flushCanopy: true, canopyZ: 25,
@@ -4380,11 +4448,12 @@ const airframes = {
     hTail: [0, 20, 6.2, 6.2, -31, -36, -41, -39],
     vTail: { twin: false, x: 0, baseY: 4.2, topY: 24, leadZ: -21, tipLeadZ: -33, tipTrailZ: -41, trailZ: -40 },
   }),
-  cl13: makeAirframe('CL-13A Sabre', 'Luftwaffe Sabre · Open nose intake · 35° swept wings', ['#788275', '#a3ad9e', '#525b4f', '#344d59'], {
-    body: [49, -39, 8.6], intake: 38, engines: [0], openNoseIntake: true, canopyZ: 21,
-    wing: { rootX: 5.0, rootY: 2.0, rootLeadZ: 13, rootTrailZ: -10, tipX: 46, tipY: 2.8, tipLeadZ: -12, tipTrailZ: -23 },
-    hTail: [0, 22, 4.2, 4.8, -28, -37, -42, -39],
-    vTail: { twin: false, x: 0, baseY: 4.4, topY: 26, leadZ: -16, tipLeadZ: -33, tipTrailZ: -41, trailZ: -40 },
+  me163: makeAirframe('Me 163B Komet', 'WWII rocket interceptor · Tailless swept wing · Walter HWK rocket · 2× 30mm MK 108', ['#444e3b', '#5d6b52', '#b2c1c9', '#2b3f4a'], {
+    body: [33, -30.5, 8.2], intake: 0, engines: [0], roundedFin: true, flushCanopy: true, me163Details: true,
+    plainExhaust: { y: 3.8, r: 2.45 }, sections: me163Sections, canopyZ: 13.5, canopyY: 1.0, canopyScale: 0.84,
+    spine: [4, -18, 12.2, 4.6],
+    wing: { rootX: 6.6, rootY: 3.8, rootLeadZ: 14, rootTrailZ: -11, tipX: 46, tipY: 4.0, tipLeadZ: -6, tipTrailZ: -19 },
+    vTail: { twin: false, x: 0, baseY: 5.8, topY: 28.5, leadZ: -12, tipLeadZ: -20, tipTrailZ: -30.5, trailZ: -30.5 },
   }),
   // Germany Tier 3–4 jets (F-104G T-tail embedded at x=0 directly into vertical fin!)
   f104: makeAirframe('F-104G Starfighter', 'Needle pencil fuselage · Stubby anhedral wings · Solid T-tail', ['#7c8480', '#aab2ad', '#525a57', '#334c59'], {
@@ -4513,7 +4582,7 @@ const airframeDimensions = {
   yak3: [8.49, 9.20, 3.0], yak9: [8.66, 9.74, 3.0], p40: [9.66, 11.38, 3.36],
   a6m5: [9.12, 11, 3.05], j22: [7.80, 10, 3.0], bf109: [8.95, 9.92, 3.0],
   fw190: [10.19, 10.51, 3.5], d520: [8.6, 10.2, 3.0], spitfire: [9.46, 11.23, 3.27],
-  me262: [10.60, 12.60], f86: [11.4, 11.31], f86jp: [11.4, 11.92], cl13: [11.4, 11.31],
+  me262: [10.60, 12.60], me163: [8.20, 11.40], f86: [11.4, 11.31], f86jp: [11.4, 11.92],
   f9f5: [11.84, 11.58], mig15: [10.11, 10.08], j5: [11.36, 9.63], j29: [10.23, 11],
   ouragan: [10.74, 13.16], hunter: [13.98, 10.26], lightning: [16.84, 10.62],
   f104: [16.66, 6.68], f4: [19.2, 11.71], f4ej: [19.2, 11.71], f4f: [19.2, 11.71],
@@ -4530,7 +4599,7 @@ const airframeDimensions = {
 // Approximate parked heights, metres. Fit the fin and gear separately so
 // a shorter aircraft keeps a full-size cockpit and a round engine outlet.
 const jetHeightM = {
-  me262: 3.83, f86: 4.49, f86jp: 4.49, cl13: 4.49, f9f5: 4.65, mig15: 3.7,
+  me262: 3.83, me163: 4.15, f86: 4.49, f86jp: 4.49, f9f5: 4.65, mig15: 3.7,
   j5: 3.8, j29: 3.75, ouragan: 4.14, hunter: 4.01, lightning: 5.97,
   f104: 4.09, f4: 5.5, f4ej: 5.5, f4f: 5.5, mig21: 4.12, j7: 4.1,
   f5e: 4.08, f1: 4.48, mirage3: 4.5, mirage2000: 5.2, draken: 3.89,
@@ -4579,7 +4648,7 @@ const gearSpecs = {
   j5:    { drop: 10.2, noseDrop: 10.5, mainX: 14, mainZ: -6,  noseZ: 27, wheelR: 2.7, noseWheelR: 2.0 },
   f86:   { drop: 10.4, noseDrop: 10.8, mainX: 13, mainZ: -6,  noseZ: 28, wheelR: 2.8, noseWheelR: 2.1 },
   f86jp: { drop: 10.4, noseDrop: 10.8, mainX: 13, mainZ: -6,  noseZ: 28, wheelR: 2.8, noseWheelR: 2.1 },
-  cl13:  { drop: 10.4, noseDrop: 10.8, mainX: 13, mainZ: -6,  noseZ: 28, wheelR: 2.8, noseWheelR: 2.1 },
+  me163: { drop: 5.0, mainX: 9.2, mainZ: 7, noseZ: -25, noGear: true, dollyWheels: true, wheelR: 4.4, noseWheelR: 1.5 },
   f9f5:  { drop: 10.8, noseDrop: 11.0, mainX: 14, mainZ: -5,  noseZ: 28, wheelR: 2.9, noseWheelR: 2.2 },
   // Tier 3 · Early Supersonics
   f5e:   { drop: 10.0, noseDrop: 10.4, mainX: 12, mainZ: -10, noseZ: 27, wheelR: 2.7, noseWheelR: 2.0 },
@@ -4644,7 +4713,7 @@ const gearSpecs = {
     // Tier 2 · Early Jets
     f86:   { bodyBand: ['#f5c82e', '#1c1f22'], tailBand: '#f5c82e', wingStripe: '#f5c82e' },
     f86jp: { bodyBand: ['#d92b34', '#f2f4f0'], tailBand: '#d92b34', wingStripe: '#f5c82e' },
-    cl13:  { bodyBand: ['#e89c2e', '#1e2226'], tailBand: '#d9322c', wingStripe: '#e89c2e' },
+    me163: { noseBand: ['#f2c835', '#d9322c'], tailBand: '#d9322c', wingStripe: '#f2c835' },
     f9f5:  { noseBand: ['#f2f4f7', '#d9322c'], tailBand: '#f5c82e', wingStripe: '#f2f4f7' },
     mig15: { noseBand: ['#d63232', '#d63232'], sideStripe: '#d63232', tailBand: '#d63232' },
     j5:    { noseBand: ['#d63232', '#f2c835'], sideStripe: '#f2c835', tailBand: '#d63232' },
@@ -5142,7 +5211,7 @@ const gearSpecs = {
       const [x, y, z] = wingLeadAt(frac);
       return [side * x, y, z];
     };
-    if (id === 'f86' || id === 'f86jp' || id === 'cl13') {
+    if (id === 'f86' || id === 'f86jp') {
       // Iconic F-86 Sabre: 3 staggered .50 cal gun port holes on BOTH sides of the nose!
       return [
         [-6.6, 5.4, nose - 10], [-6.8, 3.8, nose - 13.5], [-6.6, 2.2, nose - 17],
@@ -5316,6 +5385,8 @@ for (const [id, model] of Object.entries(airframes)) {
       drop: gs.drop,
       noseDrop: gs.noseDrop ?? gs.drop,
       taildragger: Boolean(gs.taildragger),
+      noGear: Boolean(gs.noGear),
+      dollyWheels: Boolean(gs.dollyWheels),
       rootFrac: gs.rootFrac ?? 0.76,
       rootY: gs.rootY ?? 1.0,
       wheelR: gs.wheelR ?? 3.0,
@@ -5351,7 +5422,7 @@ const techTrees = {
   China: [['p40'], ['j5'], ['j7'], ['j10'], ['j15', 'j16', 'j20']],
   Japan: [['a6m5'], ['f86jp'], ['f1'], ['f4ej'], ['f2a', 'f15j', 'f35j']],
   Sweden: [['j22'], ['j29'], ['draken'], ['viggen'], ['gripen', 'gripenE']],
-  Germany: [['bf109', 'fw190'], ['me262', 'cl13'], ['f104'], ['f4f', 'mig29g'], ['typhoon', 'f35g']],
+  Germany: [['bf109', 'fw190'], ['me262', 'me163'], ['f104'], ['f4f', 'mig29g'], ['typhoon', 'f35g']],
   France: [['d520'], ['ouragan'], ['mirage3'], ['mirage2000'], ['rafale']],
   'Great Britain': [['spitfire'], ['hunter'], ['lightning', 'harrier'], ['tornado'], ['typhoonuk', 'f35b']],
 };
@@ -5470,7 +5541,7 @@ const flightProfiles = {
   mig15:      [1076, '1,076 km/h · 668 mph', 6, 1.94, 'heavy',   200, 0, null, 0,  0,  0, 12, 0, false, 0.34],
   f86jp:      [1102, '1,102 km/h · 685 mph', 6, 1.96, 'rapid',  1800, 0, null, 0,  0,  0, 13, 0, false, 0.31],
   f86:        [1106, '1,106 km/h · 687 mph', 6, 1.90, 'rapid',  1800, 0, null, 0,  0,  0, 13, 0, false, 0.32],
-  cl13:       [1118, '1,118 km/h · 695 mph', 6, 1.92, 'rapid',  1800, 0, null, 0,  0,  0, 13, 0, false, 0.34],
+  me163:      [960,  '960 km/h · 596 mph',   5, 2.35, 'heavy',   120, 0, null, 20, 26, 0, 12, 0, true,  0.44],
   j5:         [1145, '1,145 km/h · 711 mph', 6, 2.02, 'heavy',   200, 0, null, 45, 28, 0, 12, 0, true,  0.35],
   // France & Great Britain Tech Tree Profiles
   d520:       [560,  '560 km/h · 348 mph',     5, 2.38, 'cannon',  420, 0, null, 42, 25, 0, 12, 0, false, 0.23],
@@ -5513,7 +5584,7 @@ function statsFor(id) {
     ['#5cd4ff88', '#e6fbff'], // high-velocity cyan-white (modern 5th-gen rotary)
     ['#ffd24c99', '#fffbe0'], // bright yellow-white (WWII 20mm)
   ];
-  const isSabreOrSix = ['f86', 'f86jp', 'cl13', 'p51', 'f4u', 'p40'].includes(baseId);
+  const isSabreOrSix = ['f86', 'f86jp', 'p51', 'f4u', 'p40'].includes(baseId);
   const isVulcan = ['f4', 'f4ej', 'f4f', 'f14', 'f15', 'f15j', 'f16', 'f2a', 'f104', 'f22'].includes(baseId);
   const isHeavy30 = gun === 'heavy';
   const palIdx = isVulcan ? (baseId === 'f22' ? 3 : 0)
@@ -6033,6 +6104,7 @@ function heatExhaust(modelPoint, model, actor) {
 }
 
 function drawGear(actor, modelPoint, model, surface = ctx, projectFn = project, cameraSpace = true) {
+  if (model.gear?.noGear && (cameraSpace || !model.gear?.dollyWheels)) return;
   const deploy = actor.gearDeploy ?? 0;
   if (deploy < 0.03) return;
   // Realistic mechanical sequencing: bay doors open first, then full-size struts & wheels pivot rigidly out (never shrinking!)
@@ -6118,6 +6190,26 @@ function drawGear(actor, modelPoint, model, surface = ctx, projectFn = project, 
       pushFace(cap, '#4c5459', 0.08, 5);
     }
   };
+  // Me 163B Komet jettisonable takeoff dolly (big black wheels in Main Menu only; zero gear in flight!)
+  if (model.gear?.dollyWheels && !cameraSpace) {
+    const idXf = p => p;
+    const mx = model.gear.mainX ?? 9.2, mz = model.gear.mainZ ?? 7;
+    const wr = model.gear.wheelR ?? 4.4;
+    const axleY = -(model.gear.drop ?? 5.0) - wr * 0.45;
+    // Steel dolly axle & A-frame struts cradling the ventral landing skid
+    strut([-mx, axleY, mz], [mx, axleY, mz], 0.55, '#3b4146', idXf);
+    for (const side of [-1, 1]) {
+      strut([side * mx * 0.55, axleY, mz], [side * 1.4, -3.2, mz + 1.5], 0.38, '#4a5157', idXf);
+      strut([side * mx * 0.55, axleY, mz], [side * 1.4, -3.2, mz - 1.5], 0.38, '#4a5157', idXf);
+      wheel(side * mx, axleY, mz, wr, 1.55, idXf);
+    }
+    // Small fixed rear tailwheel under the rear ventral keel
+    const [, , tz] = model.gear.nose;
+    strut([0, -2.5, tz], [0, -4.8, tz - 0.6], 0.28, '#4a5157', idXf);
+    wheel(0, -5.6, tz - 0.7, model.gear.noseWheelR ?? 1.5, 0.5, idXf);
+    drawFaces(faces, surface);
+    return;
+  }
   const baseDrop = Math.max(4.5, (model.gear.drop ?? 11.4) - compress);
   const baseNoseDrop = Math.max(4.5, (model.gear.noseDrop ?? baseDrop) - compress);
   const midDrop = baseDrop * 0.58;

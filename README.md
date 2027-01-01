@@ -76,7 +76,7 @@ Playing on a phone or iPad? Touch controls appear **automatically** when you sta
 - **59 Playable Aircraft across 8 Nations:** Fly for the **USA, Soviet Union, China, Japan, Sweden, Germany, France, and Great Britain**!
 - **5 Tiers of Real-World Aircraft:**
   - **Tier 1 (WWII Props):** P-51 Mustang, F4U Corsair, P-38 Lightning, Yak-3, Yak-9T, Spitfire, Bf 109, Fw 190, A6M5 Zero, D.520, P-40, J 22
-  - **Tier 2 (Early Jets):** F-86 Sabre, F9F-5 Panther, MiG-15, Me 262, Hunter, Ouragan, J 29 Tunnan, CL-13, J-5
+  - **Tier 2 (Early Jets & Rocket):** F-86 Sabre, F9F-5 Panther, MiG-15, Me 262, Me 163B Komet, Hunter, Ouragan, J 29 Tunnan, J-5
   - **Tier 3 (Supersonic Fighters):** F-4 Phantom II, English Electric Lightning, Sea Harrier FRS.1 (VTOL), MiG-21, F-104, Mirage III, Draken, J-7, Mitsubishi F-1
   - **Tier 4 (4th-Gen Jets):** F-14 Tomcat, F-16, MiG-29, Mirage 2000, Viggen, Tornado, J-10, F-4EJ Kai, F-4F
   - **Tier 5 (Modern & Stealth):** F-15 Eagle, F-22 Raptor, Su-27 Flanker, Su-57 Felon, MiG-31, F-35, J-20, Rafale, Eurofighter Typhoon, Gripen E, F-2A
