@@ -1483,7 +1483,7 @@ function fire(actor, friendly) {
   const skinPorts = skin?.muzzles?.length ? skin.muzzles : skin?.muzzle ? [skin.muzzle] : null;
   const ports = skinPorts ?? (model?.gunPorts?.length ? model.gunPorts : [[0, 2, 30]]);
   const pose = aircraftPose(actor);
-  const salvo = Math.min(ports.length, gun.salvo ?? 1);
+  const salvo = jetId === 'mig15' ? Math.min(ports.length, 2) : Math.min(ports.length, gun.salvo ?? 1);
   actor.portIndex = ((actor.portIndex ?? 0) + salvo) % ports.length;
   for (let s = 0; s < salvo; s++) {
     const port = ports[(actor.portIndex + s) % ports.length];
@@ -4057,10 +4057,12 @@ function makeAirframe(name, detail, colors, profile) {
     ],
   };
   const rawBodySections = profile.propShape && propBodyShapes[profile.propShape] ? propBodyShapes[profile.propShape] : profile.harrierNose ? [
-    // Real Harrier fuselage: sleeker elongated tapered snub nose -> deep chunky mid-body -> slender tapered puffer tailcone
-    [0, 2.2, nose, 1.4, 1.3],
-    [0, 3.0, nose - 7, 4.1, 3.8],
-    [0, 4.4, nose - 17, 6.2, 6.0],
+    // Real Harrier II / AV-8B+ fuselage: plump smooth rounded ogive radome nose -> deep chunky Pegasus mid-body -> tapered tailcone
+    [0, 3.4, nose + 1.8, 0.85, 0.85],
+    [0, 3.5, nose + 0.6, 2.35, 2.30],
+    [0, 3.7, nose - 3.2, 4.15, 4.00],
+    [0, 4.2, nose - 9.5, 5.65, 5.45],
+    [0, 4.8, nose - 18, 7.1, 6.7],
     [0, 5.2, 16, 9.8, 8.6],
     [0, 5.0, -6, 9.4, 8.2],
     [0, 4.8, -26, 6.0, 5.8],
@@ -4612,15 +4614,8 @@ function makeAirframe(name, detail, colors, profile) {
     }
   }
 
-  // Harrier nose FLIR sensor hump & twin ventral ADEN belly pods (matching Harrier GR.9 / Sea Harrier!)
+  // Harrier twin ventral ADEN belly pods tucked cleanly under the center fuselage
   if (profile.harrierNose) {
-    // Upper nose FLIR / laser sensor blister right ahead of the windshield
-    addBody(model, smoothSections([
-      [0, 5.2, nose - 4, 0.5, 0.45],
-      [0, 6.2, nose - 8, 1.5, 1.2],
-      [0, 6.4, nose - 14, 1.7, 1.2],
-      [0, 5.8, nose - 18, 1.2, 0.8],
-    ]), [1, 1, 0, 0, 2, 2, 2, 0], null, null, 10);
     // Twin ventral belly gun / targeting pods tucked cleanly under the center fuselage
     for (const side of [-1, 1]) {
       addBody(model, [
@@ -6765,6 +6760,7 @@ function opponentPool(id) {
 
 const guns = {
   rapid: { name: 'Rapid cannon', interval: 0.085, speed: 1600, damage: 1, weight: 1, ammo: 540, heat: 0.022, cool: 0.26 },
+  vulcan: { name: '20mm M61 Vulcan', interval: 0.056, speed: 1660, damage: 1, weight: 1.05, ammo: 639, heat: 0.017, cool: 0.27 },
   gau8: { name: '30mm GAU-8 Avenger', interval: 0.024, speed: 1860, damage: 2, weight: 1.8, ammo: 1174, heat: 0.0085, cool: 0.30, brrrt: true },
   cannon: { name: 'Light cannon', interval: 0.18, speed: 1770, damage: 2, weight: 1.6, ammo: 260, heat: 0.048, cool: 0.24 },
   heavy: { name: 'Heavy cannon', interval: 0.33, speed: 1420, damage: 3, weight: 2.3, ammo: 160, heat: 0.095, cool: 0.21 },
@@ -6786,9 +6782,9 @@ const missileTypes = {
 const flightProfiles = {
   // Tier 3 · Early Supersonics (pencil jets & heavy interceptors turn noticeably slower!)
   f104:       [2137, '2,137 km/h · Mach 2.0',  6, 0.88, 'rapid',  725, 4, 'aim9e', 60, 28, 24, 13, 22, true, 0.50],
-  f4:         [2370, '2,370 km/h · Mach 2.23', 8, 1.06, 'rapid',  639, 4, 'aim9e', 55, 32, 24, 14, 24, true, 0.46],
-  f4ej:       [2370, '2,370 km/h · Mach 2.2',  8, 1.10, 'rapid',  639, 4, 'aim9l', 60, 29, 32, 13, 21, true, 0.47],
-  f4f:        [2370, '2,370 km/h · Mach 2.2',  8, 1.15, 'rapid',  639, 4, 'aim9l', 60, 28, 36, 13, 20, true, 0.48],
+  f4:         [2370, '2,370 km/h · Mach 2.23', 8, 1.06, 'vulcan', 639, 4, 'aim9e', 55, 32, 24, 14, 24, true, 0.46],
+  f4ej:       [2370, '2,370 km/h · Mach 2.2',  8, 1.10, 'vulcan', 639, 4, 'aim9l', 60, 29, 32, 13, 21, true, 0.47],
+  f4f:        [2370, '2,370 km/h · Mach 2.2',  8, 1.15, 'vulcan', 639, 4, 'aim9l', 60, 28, 36, 13, 20, true, 0.48],
   mig23:      [2499, '2,499 km/h · Mach 2.35', 7, 1.12, 'cannon', 200, 4, 'r3s',   60, 30, 24, 13, 24, true, 0.49],
   mig21:      [2175, '2,175 km/h · Mach 2.05', 6, 1.06, 'cannon', 200, 4, 'r3s',   45, 32, 16, 12, 25, true, 0.48],
   f1:         [1700, '1,700 km/h · Mach 1.6',  6, 1.30, 'rapid',  750, 4, 'aim9e', 55, 28, 24, 13, 22, true, 0.42],
@@ -7288,8 +7284,11 @@ function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null
   const foxhound = assetId === 'mig31';
   const mig15 = assetId === 'mig15';
   const spirit = assetId === 'b2';
+  const bear = assetId === 'tu95';
+  const frogfoot = assetId === 'su25';
   if (foxhound) meta = {...meta, nozzles:[[-.478,-.714,-7.48,.407],[.48,-.714,-7.48,.407]]};
   if (mig15) meta = {...meta, nozzles:[[0,-1.238,-4.68,.38]]};
+  if (frogfoot) meta = {...meta, nozzles:[[-0.78,-0.14,-4.352,0.32],[0.78,-0.14,-4.352,0.32]]};
   const scale = 2.16 * (airframeDimensions[id]?.[0] ?? 17) / (15 * base.flightScale);
   const eagle = assetId === 'f15';
   const f35 = assetId === 'f35j';
@@ -7303,6 +7302,7 @@ function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null
   const uv = vertices.map(([x,y,z], index) => {
     if (meta?.finUV?.[index]) return meta.finUV[index];
     if (spirit) return [x * 4.2, -z * 8];
+    if (bear) return [x * 6.5, -z * 6.5];
     if (eagle && Math.abs(x) > 1 && Math.abs(x) < 1.6 && z < -4 && y > -.3)
       return [(6.7 - (z + 6)) * 8, (6 - y) * 8];
     if (phantom && Math.abs(x) < .16 && z < -4 && y > .18)
@@ -7400,8 +7400,9 @@ function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null
     const lx = useSmooth ? sx : fnx, ly = useSmooth ? sy : fny, lz = useSmooth ? sz : fnz;
     const smoothShade = Math.max(66, Math.min(168, Math.round(112 + 48 * (lx * 0.32 + ly * 0.86 + lz * 0.40))));
     const finalShade = shade < 0 ? -smoothShade : smoothShade;
-    const wingRootX = (base.prop || assetId === 'me163' || assetId === 'f9f5') ? 1.15 : 1.55;
-    const wing = (Math.abs(x) > wingRootX && z > -4.5 && z < 3.2) ? (x < 0 ? 'leftWing' : 'rightWing') : null;
+    const wingRootX = spirit ? 4.6 : (base.prop || assetId === 'me163' || assetId === 'f9f5') ? 1.15 : 1.55;
+    const wing = (spirit ? Math.abs(x) > wingRootX : (Math.abs(x) > wingRootX && z > -4.5 && z < 3.2))
+      ? (x < 0 ? 'leftWing' : 'rightWing') : null;
     // The Phantom has overlapping interior, window and outer shell surfaces.
     // Follow the sloping sill across all three so the nearest face is glass.
     const sill = .025 - .094*(z-2.1) - .19*Math.max(0,z-4.1);
@@ -7425,13 +7426,16 @@ function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null
     const foxhoundEngine = foxhound && z < -6.19 && Math.hypot(Math.abs(x)-.48,y+.714)<.59;
     const blackPipe = mig15 && z < -4.23 && Math.hypot(x,y+1.238)<.405;
     const spiritCavity = spirit && shade >= 0 && shade <= 24;
+    const frogCavity = frogfoot && shade >= 0 && shade <= 22;
+    const bearDark = bear && shade >= 0 && shade <= 36;
     if (foxhound || mig15 || spirit) nozzleZone = 0;
     const nozzle = nozzleZone > 0 || intake;
     const store = station?.[a] ?? -1;
     const f35Weapon = (assetId === 'f35j' && Math.abs(x) > 1.05 && y < -0.62 && z > -3.4 && z < 1.2)
       || (assetId === 'mig31' && Math.abs(x) > 1.35 && y < -0.65 && z > -2.5 && z < 1.8);
-    const detail = blackPipe || foxhoundEngine || spiritCavity ? 'exhaust' :
-      (store >= 0 || f35Weapon) ? 'missile' : glass ? 'glass' : nozzle ? 'metal' : 'skin';
+    const bearGlass = bear && glass;
+    const detail = blackPipe || foxhoundEngine || spiritCavity || frogCavity || bearDark ? 'exhaust' :
+      bearGlass ? 'metal' : (store >= 0 || f35Weapon) ? 'missile' : glass ? 'glass' : nozzle ? 'metal' : 'skin';
     let missileHex = '#e6eae9';
     if (store >= 0) {
       const mLen = store < 4 ? 2.93 : 2.4;
@@ -7447,8 +7451,8 @@ function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null
     const bow = phantom && (Math.abs(z-3.13)<.09 || Math.abs(z-4.16)<.055);
     const windowColor = spirit ? '#161e26' : bow ? '#252a2a' : Math.abs(x+.11)<.07 ? '#c7cec9' : '#65716e';
     const bakedHex = hasBakedColors && colorIdx != null ? variantPalette[colorIdx] : '#ffffff';
-    const nozzleHex = intake ? '#111b23' : nozzleZone === 2 ? '#363b42' : '#6d6963';
-    const engineColor = blackPipe ? '#000000' : spirit ? (shade <= 16 ? '#0a0d11' : '#3a352e') : z < -6.86 ? '#191b1e' : '#43464a';
+    const nozzleHex = bearGlass ? '#182632' : intake ? '#111b23' : nozzleZone === 2 ? '#363b42' : '#6d6963';
+    const engineColor = blackPipe ? '#000000' : spirit ? (shade <= 16 ? '#0a0d11' : '#3a352e') : frogCavity ? '#14171a' : bearDark ? '#262c32' : z < -6.86 ? '#191b1e' : '#43464a';
     faceColors.push(detail === 'exhaust' ? engineColor : glass ? ((eagle || f35) ? '#ffffff' : windowColor) : nozzle ? nozzleHex : (store >= 0 || f35Weapon) ? missileHex : bakedHex);
     return [[a,b,c], finalShade, wing, detail, true, null, store];
   });
@@ -7503,7 +7507,7 @@ function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null
       autoWingStores(skin, local, pylons);
     }
     const importedGunMap = {
-      mig15:   [[-0.22, -1.72, 6.25], [0.22, -1.72, 6.25], [0.0, -1.80, 6.35]],
+      mig15:   [[-0.68, -1.68, 6.25], [0.68, -1.68, 6.25]],
       f86:     [[-0.88, 0.08, 5.85], [0.88, 0.08, 5.85], [-0.88, -0.12, 5.30], [0.88, -0.12, 5.30], [-0.88, -0.30, 4.75], [0.88, -0.30, 4.75]],
       f86jp:   [[-0.88, 0.08, 5.85], [0.88, 0.08, 5.85], [-0.88, -0.12, 5.30], [0.88, -0.12, 5.30], [-0.88, -0.30, 4.75], [0.88, -0.30, 4.75]],
       p51:     [[-2.6, -0.35, 1.35], [2.6, -0.35, 1.35], [-3.0, -0.32, 1.25], [3.0, -0.32, 1.25], [-3.4, -0.28, 1.15], [3.4, -0.28, 1.15]],
@@ -7524,13 +7528,91 @@ function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null
     if (importedGunMap[assetId]) {
       skin.muzzles = importedGunMap[assetId].map(local);
     }
-    if (meta?.propPoint && base.prop) {
+    if ((meta?.propPoints?.length || meta?.propPoint) && base.prop) {
       skin.prop = true;
-      skin.propPoint = local(meta.propPoint);
-      skin.propPoints = [skin.propPoint];
-      skin.propRadius = (meta.propRadius ?? 1.8) * scale;
+      const rawHubs = meta.propPoints?.length ? meta.propPoints : [meta.propPoint];
+      // Place Tu-95 NK-12 propeller hubs cleanly just ahead of each spinner tip so blades never clip the nacelle
+      const cleanHubs = bear
+        ? rawHubs.map(([hx, hy, hz]) => [hx, hy, hz + 0.08])
+        : rawHubs;
+      skin.propPoints = cleanHubs.map(local);
+      skin.propPoint = skin.propPoints[0];
+      skin.propRadius = (bear ? 1.38 : (meta.propRadius ?? 1.8)) * scale;
       skin.propBlades = meta.propBlades ?? base.propBlades ?? 4;
     }
+  }
+  // Pre-index animated control surfaces (canards, trailing-edge flaps/ailerons, rudders, elevators) for EVERY imported 3D plane!
+  {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const [x, y, z] of vertices) {
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    }
+    const halfSpan = Math.max(Math.abs(minX), Math.abs(maxX)) || 1;
+    const lenZ = (maxZ - minZ) || 1;
+    // Measure local wing trailing-edge Z across span bins so flaps/ailerons track swept & delta wings accurately
+    const bins = 24;
+    const binMinZ = new Float32Array(bins).fill(Infinity);
+    const binMaxZ = new Float32Array(bins).fill(-Infinity);
+    const wingYBand = minY + (maxY - minY) * 0.58;
+    for (const [x, y, z] of vertices) {
+      const ax = Math.abs(x);
+      if (ax < halfSpan * 0.22 || y > wingYBand) continue;
+      if (z < minZ + lenZ * 0.22 && !spirit) continue; // exclude separate horizontal tailplane
+      const b = Math.min(bins - 1, Math.floor((ax / halfSpan) * bins));
+      if (z < binMinZ[b]) binMinZ[b] = z;
+      if (z > binMaxZ[b]) binMaxZ[b] = z;
+    }
+    const hasCanards = Boolean(base.profile?.canards) || assetId === 'rafale' || assetId === 'typhoon' || assetId === 'gripen' || assetId === 'j20' || assetId === 'viggen';
+    const canardZ0 = assetId === 'typhoon' ? maxZ * 0.30 : assetId === 'j20' ? maxZ * 0.14 : maxZ * 0.12;
+    const canardZ1 = assetId === 'typhoon' ? maxZ * 0.68 : assetId === 'j20' ? maxZ * 0.48 : maxZ * 0.52;
+    const canardPivotZ = (canardZ0 + canardZ1) * 0.52;
+    const finMinY = minY + (maxY - minY) * 0.56;
+    const finTrailZ = minZ + lenZ * 0.11;
+    const tailMaxZ = minZ + lenZ * 0.18;
+    const ctrlVerts = [];
+    for (let i = 0; i < vertices.length; i++) {
+      const [x, y, z] = vertices[i];
+      const ax = Math.abs(x);
+      const side = x < 0 ? -1 : 1;
+      // 1. Forward Canards (Rafale, Typhoon, Gripen, J-20, Viggen, etc.)
+      if (hasCanards && ax > halfSpan * 0.14 && ax < halfSpan * 0.46 && z >= canardZ0 && z <= canardZ1 && y < finMinY) {
+        const w = clamp((ax - halfSpan * 0.14) / (halfSpan * 0.14), 0.25, 1);
+        ctrlVerts.push({ i, t: 1, side, w, dz: (z - canardPivotZ) * scale });
+        continue;
+      }
+      // 2. Vertical Rudder(s): strictly the very rear hinged trailing edge (never bend the solid vertical stabilizer fin!)
+      if (!spirit && y > finMinY && y < minY + (maxY - minY) * 0.86 && z < minZ + lenZ * 0.055) {
+        const w = clamp((minZ + lenZ * 0.055 - z) / (lenZ * 0.045), 0, 1);
+        if (w > 0.15) {
+          ctrlVerts.push({ i, t: 3, side, w: w * 0.075 * scale, dz: 0 });
+          continue;
+        }
+      }
+      // 3. Rear Horizontal Stabilators / Elevators
+      if (!spirit && z < tailMaxZ && ax > halfSpan * 0.12 && ax < halfSpan * 0.52 && y < finMinY) {
+        const w = clamp((tailMaxZ - z) / (lenZ * 0.13), 0, 1) * clamp((ax - halfSpan * 0.12) / (halfSpan * 0.12), 0.2, 1);
+        if (w > 0.08) {
+          ctrlVerts.push({ i, t: 4, side, w: w * 0.38 * scale, dz: 0 });
+          continue;
+        }
+      }
+      // 4. Main Wing Trailing-Edge Flaps (inboard) & Ailerons (outboard)
+      if (ax > halfSpan * 0.22 && y <= wingYBand) {
+        const b = Math.min(bins - 1, Math.floor((ax / halfSpan) * bins));
+        const teZ = binMinZ[b];
+        const chord = Math.max(0.6, binMaxZ[b] - teZ);
+        if (Number.isFinite(teZ) && z <= teZ + Math.min(0.85, chord * 0.32)) {
+          const w = clamp(1 - (z - teZ) / Math.min(0.85, chord * 0.32), 0, 1);
+          if (w > 0.08) {
+            const outboard = ax > halfSpan * 0.56 ? 1 : 0;
+            ctrlVerts.push({ i, t: outboard ? 5 : 2, side, w: w * 0.44 * scale, dz: 0 });
+          }
+        }
+      }
+    }
+    skin.ctrlVerts = ctrlVerts;
   }
   if (mig15) {
     // Recess a black disk just behind the open tailpipe lip.
@@ -7580,7 +7662,7 @@ function displayModel(base) {
   } else if (typeof document !== 'undefined' && !loadingFlightMeshes.has(assetId)) {
     loadingFlightMeshes.add(assetId);
     const script = document.createElement('script');
-    script.src = `assets/models/flight/${assetId}.js?v=34`;
+    script.src = `assets/models/flight/${assetId}.js?v=35`;
     script.async = true;
     document.head.appendChild(script);
   }
@@ -7616,7 +7698,7 @@ function drawMesh(model, vertices, surface = ctx, actor = null, paint = null, ca
       if (closed && (q.x - p.x) * (r.y - p.y) <= (q.y - p.y) * (r.x - p.x)) return;
       const useSharkSide = detailType === 'skin' && !useBaked && model.noseCheek?.[index]
         && (model.assetId === 'a10' || paint?.stickers?.includes('shark') || paint?.sticker === 'shark');
-      const mat = detailType === 'exhaust' ? -3 : detailType === 'glass' ? (model.assetId === 'f4' ? 1.4 : model.assetId === 'f15' ? 1.25 : model.assetId === 'f35j' ? 1.20 : 1)
+      const mat = detailType === 'exhaust' ? -3 : detailType === 'glass' ? (model.assetId === 'f4' ? 1.4 : model.assetId === 'b2' ? 1.38 : model.assetId === 'j7' ? 1.35 : model.assetId === 'f15' ? 1.25 : model.assetId === 'f35j' ? 1.20 : 1)
         : detailType === 'metal' ? 5 : (detailType === 'skin' && !useBaked) ? -1 : 0;
       const faceColor = (detailType === 'skin' && !useBaked) ? '#ffffff' : model.faceColors[index];
       const faceShade = (detailType === 'missile' || (detailType === 'glass' && model.assetId !== 'f15' && model.assetId !== 'f35j')) ? 1 : .53 + Math.abs(tint)/300;
@@ -7668,7 +7750,7 @@ function drawMesh(model, vertices, surface = ctx, actor = null, paint = null, ca
       else if (pc.body) partHex = pc.body;
     }
     const color = metal ? model.faceColors[index] : partHex ?? model.panelPaint?.[index] ?? (isSticker ? customHex : useTrim ? paint.accent : (liveryPalettes[paint?.preset]?.[tint] ?? model.faceColors[index]));
-    const mat = isSticker ? 0 : metal || tint === 4 ? 5 : (tint === 3 || tint === 5) ? 1 : 0;
+    const mat = isSticker ? 0 : metal || tint === 4 ? 5 : (tint === 3 || tint === 5) ? (model.id === 'j5' ? 1.35 : 1) : 0;
     faces.push({ points, raw, color, mat, bias: detailType === 'gunport' ? 0.28 : isSticker ? 0.22 : 0, depth: raw.reduce((sum, point) => sum + point.depth, 0) / raw.length, index });
   });
   const markings = [];
@@ -8037,7 +8119,7 @@ function engineExhaust(modelPoint, skin, actor) {
       const a=i*Math.PI/12, u=Math.cos(a), v=Math.sin(a);
       return at(u * rimScale, v * rimScale, .015, u, v);
     });
-    if (skin.assetId !== 'mig15' && skin.assetId !== 'b2' && (skin.assetId !== 'mig31' || burning)) {
+    if (skin.assetId !== 'mig15' && skin.assetId !== 'b2' && skin.assetId !== 'f9f5' && (skin.assetId !== 'mig31' || burning)) {
       emit(rim, burning ? '#ffbe4d' : '#c86424', burning ? .98 : .18 + .52 * power * power, 11);
     }
     if (!burning) {
@@ -8115,10 +8197,73 @@ function heatExhaust(modelPoint, model, actor) {
   }
 }
 
+const gearFitCache = new WeakMap();
+function getGearFit(skin, model) {
+  const cached = gearFitCache.get(skin);
+  if (cached) return cached;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const [x, , z] of skin.mesh) {
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+  }
+  const halfSpan = Math.max(Math.abs(minX), Math.abs(maxX)) || 30;
+  const noseLen = Math.max(12, maxZ);
+  const tailLen = Math.max(12, -minZ);
+  const g = model.gear;
+  const rootFrac = g.rootFrac ?? 0.76;
+  const nx = g.nose?.[0] ?? 0;
+  let nz = g.nose?.[2] ?? 24;
+  let mx = g.mainX ?? 13;
+  let mz = g.mainZ ?? -8;
+  if (g.taildragger) {
+    nz = clamp(nz, -tailLen * 0.88, -tailLen * 0.55);
+    mz = clamp(mz, noseLen * 0.08, noseLen * 0.34);
+  } else {
+    nz = clamp(nz, noseLen * 0.34, noseLen * 0.72);
+    mz = clamp(mz, -tailLen * 0.28, noseLen * 0.10);
+  }
+  mx = clamp(mx, halfSpan * 0.14, halfSpan * 0.36);
+  const sampleBelly = (tx, tz, fallback) => {
+    const rad = Math.max(4.5, halfSpan * 0.16);
+    const ys = [];
+    for (const [x, y, z] of skin.mesh) {
+      if (Math.hypot(x - tx, z - tz) <= rad) ys.push(y);
+    }
+    if (ys.length < 3) return { attach: fallback + 0.8, door: fallback };
+    ys.sort((a, b) => a - b);
+    const low = ys[Math.floor(ys.length * 0.12)];
+    const high = ys[Math.floor(ys.length * 0.88)];
+    const attach = Math.min(high - 0.5, low + Math.max(0.65, (high - low) * 0.22));
+    return { attach, door: low + 0.12 };
+  };
+  const noseSample = sampleBelly(nx, nz, 1.0);
+  const mainSample = sampleBelly(mx * rootFrac, mz, 1.2);
+  const id = skin.id ?? model.id;
+  const isHeavyBogie = id === 'tu95' || id === 'b2';
+  const isDualNose = isHeavyBogie || id === 'f14' || id === 'fa18' || id === 'su27' || id === 'j15' || id === 'j16'
+    || id === 'mig31' || id === 'su57' || id === 'f4' || id === 'f4ej' || id === 'f4f' || id === 'tornado' || id === 'canberra';
+  const isHarrierGear = id === 'harrier' || id === 'baeharrier';
+  const fit = {
+    nx, nz, mx, mz, rootFrac, halfSpan,
+    noseAttachY: noseSample.attach,
+    noseDoorY: noseSample.door,
+    mainAttachY: mainSample.attach,
+    mainDoorY: mainSample.door,
+    outriggerX: halfSpan * 0.82,
+    outriggerZ: mz - 6,
+    outriggerY: isHarrierGear ? sampleBelly(halfSpan * 0.82, mz - 6, 2.2).attach : 2.0,
+    isHeavyBogie, isDualNose, isHarrierGear,
+  };
+  gearFitCache.set(skin, fit);
+  return fit;
+}
+
 function drawGear(actor, modelPoint, model, surface = ctx, projectFn = project, cameraSpace = true) {
   if (model.gear?.noGear && (cameraSpace || !model.gear?.dollyWheels)) return;
   const deploy = actor.gearDeploy ?? 0;
   if (deploy < 0.03) return;
+  const skin = displayModel(model);
+  const fit = getGearFit(skin, model);
   // Realistic mechanical sequencing: bay doors open first, then full-size struts & wheels pivot rigidly out (never shrinking!)
   const doorOpen = clamp(deploy * 2.2, 0, 1);
   const doorSmooth = doorOpen * doorOpen * (3 - 2 * doorOpen);
@@ -8208,14 +8353,12 @@ function drawGear(actor, modelPoint, model, surface = ctx, projectFn = project, 
     const mx = model.gear.mainX ?? 9.2, mz = model.gear.mainZ ?? 7;
     const wr = model.gear.wheelR ?? 4.4;
     const axleY = -(model.gear.drop ?? 5.0) - wr * 0.45;
-    // Steel dolly axle & A-frame struts cradling the ventral landing skid
     strut([-mx, axleY, mz], [mx, axleY, mz], 0.55, '#3b4146', idXf);
     for (const side of [-1, 1]) {
       strut([side * mx * 0.55, axleY, mz], [side * 1.4, -3.2, mz + 1.5], 0.38, '#4a5157', idXf);
       strut([side * mx * 0.55, axleY, mz], [side * 1.4, -3.2, mz - 1.5], 0.38, '#4a5157', idXf);
       wheel(side * mx, axleY, mz, wr, 1.55, idXf);
     }
-    // Small fixed rear tailwheel under the rear ventral keel
     const [, , tz] = model.gear.nose;
     strut([0, -2.5, tz], [0, -4.8, tz - 0.6], 0.28, '#4a5157', idXf);
     wheel(0, -5.6, tz - 0.7, model.gear.noseWheelR ?? 1.5, 0.5, idXf);
@@ -8224,72 +8367,109 @@ function drawGear(actor, modelPoint, model, surface = ctx, projectFn = project, 
   }
   const baseDrop = Math.max(4.5, (model.gear.drop ?? 11.4) - compress);
   const baseNoseDrop = Math.max(4.5, (model.gear.noseDrop ?? baseDrop) - compress);
-  const midDrop = baseDrop * 0.58;
-  const midNoseDrop = baseNoseDrop * 0.58;
-  const [nx, , nz] = model.gear.nose;
-  const mx = model.gear.mainX, mz = model.gear.mainZ;
+  const { nx, nz, mx, mz, rootFrac, noseAttachY, noseDoorY, mainAttachY, mainDoorY, isHeavyBogie, isDualNose, isHarrierGear } = fit;
+  const midDrop = mainAttachY - (mainAttachY + baseDrop) * 0.58;
+  const midNoseDrop = noseAttachY - (noseAttachY + baseNoseDrop) * 0.58;
   const wheelR = (model.gear.wheelR ?? 3.05) * 0.88;
   const noseWheelR = (model.gear.noseWheelR ?? 2.35) * 0.86;
+  const stScale = clamp(wheelR / 2.75, 0.75, 1.45);
   const skinColor = model.base?.[2] ?? '#5a6368';
 
   if (model.gear.taildragger) {
-    // WWII taildragger: sleek steerable tailwheel that swings backward/upward without shrinking
+    // WWII taildragger: sleek steerable tailwheel anchored directly into the real tail belly
     if (swing > 0.04) {
-      const tailPivot = [nx, 1.0, nz];
+      const tailPivot = [nx, noseAttachY, nz];
       const tailAng = -(1 - swing) * (Math.PI * 0.48);
       const tailXf = p => rotX(p, tailPivot, tailAng);
       const tailDrop = Math.max(2.6, 4.2 - compress * 0.35);
-      strut([nx, 1.0, nz], [nx, -tailDrop, nz - 0.9], 0.28, '#a6aeb3', tailXf);
-      wheel(nx, -tailDrop - noseWheelR * 0.62, nz - 1.0, noseWheelR, 0.38, tailXf);
+      strut([nx, noseAttachY, nz], [nx, -tailDrop, nz - 0.9], 0.26 * stScale, '#a6aeb3', tailXf);
+      wheel(nx, -tailDrop - noseWheelR * 0.62, nz - 1.0, noseWheelR, 0.36 * stScale, tailXf);
     }
   } else {
-    // Tricycle nose landing gear: swings rigidly aft into the nose bay (full-size wheel & sleek oleo strut)
-    const nosePivot = [nx, 0.7, nz];
+    // Tricycle nose landing gear anchored directly into the real forward fuselage belly
+    const nosePivot = [nx, noseAttachY, nz];
     const noseAng = -(1 - swing) * (Math.PI * 0.52);
     const noseXf = p => rotX(p, nosePivot, noseAng);
     if (swing > 0.04) {
-      strut([nx, 0.7, nz], [nx, -midNoseDrop, nz + 0.5], 0.46, '#cfd5d9', noseXf);
-      strut([nx, -midNoseDrop, nz + 0.5], [nx, -baseNoseDrop, nz + 0.8], 0.30, '#e8eef2', noseXf);
-      // Forward drag brace + torque scissor links
-      strut([nx, 0.6, nz - 4.4], [nx, -midNoseDrop * 0.88, nz + 0.45], 0.22, '#7d868c', noseXf);
-      strut([nx, -midNoseDrop, nz + 0.1], [nx, -baseNoseDrop * 0.78, nz - 0.7], 0.16, '#5c6469', noseXf);
-      strut([nx, -baseNoseDrop * 0.78, nz - 0.7], [nx, -baseNoseDrop * 0.96, nz + 0.5], 0.16, '#5c6469', noseXf);
-      // Axle fork + full-size nose tire
-      strut([nx - 0.8, -baseNoseDrop - noseWheelR * 0.55, nz + 0.85], [nx + 0.8, -baseNoseDrop - noseWheelR * 0.55, nz + 0.85], 0.20, '#8a9399', noseXf);
-      wheel(nx, -baseNoseDrop - noseWheelR * 0.55, nz + 0.85, noseWheelR, 0.52, noseXf);
+      strut([nx, noseAttachY, nz], [nx, midNoseDrop, nz + 0.5], 0.44 * stScale, '#cfd5d9', noseXf);
+      strut([nx, midNoseDrop, nz + 0.5], [nx, -baseNoseDrop, nz + 0.8], 0.29 * stScale, '#e8eef2', noseXf);
+      strut([nx, noseAttachY - 0.1, nz - 4.2], [nx, midNoseDrop - 0.8, nz + 0.45], 0.21 * stScale, '#7d868c', noseXf);
+      strut([nx, midNoseDrop, nz + 0.1], [nx, -baseNoseDrop * 0.78, nz - 0.7], 0.15 * stScale, '#5c6469', noseXf);
+      strut([nx, -baseNoseDrop * 0.78, nz - 0.7], [nx, -baseNoseDrop * 0.96, nz + 0.5], 0.15 * stScale, '#5c6469', noseXf);
+      const axleY = -baseNoseDrop - noseWheelR * 0.55;
+      const nwW = 0.48 * stScale;
+      if (isDualNose) {
+        const sep = 0.78 * stScale;
+        strut([nx - sep - 0.35, axleY, nz + 0.85], [nx + sep + 0.35, axleY, nz + 0.85], 0.20 * stScale, '#8a9399', noseXf);
+        wheel(nx - sep, axleY, nz + 0.85, noseWheelR, nwW, noseXf);
+        wheel(nx + sep, axleY, nz + 0.85, noseWheelR, nwW, noseXf);
+      } else {
+        strut([nx - 0.75 * stScale, axleY, nz + 0.85], [nx + 0.75 * stScale, axleY, nz + 0.85], 0.19 * stScale, '#8a9399', noseXf);
+        wheel(nx, axleY, nz + 0.85, noseWheelR, nwW, noseXf);
+      }
     }
-    // Hinged nose gear bay door (swings open smoothly on hinge, never stretches)
     const noseDoorAng = doorSmooth * (Math.PI * 0.48);
-    const ndPivot = [nx + 1.35, 0.4, nz];
+    const ndPivot = [nx + 1.35 * stScale, noseDoorY, nz];
     const ndPts = [
-      [nx + 1.35, 0.4, nz + 2.8],
-      [nx + 1.35, 0.4, nz - 4.4],
-      [nx + 1.35 - 2.6, 0.4, nz - 4.4],
-      [nx + 1.35 - 2.6, 0.4, nz + 2.8],
+      [nx + 1.35 * stScale, noseDoorY, nz + 2.6 * stScale],
+      [nx + 1.35 * stScale, noseDoorY, nz - 4.2 * stScale],
+      [nx - 1.25 * stScale, noseDoorY, nz - 4.2 * stScale],
+      [nx - 1.25 * stScale, noseDoorY, nz + 2.6 * stScale],
     ].map(p => rotZ(p, ndPivot, noseDoorAng));
     pushFace(ndPts, skinColor, 0, 0);
   }
 
-  // Main landing gear (left & right): rigid inward-folding oleo struts, drag braces, torque links & slim realistic tires
+  // Harrier iconic bicycle center main gear + wingtip outrigger struts
+  if (isHarrierGear) {
+    const cPivot = [0, mainAttachY, mz];
+    const cXf = p => rotX(p, cPivot, (1 - swing) * (Math.PI * 0.52));
+    if (swing > 0.04) {
+      strut([0, mainAttachY, mz], [0, midDrop, mz], 0.56 * stScale, '#cfd5d9', cXf);
+      strut([0, midDrop, mz], [0, -baseDrop, mz], 0.40 * stScale, '#e8eef2', cXf);
+      const axleY = -baseDrop - wheelR * 0.52;
+      strut([-1.35, axleY, mz], [1.35, axleY, mz], 0.24 * stScale, '#8a9399', cXf);
+      wheel(-0.95, axleY, mz, wheelR, 0.65 * stScale, cXf);
+      wheel(0.95, axleY, mz, wheelR, 0.65 * stScale, cXf);
+      // Outrigger wingtip struts
+      for (const side of [-1, 1]) {
+        const ox = side * fit.outriggerX, oz = fit.outriggerZ, oy = fit.outriggerY;
+        const oXf = p => rotX(p, [ox, oy, oz], (1 - swing) * (Math.PI * 0.52));
+        strut([ox, oy, oz], [ox, -baseDrop - 0.3, oz], 0.30 * stScale, '#bfc6cc', oXf);
+        wheel(ox, -baseDrop - noseWheelR * 0.48, oz, noseWheelR * 0.78, 0.38 * stScale, oXf);
+      }
+    }
+    drawFaces(faces, surface);
+    return;
+  }
+
+  // Main landing gear (left & right): anchored directly into real wing/fuselage underside
   for (const side of [-1, 1]) {
     const gx = side * mx;
-    const rootFrac = model.gear.rootFrac ?? 0.76, rootY = model.gear.rootY ?? 1.0;
-    const pivot = [gx * rootFrac, rootY, mz];
+    const pivot = [gx * rootFrac, mainAttachY, mz];
     const foldAng = side * (1 - swing) * (Math.PI * 0.53);
     const mainXf = p => rotZ(p, pivot, foldAng);
     if (swing > 0.04) {
-      strut([gx * rootFrac, rootY, mz], [gx * 0.94, -midDrop, mz], 0.54, '#cfd5d9', mainXf);
-      strut([gx * 0.94, -midDrop, mz], [gx, -baseDrop, mz], 0.36, '#e8eef2', mainXf);
-      // Angled retraction actuator / side brace & torque links
-      strut([gx * rootFrac * 0.63, rootY, mz + 3.8], [gx * 0.92, -midDrop * 0.92, mz], 0.25, '#7d868c', mainXf);
-      strut([gx * 0.95, -midDrop, mz - 0.35], [gx, -baseDrop * 0.78, mz - 1.25], 0.17, '#5c6469', mainXf);
-      strut([gx, -baseDrop * 0.78, mz - 1.25], [gx, -baseDrop * 0.96, mz - 0.2], 0.17, '#5c6469', mainXf);
-      // Short axle stub + full-size main wheel
-      strut([gx, -baseDrop - wheelR * 0.52, mz], [gx + side * 0.85, -baseDrop - wheelR * 0.52, mz], 0.24, '#8a9399', mainXf);
-      wheel(gx + side * 0.65, -baseDrop - wheelR * 0.52, mz, wheelR, 0.72, mainXf);
+      strut([gx * rootFrac, mainAttachY, mz], [gx * 0.94, midDrop, mz], 0.52 * stScale, '#cfd5d9', mainXf);
+      strut([gx * 0.94, midDrop, mz], [gx, -baseDrop, mz], 0.35 * stScale, '#e8eef2', mainXf);
+      strut([gx * rootFrac * 0.63, mainAttachY, mz + 3.8], [gx * 0.92, midDrop - 0.7, mz], 0.24 * stScale, '#7d868c', mainXf);
+      strut([gx * 0.95, midDrop, mz - 0.35], [gx, -baseDrop * 0.78, mz - 1.25], 0.16 * stScale, '#5c6469', mainXf);
+      strut([gx, -baseDrop * 0.78, mz - 1.25], [gx, -baseDrop * 0.96, mz - 0.2], 0.16 * stScale, '#5c6469', mainXf);
+      const axleY = -baseDrop - wheelR * 0.52;
+      if (isHeavyBogie) {
+        // 4-wheel heavy bomber bogie truck (Tu-95 Bear / B-2 Spirit)
+        const bogieZ = wheelR * 1.15;
+        strut([gx, axleY, mz - bogieZ], [gx, axleY, mz + bogieZ], 0.28 * stScale, '#7d868c', mainXf);
+        for (const bz of [-bogieZ, bogieZ]) {
+          strut([gx - 1.15 * stScale, axleY, mz + bz], [gx + 1.15 * stScale, axleY, mz + bz], 0.22 * stScale, '#8a9399', mainXf);
+          wheel(gx - 0.92 * stScale, axleY, mz + bz, wheelR * 0.92, 0.58 * stScale, mainXf);
+          wheel(gx + 0.92 * stScale, axleY, mz + bz, wheelR * 0.92, 0.58 * stScale, mainXf);
+        }
+      } else {
+        strut([gx, axleY, mz], [gx + side * 0.85 * stScale, axleY, mz], 0.23 * stScale, '#8a9399', mainXf);
+        wheel(gx + side * 0.65 * stScale, axleY, mz, wheelR, 0.68 * stScale, mainXf);
+      }
     }
-    // Hinged main gear bay door
-    const doorX = gx * (rootFrac - 0.02), doorY = rootY - 0.15;
+    const doorX = gx * (rootFrac - 0.02), doorY = mainDoorY;
     const doorPivot = [doorX, doorY, mz];
     const doorAng = -side * doorSmooth * (Math.PI * 0.48);
     const dPts = [
@@ -8332,8 +8512,10 @@ function drawPropeller(actor, modelPoint, model) {
   const radius = model.propRadius;
   const blades = model.propBlades ?? 3;
   const faces = [];
-  for (const [px, py, pz] of hubs) {
-    const dir = px < 0 ? -1 : 1;
+  const bw = Math.min(1.15, radius * 0.13);
+  for (let hi = 0; hi < hubs.length; hi++) {
+    const [px, py, pz] = hubs[hi];
+    const dir = (hi % 2 ? -1 : 1) * (px < 0 ? -1 : 1);
     const disc = Array.from({ length: 12 }, (_, i) => {
       const a = i * Math.PI * 2 / 12;
       return modelPoint([px + Math.cos(a) * radius, py + Math.sin(a) * radius, pz]);
@@ -8343,7 +8525,7 @@ function drawPropeller(actor, modelPoint, model) {
     for (let b = 0; b < blades; b++) {
       const a = spin * dir + b * Math.PI * 2 / blades;
       const ca = Math.cos(a), sa = Math.sin(a);
-      const nx = -sa * 1.15, ny = ca * 1.15;
+      const nx = -sa * bw, ny = ca * bw;
       const pts = [
         [px + nx * 0.5, py + ny * 0.5, pz],
         [px - nx * 0.5, py - ny * 0.5, pz],
@@ -8542,8 +8724,41 @@ function jet(actor, camera, model) {
   const paint = actor === player ? liveries[selectedJet] : null;
   const skin = displayModel(model);
   const integrated = !model.prop && skin.nozzles?.length && (skin.imported || (actor.wep && actor.stats.hasAfterburner));
-  const points = skin.imported && !broken(actor, 'rudder') ? skin.mesh.map(modelPoint)
-    : skin.mesh.map((vertex, index) => modelPoint(damagedVertex(actor, vertex, skin.imported ? -1 : index, skin)));
+  const animImported = skin.imported && skin.ctrlVerts?.length;
+  let points;
+  if (skin.imported && !broken(actor, 'rudder')) {
+    if (animImported) {
+      const cYaw = actor === player ? (actor.ctrlYaw ?? 0) : clamp(actor.bank ?? 0, -1, 1) * 0.5;
+      const cPitch = actor === player ? (actor.ctrlPitch ?? 0) : clamp(actor.pitch ?? 0, -0.6, 0.6);
+      const cRoll = actor === player ? (actor.ctrlRoll ?? 0) : clamp(actor.bank ?? 0, -1, 1);
+      const dynFlap = !broken(actor, 'flaps') ? clamp((actor.flapDeploy ?? 0) + Math.max(0, cPitch) * 0.28, 0, 1.05) : 0;
+      const rollCmd = clamp(cRoll + cYaw * 0.45, -1, 1);
+      const hasMotion = dynFlap > 0.015 || Math.abs(cYaw) > 0.02 || Math.abs(cPitch) > 0.02 || Math.abs(rollCmd) > 0.02;
+      points = skin.mesh.map(modelPoint);
+      if (hasMotion) {
+        for (const cv of skin.ctrlVerts) {
+          let [vx, vy, vz] = skin.mesh[cv.i];
+          if (cv.t === 1) {
+            vy += cv.dz * (cPitch * 0.46 + cv.side * rollCmd * 0.20) * cv.w;
+          } else if (cv.t === 2 && dynFlap > 0.015) {
+            vy -= dynFlap * cv.w * 1.15;
+            vz += dynFlap * cv.w * 0.22;
+          } else if (cv.t === 5) {
+            vy += (-cv.side * rollCmd * 0.85 - dynFlap * 0.35) * cv.w;
+          } else if (cv.t === 3 && Math.abs(cYaw) > 0.02) {
+            vx += cYaw * cv.w * 1.25;
+          } else if (cv.t === 4) {
+            vy += (cPitch * 0.95 - cv.side * rollCmd * 0.35) * cv.w;
+          }
+          points[cv.i] = modelPoint([vx, vy, vz]);
+        }
+      }
+    } else {
+      points = skin.mesh.map(modelPoint);
+    }
+  } else {
+    points = skin.mesh.map((vertex, index) => modelPoint(damagedVertex(actor, vertex, skin.imported ? -1 : index, skin)));
+  }
   const forward = heading(actor.yaw, actor.pitch);
   const rearView = (camera.x - actor.x) * forward.x + (camera.y - actor.y) * forward.y + (camera.z - actor.z) * forward.z < 0;
   const propModel = skin.propPoint ? skin : model;
@@ -8609,6 +8824,7 @@ function drawHangar(dt) {
   preview.beginPath(); preview.ellipse(w / 2, h * 0.74, 140 * scaleUI, Math.max(8, 25 * Math.abs(Math.sin(hangarPitch)) * 2.2) * scaleUI, 0, 0, Math.PI * 2); preview.stroke();
   const sin = Math.sin(previewAngle), cos = Math.cos(previewAngle);
   const sp = Math.sin(hangarPitch), cp = Math.cos(hangarPitch);
+  const planeHangarBoost = (previewJet === 'mig21' || previewJet === 'j7') ? 1.38 : 1;
   const projectHangarPt = ([x, y, z]) => {
     const rx = x * cos + z * sin;
     const rz0 = z * cos - x * sin;
@@ -8616,7 +8832,7 @@ function drawHangar(dt) {
     const ry = y * cp + rz0 * sp;
     const rz = rz0 * cp - y * sp;
     const depth = 260 + rz;
-    const zoom = (525 * scaleUI * hangarZoom) / Math.max(40, depth);
+    const zoom = (525 * scaleUI * hangarZoom * planeHangarBoost) / Math.max(40, depth);
     return { x: w / 2 + rx * zoom, y: h * 0.51 - ry * zoom, depth };
   };
   const vertices = skin.mesh.map(projectHangarPt);
@@ -8628,8 +8844,10 @@ function drawHangar(dt) {
     const r = pm.propRadius;
     const spin = previewAngle * 9;
     const blades = pm.propBlades ?? 3;
-    for (const [px, py, pz] of hubs) {
-      const dir = px < 0 ? -1 : 1;
+    const bw = Math.min(1.1, r * 0.13);
+    for (let hi = 0; hi < hubs.length; hi++) {
+      const [px, py, pz] = hubs[hi];
+      const dir = (hi % 2 ? -1 : 1) * (px < 0 ? -1 : 1);
       const disc = Array.from({ length: 16 }, (_, i) => {
         const a = i * Math.PI * 2 / 16;
         return projectH([px + Math.cos(a) * r, py + Math.sin(a) * r, pz]);
@@ -8638,7 +8856,7 @@ function drawHangar(dt) {
       for (let b = 0; b < blades; b++) {
         const a = spin * dir + b * Math.PI * 2 / blades;
         const ca = Math.cos(a), sa = Math.sin(a);
-        const nx = -sa * 1.1, ny = ca * 1.1;
+        const nx = -sa * bw, ny = ca * bw;
         polygon([
           projectH([px + nx * 0.5, py + ny * 0.5, pz]),
           projectH([px - nx * 0.5, py - ny * 0.5, pz]),
@@ -8835,12 +9053,14 @@ function drawMenuHangar(dt) {
     const r = menuPropModel.propRadius;
     const spin = menuHangarTime * 2.2;
     const blades = menuPropModel.propBlades ?? 3;
-    for (const [px, py, pz] of menuHubs) {
-      const dir = px < 0 ? -1 : 1;
+    const bw = Math.min(1.1, r * 0.13);
+    for (let hi = 0; hi < menuHubs.length; hi++) {
+      const [px, py, pz] = menuHubs[hi];
+      const dir = (hi % 2 ? -1 : 1) * (px < 0 ? -1 : 1);
       for (let b = 0; b < blades; b++) {
         const a = spin * dir + b * Math.PI * 2 / blades;
         const ca = Math.cos(a), sa = Math.sin(a);
-        const nx = -sa * 1.1, ny = ca * 1.1;
+        const nx = -sa * bw, ny = ca * bw;
         polygon([
           projectMenu([px + nx * 0.5, py + ny * 0.5, pz]),
           projectMenu([px - nx * 0.5, py - ny * 0.5, pz]),

@@ -35,6 +35,8 @@
     const typhoon = id === 'typhoon' || id === 'typhoonuk';
     const mig31 = id === 'mig31';
     const spirit = id === 'b2';
+    const bear = id === 'tu95';
+    const frogfoot = id === 'su25';
     const fulcrum = id === 'mig29' || id === 'mig29g';
     const fishbed = id === 'j7' || id === 'mig21';
     const [base, light, dark] = palette ?? (eagleJP
@@ -491,6 +493,52 @@
         c.restore();
       }
     }
+    if (bear && !palette) {
+      // Tupolev Tu-95 Bear: bright weathered polished silver-aluminum airframe, dark radome chin,
+      // engine cowling shadow bands, and crisp Soviet red stars on the swept outer wings.
+      rect('#c6cfd7', -8, -8, 16, 16);
+      rect('#dce3e988', -0.75, -7.2, 1.5, 14.0); // Polished dorsal fuselage gleam
+      rect('#2c333a', -0.65, -7.8, 1.3, 1.25); // Dark nose radar chin
+      for (const side of [-1, 1]) {
+        c.save(); c.scale(side, 1);
+        rect('#aeb7c077', 0.9, -2.5, 4.8, 3.6);
+        rect('#7d879088', 1.2, 0.2, 5.2, 0.45); // Flap / spoiler hinge shadow
+        // Dark metallic NK-12 nacelle cowling bands
+        rect('#3f464e99', 1.55, -3.55, 0.55, 0.85);
+        rect('#3f464e99', 3.25, -2.05, 0.50, 0.80);
+        // Red star on outer swept wing
+        path('#b82420', Array.from({length: 10}, (_, i) => {
+          const a = i * Math.PI / 5, r = i % 2 ? 0.16 : 0.42;
+          return [5.45 + Math.sin(a) * r, 2.05 - Math.cos(a) * r];
+        }));
+        c.restore();
+      }
+    }
+    if (frogfoot && !palette) {
+      // Sukhoi Su-25 Frogfoot: multi-tone Soviet olive-green, warm sand-tan & dark earth-brown camouflage,
+      // tactical red bort "25" on nose cheeks, and red stars on wings.
+      rect('#63704d', -8, -8, 16, 16);
+      // Warm sand-ochre & dark earth-brown irregular camo blotches (matching reference photos)
+      path('#a98c58', [[-2.4, -5.8], [0.8, -5.2], [1.9, -3.2], [-0.4, -2.1], [-2.8, -3.5]]);
+      path('#4a4332', [[-1.6, -2.4], [2.6, -1.8], [3.2, 0.8], [0.2, 1.6], [-2.2, 0.2]]);
+      path('#a98c58', [[-5.6, -1.2], [-2.2, -1.8], [-1.5, 0.9], [-4.8, 1.7]]);
+      path('#a98c58', [[2.0, -0.6], [5.8, -0.2], [5.4, 2.1], [1.8, 1.4]]);
+      path('#4a4332', [[-6.2, 0.4], [-3.4, 0.1], [-3.0, 2.2], [-5.9, 2.4]]);
+      path('#4a4332', [[3.1, -1.6], [6.2, -0.8], [5.8, 0.9], [2.9, 0.5]]);
+      path('#a98c58', [[-1.8, 2.2], [1.6, 2.6], [2.2, 5.4], [-1.2, 5.8]]);
+      path('#4a4332', [[-2.6, 4.4], [0.4, 4.1], [0.8, 6.8], [-2.2, 6.9]]);
+      for (const side of [-1, 1]) {
+        c.save(); c.scale(side, 1);
+        rect('#2e332866', 0.95, 1.15, 4.8, 0.36); // Flap/aileron crease
+        c.fillStyle = '#c42922'; c.font = 'bold 0.42px sans-serif';
+        c.fillText('25', 0.34, -4.15);
+        path('#b82420', Array.from({length: 10}, (_, i) => {
+          const a = i * Math.PI / 5, r = i % 2 ? 0.16 : 0.40;
+          return [4.25 + Math.sin(a) * r, 0.72 - Math.cos(a) * r];
+        }));
+        c.restore();
+      }
+    }
     if (spirit && !palette) {
       // Northrop Grumman B-2 Spirit stealth bomber: dark gunship charcoal RAM coating,
       // crisp light-gray radar-absorbent tape panel lines, dark split drag rudders, and red dorsal refueling slipway mark.
@@ -560,7 +608,7 @@
       }
     }
     // Multi-tone aircraft panel variation & wing-root/control-surface shadow depth on ALL imported jets (like F-16)
-    if (!palette && !mustang && !panther && !komet && !flanker && !felon && !spirit) {
+    if (!palette && !mustang && !panther && !komet && !flanker && !felon && !spirit && !bear && !frogfoot) {
       rect(dark + '38', -0.95, -4.6, 1.9, 9.2);
       for (const side of [-1, 1]) {
         c.save(); c.scale(side, 1);

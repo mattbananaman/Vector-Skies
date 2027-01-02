@@ -421,11 +421,12 @@
         const isTrack = mat === 10;
         const blended = isShadow || isTrack || mat === -2 || mat === 9 || mat === 11 || mat === 12;
         const fog = blended ? 0 : 1 - (face.alpha ?? 1);
-        const alpha = blended ? (face.alpha ?? 0.42) : isCanopy ? 0.44 : 1;
+        const opaqueCanopy = isCanopy && Math.abs(mat - 1.38) < 0.015;
+        const alpha = blended ? (face.alpha ?? 0.42) : opaqueCanopy ? 1 : isCanopy ? (Math.abs(mat - 1.35) < 0.015 ? 0.84 : 0.44) : 1;
         const r = isShadow ? rgb[0] : rgb[0] * shade * (1 - fog) + 0.65 * fog;
         const g = isShadow ? rgb[1] : rgb[1] * shade * (1 - fog) + 0.71 * fog;
         const b = isShadow ? rgb[2] : rgb[2] * shade * (1 - fog) + 0.71 * fog;
-        const isTrans = blended || isCanopy;
+        const isTrans = blended || (isCanopy && !opaqueCanopy);
         const pts = face.points;
         const tris = pts.length - 2;
         if (tris <= 0) continue;
