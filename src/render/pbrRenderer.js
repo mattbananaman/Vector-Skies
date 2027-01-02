@@ -212,10 +212,13 @@
       geo.setAttribute('color', new THREE.Float32BufferAttribute(skinColors, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(skinUvs, 2));
       geo.computeVertexNormals();
-      const mat = new THREE.MeshStandardMaterial({
+      const mat = new THREE.MeshPhysicalMaterial({
         vertexColors: true,
-        metalness: 0.42,
-        roughness: 0.56,
+        metalness: 0.44,
+        roughness: 0.50,
+        clearcoat: 0.42,
+        clearcoatRoughness: 0.24,
+        envMapIntensity: 1.30,
         bumpMap: maps.bumpMap,
         bumpScale: 0.24,
         roughnessMap: maps.roughnessMap,
@@ -251,10 +254,13 @@
       geo.setAttribute('position', new THREE.Float32BufferAttribute(metalPositions, 3));
       geo.setAttribute('color', new THREE.Float32BufferAttribute(metalColors, 3));
       geo.computeVertexNormals();
-      const mat = new THREE.MeshStandardMaterial({
+      const mat = new THREE.MeshPhysicalMaterial({
         vertexColors: true,
-        metalness: 0.82,
-        roughness: 0.30,
+        metalness: 0.88,
+        roughness: 0.24,
+        clearcoat: 0.35,
+        clearcoatRoughness: 0.18,
+        envMapIntensity: 1.45,
         side: THREE.DoubleSide,
       });
       const mesh = new THREE.Mesh(geo, mat);
@@ -270,9 +276,9 @@
         color: model.profile?.raptor ? 0xb68c43 : model.profile?.stealthNozzles ? 0x6f6845 : 0x2f5368,
         metalness: 0.15,
         roughness: 0.08,
-        transmission: 0.45,
+        transmission: 0.28,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.85,
         clearcoat: 1.0,
         clearcoatRoughness: 0.05,
         side: THREE.DoubleSide,
@@ -416,7 +422,7 @@
         const keyLight = new THREE.DirectionalLight(0xfff5e0, 2.2);
         keyLight.position.set(60, 120, 85);
         keyLight.castShadow = true;
-        keyLight.shadow.mapSize.set(1024, 1024);
+        keyLight.shadow.mapSize.set(2048, 2048);
         keyLight.shadow.camera.near = 10;
         keyLight.shadow.camera.far = 360;
         const d = 95;
@@ -563,7 +569,42 @@
                 if (isMainMenu) glbModel.position.y = -18 - box.min.y * scale;
               }
               glbModel.traverse(obj => {
-                if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; }
+                if (obj.isMesh) {
+                  obj.castShadow = true;
+                  obj.receiveShadow = true;
+                  // Straighten out the Sea Harrier's droopy rear tailcone & anhedral tailplane in the hangar
+                  if (jetId === 'harrier' && obj.geometry?.attributes?.position) {
+                    const pos = obj.geometry.attributes.position;
+                    let minZ = Infinity, maxZ = -Infinity, posEndY = -Infinity, negEndY = -Infinity;
+                    for (let i = 0; i < pos.count; i++) {
+                      const z = pos.getZ(i);
+                      if (z < minZ) minZ = z;
+                      if (z > maxZ) maxZ = z;
+                    }
+                    const lenZ = maxZ - minZ;
+                    if (lenZ > 0.5) {
+                      const midZ = (minZ + maxZ) * 0.5;
+                      for (let i = 0; i < pos.count; i++) {
+                        const y = pos.getY(i), z = pos.getZ(i);
+                        if (z > midZ + lenZ * 0.2 && y > posEndY) posEndY = y;
+                        if (z < midZ - lenZ * 0.2 && y > negEndY) negEndY = y;
+                      }
+                      const tailSign = posEndY > negEndY ? 1 : -1;
+                      for (let i = 0; i < pos.count; i++) {
+                        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+                        const along = ((z - midZ) * tailSign) / (lenZ * 0.5);
+                        if (along > 0.05) {
+                          const tf = Math.min(1, (along - 0.05) / 0.95);
+                          let dy = tf * tf * lenZ * 0.048;
+                          if (along > 0.45 && Math.abs(x) > lenZ * 0.06) dy += Math.abs(x) * 0.14;
+                          pos.setY(i, y + dy);
+                        }
+                      }
+                      pos.needsUpdate = true;
+                      obj.geometry.computeVertexNormals();
+                    }
+                  }
+                }
               });
               glbChecked.set(jetId, glbModel);
               if (currentKey === key) {

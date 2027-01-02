@@ -1,6 +1,6 @@
 'use strict';
 
-const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'specialModeBtn', 'specialModePanel', 'gafPlaneGrid', 'gafLoadoutBar', 'gafLoadoutTitle', 'gafLoadoutOpts', 'gafLaunch', 'gafBack', 'mainMenuBtn', 'map', 'score', 'best', 'wave', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'menuHangarCanvas', 'menuPbrCanvas', 'menuPlaneName', 'menuPlaneSub', 'difficultyPanel', 'diffEasy', 'diffNormal', 'diffHard', 'diffInsane', 'diffFlight', 'diffBack', 'hangar', 'hangarPanel', 'hangarPreviewWrap', 'airframe', 'preview', 'hangarPbrCanvas', 'equip', 'back', 'nation', 'nationTabs', 'techTree', 'livery', 'accent', 'stickerChips', 'stickerColor', 'partChips', 'partColor', 'clearPartColor', 'savePaint', 'resetPaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'settingsTabGeneral', 'settingsTabControls', 'settingsGeneralPane', 'settingsControlsPane', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setMobileControls', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack', 'mobileHud', 'mobThrottle', 'mobThrottleFill', 'mobThrottleKnob', 'mobThrottleVal', 'mobStick', 'mobStickKnob', 'mobZoom', 'mobRocket', 'mobBomb', 'mobGear', 'mobFlaps', 'mobFlares', 'mobEject', 'mobPause', 'mobMissile', 'mobAttack'].map(id => [id, document.getElementById(id)]));
+const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'specialModeBtn', 'specialModePanel', 'gafPlaneGrid', 'gafLoadoutBar', 'gafLoadoutTitle', 'gafLoadoutOpts', 'gafLaunch', 'gafBack', 'mainMenuBtn', 'map', 'score', 'best', 'wave', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'menuHangarCanvas', 'menuPbrCanvas', 'menuPlaneName', 'menuPlaneSub', 'difficultyPanel', 'diffEasy', 'diffNormal', 'diffHard', 'diffInsane', 'diffFlight', 'diffBack', 'hangar', 'hangarPanel', 'hangarPreviewWrap', 'airframe', 'preview', 'hangarPbrCanvas', 'equip', 'back', 'nation', 'nationTabs', 'techTree', 'livery', 'accent', 'stickerChips', 'stickerColor', 'partChips', 'partColor', 'clearPartColor', 'savePaint', 'resetPaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'settingsTabGeneral', 'settingsTabControls', 'settingsGeneralPane', 'settingsControlsPane', 'setQuality', 'setFov', 'setFovVal', 'setBrightness', 'setBrightnessVal', 'setShadows', 'setWeatherFx', 'setMobileControls', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack', 'mobileHud', 'mobThrottle', 'mobThrottleFill', 'mobThrottleKnob', 'mobThrottleVal', 'mobStick', 'mobStickKnob', 'mobZoom', 'mobRocket', 'mobBomb', 'mobGear', 'mobFlaps', 'mobFlares', 'mobEject', 'mobPause', 'mobMissile', 'mobAttack'].map(id => [id, document.getElementById(id)]));
 const ctx = ui.flight.getContext('2d');
 const preview = ui.preview.getContext('2d');
 const menuHangarCtx = ui.menuHangarCanvas?.getContext('2d');
@@ -91,6 +91,7 @@ const gafLoadouts = {
 };
 let lastStandardJet = 'f16';
 const isHarrier = (id = selectedJet) => id === 'harrier' || id === 'baeharrier' || id === 'f35b';
+const isSwingWingJet = (id = selectedJet) => id === 'f14' || id === 'tornado';
 let hillCache = new Map();
 let siteSectorCache = new Map();
 let structureCache = new Map();
@@ -162,6 +163,11 @@ function applySettings() {
   if (ui.setQuality) ui.setQuality.value = settings.quality;
   if (ui.setFov) ui.setFov.value = String(settings.fov);
   if (ui.setFovVal) ui.setFovVal.textContent = `${settings.fov}°`;
+  const brightPct = clamp(Math.round(settings.brightness ?? 100), 50, 150);
+  VS.brightness = brightPct / 100;
+  if (typeof canvas !== 'undefined' && canvas?.style) canvas.style.filter = brightPct === 100 ? '' : `brightness(${(0.55 + 0.45 * (brightPct / 100)).toFixed(2)})`;
+  if (ui.setBrightness) ui.setBrightness.value = String(brightPct);
+  if (ui.setBrightnessVal) ui.setBrightnessVal.textContent = `${brightPct}%`;
   if (ui.setShadows) ui.setShadows.checked = Boolean(settings.shadows);
   if (ui.setWeatherFx) ui.setWeatherFx.checked = Boolean(settings.weatherFx);
   if (ui.setMobileControls) ui.setMobileControls.value = settings.mobileControls;
@@ -187,8 +193,15 @@ function showNotice(text, duration = 2.4, color = '#d8f3ff') {
 }
 
 function pickRandomMap() {
-  const choices = mapIds.filter(id => id !== lastMapId);
-  const chosen = choices[Math.floor(Math.random() * choices.length)];
+  const chosenEl = typeof document !== 'undefined' ? document.getElementById('mapChoice') : null;
+  const requested = chosenEl?.value;
+  let chosen;
+  if (requested && requested !== 'random' && maps[requested]) {
+    chosen = requested;
+  } else {
+    const choices = mapIds.filter(id => id !== lastMapId);
+    chosen = choices[Math.floor(Math.random() * choices.length)];
+  }
   lastMapId = chosen;
   currentMap = maps[chosen];
   mapSeed = Math.floor(Math.random() * 89000) + 1000;
@@ -209,14 +222,21 @@ function reset(changeMap = false) {
   hillCache = new Map();
   siteSectorCache = new Map();
   structureCache = new Map();
-  const spawnX = (Math.random() - 0.5) * 9000;
-  const spawnZ = (Math.random() - 0.5) * 9000;
+  const spawnSpan = currentMap.oceanRadius ? Math.min(2400, currentMap.oceanRadius * 0.42) : 9000;
+  const spawnX = (Math.random() - 0.5) * spawnSpan;
+  const spawnZ = (Math.random() - 0.5) * spawnSpan;
   const spawnYaw = (Math.random() - 0.5) * Math.PI * 2;
-  // Place a guaranteed Allied Airbase ahead in a randomized direction & distance
+  // Place a guaranteed Allied Airbase ahead in a randomized direction & distance (kept on dry island land for ocean maps)
   const baseAngle = spawnYaw + (diffCfg().groundAttack ? (Math.random() < 0.5 ? -0.9 : 0.9) : (Math.random() - 0.5) * 0.7);
-  const baseDist = diffCfg().groundAttack ? (2400 + Math.random() * 800) : (4400 + Math.random() * 1800);
-  const baseX = Math.round(spawnX + Math.sin(baseAngle) * baseDist);
-  const baseZ = Math.round(spawnZ + Math.cos(baseAngle) * baseDist);
+  const baseDist = currentMap.oceanRadius ? Math.min(1800, currentMap.oceanRadius * 0.36)
+    : (diffCfg().groundAttack ? (2400 + Math.random() * 800) : (4400 + Math.random() * 1800));
+  let baseX = Math.round(spawnX + Math.sin(baseAngle) * baseDist);
+  let baseZ = Math.round(spawnZ + Math.cos(baseAngle) * baseDist);
+  if (currentMap.oceanRadius) {
+    const maxR = currentMap.oceanRadius * 0.48;
+    const br = Math.hypot(baseX, baseZ);
+    if (br > maxR) { baseX = Math.round(baseX * maxR / br); baseZ = Math.round(baseZ * maxR / br); }
+  }
   homeBase = { ...dryAirfield(baseX, baseZ), base: true, allied: true, seed: mapSeed + 77, name: 'ALLIED AIRBASE', home: true };
   const stats = statsFor(selectedJet);
   const spawnGround = terrainHeight(spawnX, spawnZ);
@@ -228,7 +248,7 @@ function reset(changeMap = false) {
     bombs: stats.bombs ?? 0, maxBombs: stats.bombs ?? 0, bombReload: 0,
     rockets: stats.rockets ?? 0, maxRockets: stats.rockets ?? 0, rocketReload: 0,
     flares: stats.flares, maxFlares: stats.flares, flareCooldown: 0, flareReload: 0,
-    gForce: 1, gStrain: 0, bulletHoles: [], grime: 0, dust: 0, wetness: 0,
+    gForce: 1, gStrain: 0, bulletHoles: [], grime: 0, dust: 0, wetness: 0, frost: 0,
     mach: 0, supersonic: false, sonicBoomTime: 0, vaporCone: 0, wingVapor: 0,
     wep: false, wepRemaining: stats.wepCap, wepCooldown: 0, damage: {}, upset: null,
     flapIndex: 0, flapDeploy: 0, wingSweepIndex: 0, wingSweep: 0, vtol: false, vtolBlend: 0, vtolVy: 0, vtolSpool: 0, vtolCapWarn: 0, ctrlYaw: 0, ctrlPitch: 0, ctrlRoll: 0, gearDown: false, gearDeploy: 0, gearCompression: 0, gearVel: 0, grounded: false, landed: false, bellyLanded: false, abandonTimer: 0, treeCooldown: 0, repairProgress: 0 };
@@ -306,14 +326,14 @@ function toggleGear() {
 
 function toggleWingSweep() {
   if (mode !== 'playing') return;
-  if (selectedJet !== 'f14') {
-    showNotice('VARIABLE SWEEP WINGS: F-14 TOMCAT ONLY', 1.8, '#ffd27a');
+  if (!isSwingWingJet()) {
+    showNotice('VARIABLE SWEEP WINGS: F-14 & TORNADO ADV ONLY [I]', 1.8, '#ffd27a');
     return;
   }
   player.wingSweepIndex = ((player.wingSweepIndex ?? 0) + 1) % wingSweepModes.length;
   const wm = wingSweepModes[player.wingSweepIndex];
   playUiBeep(520 + player.wingSweepIndex * 140, 0.09, 0.09, 'triangle');
-  showNotice(`F-14 WINGS: ${wm.desc}`, 2.2, '#9eeefa');
+  showNotice(`${selectedJet === 'tornado' ? 'TORNADO' : 'F-14'} WINGS: ${wm.desc}`, 2.2, '#9eeefa');
 }
 
 function toggleVtol() {
@@ -347,7 +367,7 @@ function updateFlightSystems(dt) {
   if (prevFlap !== targetFlap && player.flapDeploy === targetFlap && !broken(player, 'flaps')) {
     showNotice(`FLAPS: ${flapModes[player.flapIndex].name}`, 1.6, '#a7f0be');
   }
-  const targetSweep = selectedJet === 'f14' ? wingSweepModes[player.wingSweepIndex ?? 0].sweep : 0;
+  const targetSweep = isSwingWingJet() ? wingSweepModes[player.wingSweepIndex ?? 0].sweep : 0;
   player.wingSweep += (targetSweep - player.wingSweep) * (1 - Math.exp(-3.8 * dt));
   const targetVtol = (isHarrier() && player.vtol) ? 1 : 0;
   player.vtolBlend = (player.vtolBlend ?? 0) + (targetVtol - (player.vtolBlend ?? 0)) * (1 - Math.exp(-4.5 * dt));
@@ -487,6 +507,12 @@ function offset(origin, direction, distance) {
 function fly(actor, speed, dt) {
   const moveYaw = actor === player ? (actor.velYaw ?? actor.yaw) : actor.yaw;
   const movePitch = actor === player ? (actor.velPitch ?? actor.pitch) : actor.pitch;
+  if (actor === player && actor.stalled) {
+    // Stalled aircraft hangs nearly in place and gently settles downward until the nose drops and speed recovers
+    Object.assign(actor, offset(actor, heading(moveYaw, movePitch), speed * 0.22 * dt));
+    actor.y -= 11 * dt;
+    return;
+  }
   Object.assign(actor, offset(actor, heading(moveYaw, movePitch), speed * dt));
   if (actor !== player) actor.y = Math.max(actor.y, terrainHeight(actor.x, actor.z) + (actor.maneuver === 'takeoff' ? 3 : 85));
 }
@@ -1034,19 +1060,27 @@ function steer(dt) {
   const flapPitchBoost = 1 + flapMode.lift * 0.45;
   const gControl = player.gStrain > 0.72 ? clamp(1 - (player.gStrain - 0.72) * 2.2, 0.28, 1) : 1;
   // F-14 variable wing sweep strongly trades turn rate vs top speed (1.28x straight -> 1.05x slight -> 0.76x full sweep)
-  const sweepTurn = selectedJet === 'f14' ? (1.28 - player.wingSweep * 0.52) : 1;
+  const sweepTurn = isSwingWingJet() ? (1.28 - player.wingSweep * 0.52) : 1;
   const inverted = Math.cos(player.pitch) < 0 ? -1 : 1;
   // Nose directly and smoothly follows the mouse with zero drift when you stop moving it
   player.noseLeadYaw = 0;
   player.noseLeadPitch = 0;
-  if (!looking) {
-    player.yaw = wrapAngle(player.yaw + turn * player.stats.agility * 0.82 * gControl * dmg.turnMult * sweepTurn * inverted * dt);
-    player.pitch = wrapAngle(player.pitch + climb * player.stats.agility * 0.82 * gControl * 0.85 * flapPitchBoost * dmg.pitchMult * sweepTurn * dt);
+  if (player.stalled) {
+    // Un-fightable stall: controls lose authority while the nose slowly, steadily drops toward the ground
+    const stallTarget = Math.cos(player.pitch) >= 0 ? -0.58 : -Math.PI + 0.58;
+    player.pitch = wrapAngle(player.pitch + wrapAngle(stallTarget - player.pitch) * (1 - Math.exp(-0.82 * dt)));
+    player.bodyTurn = (player.bodyTurn ?? 0) * Math.exp(-3.5 * dt);
+    player.bank = wrapAngle(player.bank + wrapAngle(wingTilt - player.bank) * (1 - Math.exp(-1.8 * dt)));
+  } else {
+    if (!looking) {
+      player.yaw = wrapAngle(player.yaw + turn * player.stats.agility * 0.82 * gControl * dmg.turnMult * sweepTurn * inverted * dt);
+      player.pitch = wrapAngle(player.pitch + climb * player.stats.agility * 0.82 * gControl * 0.85 * flapPitchBoost * dmg.pitchMult * sweepTurn * dt);
+    }
+    // Body roll follows smoothly behind the nose so the jet points its nose first, then banks into the turn
+    player.bodyTurn = (player.bodyTurn ?? 0) + ((looking ? 0 : turn) - (player.bodyTurn ?? 0)) * (1 - Math.exp(-3.4 * dt));
+    if (roll || !looking) player.bank = wrapAngle(player.bank + (roll ? roll * 3.15 * rollPower * dt :
+      wrapAngle(player.bodyTurn * 0.85 * rollPower + wingTilt - player.bank) * (1 - Math.exp(-4.0 * dt))));
   }
-  // Body roll follows smoothly behind the nose so the jet points its nose first, then banks into the turn
-  player.bodyTurn = (player.bodyTurn ?? 0) + ((looking ? 0 : turn) - (player.bodyTurn ?? 0)) * (1 - Math.exp(-3.4 * dt));
-  if (roll || !looking) player.bank = wrapAngle(player.bank + (roll ? roll * 3.15 * rollPower * dt :
-    wrapAngle(player.bodyTurn * 0.85 * rollPower + wingTilt - player.bank) * (1 - Math.exp(-4.0 * dt))));
   if (player.upset) {
     const { direction, kind } = player.upset;
     const counterRoll = roll === -direction;
@@ -1080,21 +1114,7 @@ function steer(dt) {
   if (Math.abs(camRemYaw) > maxCamYawLag) player.camYaw = wrapAngle(player.yaw - Math.sign(camRemYaw) * maxCamYawLag);
   const camRemPitch = wrapAngle(player.pitch - player.camPitch);
   if (Math.abs(camRemPitch) > maxCamPitchLag) player.camPitch = wrapAngle(player.pitch - Math.sign(camRemPitch) * maxCamPitchLag);
-  // Auto-upright recovery: when inverted (top of jet facing ground) and pitched level/down so you see the ground,
-  // flip the camera upright and let the jet smoothly roll 180 deg back onto its belly with zero jump.
   player.justFlipped = false;
-  if (!player.upset && Math.cos(player.pitch) < -0.35 && Math.sin(player.pitch) < 0.28) {
-    player.yaw = wrapAngle(player.yaw + Math.PI);
-    player.pitch = wrapAngle(Math.PI - player.pitch);
-    player.bank = wrapAngle(player.bank + Math.PI);
-    player.velYaw = wrapAngle(player.velYaw + Math.PI);
-    player.velPitch = wrapAngle(Math.PI - player.velPitch);
-    player.camYaw = wrapAngle(player.camYaw + Math.PI);
-    player.camPitch = wrapAngle(Math.PI - player.camPitch);
-    player.noseLeadYaw = -(player.noseLeadYaw ?? 0);
-    player.noseLeadPitch = -(player.noseLeadPitch ?? 0);
-    player.justFlipped = true;
-  }
 }
 
 function wingPower(actor) {
@@ -1228,7 +1248,7 @@ function updateAirspeed(before, dt) {
     }
     return;
   }
-  const sweepSpeed = selectedJet === 'f14' ? (1 + player.wingSweep * 0.18) : 1;
+  const sweepSpeed = isSwingWingJet() ? (1 + player.wingSweep * 0.18) : 1;
   const baseMin = Math.max(36, (isProp ? 56 : 88) - flapMode.stallDrop - player.gearDeploy * 10);
   const wepAdd = player.wep ? (player.stats.wepBoost ?? 100) : 0;
   const power = (baseMin + player.throttle * (player.stats.speed * sweepSpeed - baseMin) + wepAdd) * dmg.speedMult;
@@ -1248,10 +1268,6 @@ function updateAirspeed(before, dt) {
   player.speed = clamp(player.speed + acceleration * dt, isProp ? 34 : 42, player.stats.maxSpeed);
   const stallSpeed = Math.max(34, (isProp ? 38 : 74) - flapMode.stallDrop + dmg.stallAdd);
   player.stalled = player.speed < stallSpeed || (player.stalled && player.speed < stallSpeed + 14);
-  if (player.stalled && current.y > -0.18) {
-    const recover = Math.cos(player.pitch) >= 0 ? -0.24 : -Math.PI + 0.24;
-    player.pitch = wrapAngle(player.pitch + wrapAngle(recover - player.pitch) * (1 - Math.exp(-1.4 * dt)));
-  }
 }
 
 function updateAeroEffects(before, dt) {
@@ -1854,13 +1870,40 @@ function spawnGroundTarget(forceSupply = false) {
   const maxTotal = diffCfg().freeFlight ? 0 : diffCfg().maxGround + 2;
   if (groundTargets.length >= maxTotal) return;
   const combatCount = groundTargets.filter(u => u.kind !== 'supplyTruck').length;
-  const spawnSupply = forceSupply || combatCount >= diffCfg().maxGround || Math.random() < 0.36;
-  for (let attempt = 0; attempt < 8; attempt++) {
+  const spawnSupply = forceSupply || combatCount >= diffCfg().maxGround || Math.random() < 0.32;
+  // Ocean maps: spawn destroyable AA naval patrol boats / warships in the surrounding ocean!
+  if (!spawnSupply && currentMap.hasBoats && Math.random() < 0.46) {
+    for (let attempt = 0; attempt < 14; attempt++) {
+      const ang = Math.random() * Math.PI * 2;
+      const coastR = oceanCoastRadius(Math.sin(ang) * 1000, Math.cos(ang) * 1000);
+      const dist = coastR + 350 + Math.random() * 2400;
+      const x = Math.sin(ang) * dist;
+      const z = Math.cos(ang) * dist;
+      if (!isOverOcean(x, z)) continue;
+      if (player && Math.hypot(x - player.x, z - player.z) > 5400) continue;
+      groundTargets.push({
+        x, y: 1.6, z,
+        kind: 'aaBoat',
+        allied: false,
+        name: 'AA WARSHIP',
+        hp: 14,
+        maxHp: 14,
+        points: 240,
+        speed: 18 + Math.random() * 8,
+        hullYaw: Math.random() * Math.PI * 2,
+        turretYaw: Math.random() * Math.PI * 2,
+        fire: 1.5 + Math.random() * 1.6,
+        radius: 28,
+      });
+      return;
+    }
+  }
+  for (let attempt = 0; attempt < 10; attempt++) {
     const angle = (player?.yaw ?? 0) + (Math.random() - 0.5) * Math.PI * 1.7;
     const dist = 1100 + Math.random() * 2200;
     const x = (player?.x ?? 0) + Math.sin(angle) * dist;
     const z = (player?.z ?? 0) + Math.cos(angle) * dist;
-    if (isOverRiver(x, z)) continue;
+    if (isOverRiver(x, z) || isOverOcean(x, z)) continue;
     const base = airbaseAt({ x, z });
     if (!spawnSupply && base?.allied) continue;
     const y = terrainHeight(x, z);
@@ -1879,6 +1922,22 @@ function spawnGroundTarget(forceSupply = false) {
         turretYaw: 0,
         fire: 999,
         radius: 17,
+      });
+      return;
+    }
+    if (currentMap.hasSAMs && Math.random() < 0.52) {
+      groundTargets.push({
+        x, y, z,
+        kind: 'samSite',
+        allied: false,
+        name: 'SAM BATTERY',
+        hp: 10,
+        maxHp: 10,
+        points: 260,
+        hullYaw: Math.random() * Math.PI * 2,
+        turretYaw: Math.random() * Math.PI * 2,
+        fire: 3.2 + Math.random() * 2.8,
+        radius: 20,
       });
       return;
     }
@@ -1916,7 +1975,7 @@ function updateGroundTargets(dt) {
       // Moving supply convoy truck: drives across terrain and steers around rivers, lakes & steep slopes
       const aheadX = unit.x + Math.sin(unit.hullYaw) * 95;
       const aheadZ = unit.z + Math.cos(unit.hullYaw) * 95;
-      if (isOverRiver(aheadX, aheadZ) || terrainHeight(aheadX, aheadZ) > unit.y + 42) {
+      if (isOverRiver(aheadX, aheadZ) || isOverOcean(aheadX, aheadZ) || terrainHeight(aheadX, aheadZ) > unit.y + 42) {
         unit.hullYaw = wrapAngle(unit.hullYaw + 1.45 * dt);
       } else {
         unit.hullYaw = wrapAngle(unit.hullYaw + Math.sin(elapsed * 0.35 + unit.points) * 0.12 * dt);
@@ -1927,14 +1986,46 @@ function updateGroundTargets(dt) {
       unit.turretYaw = unit.hullYaw;
       continue;
     }
+    if (unit.kind === 'aaBoat') {
+      // Ocean patrol warship: cruises across ocean water, steers away from dry coastlines, and fires AA guns!
+      const aheadX = unit.x + Math.sin(unit.hullYaw) * 180;
+      const aheadZ = unit.z + Math.cos(unit.hullYaw) * 180;
+      if (!isOverOcean(aheadX, aheadZ)) {
+        unit.hullYaw = wrapAngle(unit.hullYaw + 1.25 * dt);
+      } else {
+        unit.hullYaw = wrapAngle(unit.hullYaw + Math.sin(elapsed * 0.25 + unit.points) * 0.08 * dt);
+      }
+      unit.x += Math.sin(unit.hullYaw) * unit.speed * dt;
+      unit.z += Math.cos(unit.hullYaw) * unit.speed * dt;
+      unit.y = 1.6;
+    }
     if (unit.allied) continue;
     const desiredYaw = Math.atan2(player.x - unit.x, player.z - unit.z);
     unit.turretYaw = wrapAngle(unit.turretYaw + clamp(wrapAngle(desiredYaw - unit.turretYaw), -0.9 * dt, 0.9 * dt));
     unit.fire -= dt;
-    const maxRange = unit.kind === 'aaTruck' ? 980 : 850;
     const playerAgl = player.y - terrainHeight(player.x, player.z);
-    if (dist < maxRange && playerAgl <= 1000 && unit.fire <= 0 && !player.grounded && !airbaseAt(player)?.allied) {
-      const origin = { x: unit.x, y: unit.y + 8, z: unit.z };
+    if (unit.kind === 'samSite') {
+      // Battlefield SAM battery: fires real homing anti-aircraft missiles at the player!
+      if (dist > 340 && dist < 2300 && playerAgl <= 1650 && unit.fire <= 0 && !player.grounded && !airbaseAt(player)?.allied) {
+        const origin = { x: unit.x, y: unit.y + 13, z: unit.z };
+        const bearing = Math.atan2(player.x - origin.x, player.z - origin.z);
+        const pitch = clamp(Math.atan2(player.y - origin.y, Math.max(80, Math.hypot(player.x - origin.x, player.z - origin.z))), 0.14, 1.05);
+        missiles.push({
+          ...origin, yaw: bearing, pitch,
+          speed: 440, maxSpeed: 740, turnRate: 1.85,
+          damage: 3, age: 0, life: 9.0, friendly: false,
+          target: { ref: player, type: 'player', x: player.x, y: player.y, z: player.z },
+          nextSmoke: 0,
+        });
+        burst(origin, '#ffaa44', 12, true);
+        if (dist < 1850) showNotice('SAM LAUNCH! DEPLOY FLARES [X]', 2.0, '#ff8e6b');
+        unit.fire = (7.2 + Math.random() * 4.5) * dCfg.groundFireMult;
+      }
+      continue;
+    }
+    const maxRange = unit.kind === 'aaBoat' ? 1220 : unit.kind === 'aaTruck' ? 980 : 850;
+    if (dist < maxRange && playerAgl <= 1080 && unit.fire <= 0 && !player.grounded && !airbaseAt(player)?.allied) {
+      const origin = { x: unit.x, y: unit.y + (unit.kind === 'aaBoat' ? 12 : 8), z: unit.z };
       const lead = offset(player, heading(player.yaw, player.pitch), clamp(dist * 0.04, 0, 45));
       const bearing = Math.atan2(lead.x - origin.x, lead.z - origin.z);
       const pitch = Math.atan2(lead.y - origin.y, Math.max(40, Math.hypot(lead.x - origin.x, lead.z - origin.z)));
@@ -1942,12 +2033,12 @@ function updateGroundTargets(dt) {
         shots.push({
           ...origin,
           direction: heading(bearing + (Math.random() - 0.5) * 0.24, pitch + (Math.random() - 0.5) * 0.16),
-          speed: unit.kind === 'aaTruck' ? 840 : 760,
-          life: 1.3, friendly: false, ground: true,
-          gun: unit.kind === 'aaTruck' ? guns.rapid : guns.cannon,
+          speed: unit.kind === 'aaBoat' ? 920 : unit.kind === 'aaTruck' ? 840 : 760,
+          life: 1.4, friendly: false, ground: true,
+          gun: (unit.kind === 'aaTruck' || unit.kind === 'aaBoat') ? guns.rapid : guns.cannon,
         });
       }
-      unit.fire = (unit.kind === 'aaTruck' ? (1.35 + Math.random() * 0.9) : (4.5 + Math.random() * 1.8)) * dCfg.groundFireMult;
+      unit.fire = ((unit.kind === 'aaTruck' || unit.kind === 'aaBoat') ? (1.15 + Math.random() * 0.85) : (4.5 + Math.random() * 1.8)) * dCfg.groundFireMult;
     }
   }
   groundTargets = groundTargets.filter(u => u.hp > 0);
@@ -2991,7 +3082,9 @@ function fireMissile() {
   const right = { x: Math.cos(player.yaw), y: 0, z: -Math.sin(player.yaw) };
   const skin = importedSkins.get(airframes[selectedJet]);
   const rail = skin?.rails?.[player.missiles];
-  const origin = rail ? aircraftPose(player)(rail) : offset(offset(player, forward, 16), right, side * 14);
+  const sweepVertex = skin?.railSweepVertices?.[player.missiles];
+  const mount = rail && sweepVertex !== undefined ? damagedVertex(player, rail, sweepVertex, skin) : rail;
+  const origin = mount ? aircraftPose(player)(mount) : offset(offset(player, forward, 16), right, side * 14);
   if (!rail) origin.y -= 3;
   const target = (lockedTarget && lockProgress >= 1) ? lockedTarget : null;
   if (target) lockProgress = 0;
@@ -3127,7 +3220,9 @@ function tileTrees(tx, tz) {
   if (tx === river) return [];
   const seed = Math.abs(tx * 23 + tz * 53 + tx * tz * 7 + mapSeed);
   if (seed % 5 >= currentMap.treeMod) return [];
-  const treeCount = currentMap.id === 'temperate' ? 10 : 5;
+  const treeCount = (currentMap.id === 'cherryblossom' || currentMap.id === 'temperate') ? 14
+    : (currentMap.id === 'taipei' || currentMap.id === 'tokyo' || currentMap.id === 'india' || currentMap.id === 'florida') ? 11
+    : (currentMap.id === 'volcanic' || currentMap.id === 'battlefield' || currentMap.id === 'manhattan') ? 8 : 6;
   const out = [];
   for (let i = 0; i < treeCount; i++) {
     const id = `tree:${tx}:${tz}:${i}`;
@@ -3140,33 +3235,134 @@ function tileTrees(tx, tz) {
   return out;
 }
 
+const TAIPEI_XINYI_TOWERS = [
+  [-110, -80, 26, 24, 210, '#7894a6'], [115, -75, 24, 28, 235, '#869aa8'],
+  [-105,  95, 28, 24, 185, '#8fa0ab'], [110,  105, 26, 26, 200, '#6e8799'],
+  [0,   -135, 30, 22, 165, '#96a4ad'], [0,    140, 28, 24, 175, '#7c92a2'],
+  [-195, -20, 24, 26, 155, '#8a98a2'], [195,   15, 26, 24, 170, '#7b8f9c'],
+  [-185,-140, 22, 22, 130, '#9aa6ae'], [185, -135, 24, 22, 145, '#8294a0'],
+  [-180, 155, 24, 24, 140, '#8d9ca6'], [190,  160, 22, 26, 160, '#748896'],
+  [-95, -210, 22, 20, 115, '#9aa4ac'], [95,  -215, 24, 20, 128, '#8596a2'],
+  [-90,  220, 22, 22, 122, '#909da6'], [100,  225, 24, 22, 135, '#7d909e'],
+  [-270,  65, 20, 20, 105, '#9aa4aa'], [275,  -65, 22, 20, 118, '#84949e'],
+];
+
+function landmarkLocalBoxes(lm) {
+  // Returns exact local-space AABB parts [cx, cz, hw, hd, yMin, yMax] matching the rendered 3D landmark silhouette!
+  switch (lm.type) {
+    case 'onewtc':
+      return [[0, 0, 32, 32, 0, 420], [0, 0, 4, 4, 420, 520]];
+    case 'mtfuji':
+      return [[0, 0, 560, 560, 0, 720]];
+    case 'icefloe':
+      return [[0, 0, 52, 52, 0, 2.2]];
+    case 'empirestate':
+      return [
+        [0, 0, 52, 34, 0, 46], [0, 0, 34, 24, 46, 221], [0, 0, 25, 18, 221, 299],
+        [0, 0, 17, 13, 299, 353], [0, 0, 10, 10, 353, 391], [0, 0, 3.5, 3.5, 391, 452],
+      ];
+    case 'taipei101': {
+      const boxes = [
+        [0, 0, 34, 34, 0, 96], [0, 0, 27, 27, 96, 400], [0, 0, 14, 14, 400, 424], [0, 0, 4, 4, 424, 485],
+      ];
+      for (const [tx, tz, tw, td, th] of TAIPEI_XINYI_TOWERS) boxes.push([tx, tz, tw, td, 0, th]);
+      return boxes;
+    }
+    case 'tajmahal':
+      return [
+        [0, 0, 86, 86, 0, 14], [0, 0, 44, 44, 14, 56], [0, 0, 28, 28, 56, 108],
+        [-74, -74, 6, 6, 14, 95], [74, -74, 6, 6, 14, 95], [-74, 74, 6, 6, 14, 95], [74, 74, 6, 6, 14, 95],
+      ];
+    case 'tokyotower':
+      return [
+        [0, 0, 36, 36, 0, 68], [0, 0, 24, 24, 68, 128], [0, 0, 16, 16, 128, 192],
+        [0, 0, 11, 11, 192, 248], [0, 0, 6.5, 6.5, 248, 300], [0, 0, 3, 3, 300, 345],
+      ];
+    case 'imperialPalace':
+      return [
+        [0, 0, 66, 66, 0, 18], [0, 0, 48, 48, 18, 44], [0, 0, 34, 34, 44, 66], [0, 0, 22, 22, 66, 88],
+      ];
+    case 'radar':
+      return [[0, 0, 18, 18, 0, 27], [30, -4, 4.5, 4.5, 0, 88]];
+    case 'windmill':
+      return [[0, 0, 4, 4, 0, 94]];
+    case 'trench':
+      return [[0, 0, 95, 22, 0, 5.2]];
+    case 'enemyBase':
+      return [
+        [0, 0, 32, 26, 0, 16], [-48, -34, 16, 22, 0, 14],
+        [48, -28, 12, 12, 0, 22], [48, 8, 12, 12, 0, 22], [-42, 42, 7, 7, 0, 36],
+      ];
+    case 'wreck':
+      return [[0, 0, 22, 22, 0, 14]];
+    default:
+      return [[0, 0, lm.w, lm.d, 0, lm.h]];
+  }
+}
+
+function hitLandmarkPoint(lm, ground, wx, wy, wz, pad) {
+  const relY = wy - ground;
+  if (relY < -2 || relY > lm.h + pad) return false;
+  // Conical / pyramidal landmarks taper smoothly with height (zero invisible corner walls!)
+  if (lm.type === 'volcano' || lm.type === 'mtfuji') {
+    const t = clamp(relY / Math.max(1, lm.h), 0, 1);
+    const rad = lm.w * 0.95 * (1 - t) + lm.w * (lm.type === 'mtfuji' ? 0.16 : 0.24) * t;
+    return Math.hypot(wx - lm.x, wz - lm.z) < rad + pad;
+  }
+  if (lm.type === 'pyramid') {
+    const t = clamp(relY / 86, 0, 1);
+    const half = 68 * (1 - t);
+    const dx = wx - lm.x, dz = wz - lm.z;
+    const cs = Math.cos(lm.rot), sn = Math.sin(lm.rot);
+    const lx = dx * cs - dz * sn, lz = dz * cs + dx * sn;
+    return Math.abs(lx) < half + pad && Math.abs(lz) < half + pad;
+  }
+  if (lm.type === 'glacier') {
+    const t = clamp(relY / Math.max(1, lm.h), 0, 1);
+    const rad = lm.w * (1 - 0.72 * t);
+    return Math.hypot(wx - lm.x, wz - lm.z) < rad + pad;
+  }
+  const dx = wx - lm.x, dz = wz - lm.z;
+  const cs = Math.cos(lm.rot), sn = Math.sin(lm.rot);
+  const lx = dx * cs - dz * sn, lz = dz * cs + dx * sn;
+  for (const [cx, cz, hw, hd, y0, y1] of landmarkLocalBoxes(lm)) {
+    if (relY >= y0 - 1.5 && relY <= y1 + 1.5 && Math.abs(lx - cx) < hw + pad && Math.abs(lz - cz) < hd + pad) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function checkObstacleCollisions() {
   if (player.grounded || player.hp <= 0) return false;
-  const jetHalf = 6.5;
+  const jetHalf = 4.8;
   // 1. Exact AABB check against intact buildings (hangars, towers, shops, skyscrapers)
   for (const site of sitesAround(player)) {
-    if (Math.hypot(site.x - player.x, site.z - player.z) > 950) continue;
+    if (Math.hypot(site.x - player.x, site.z - player.z) > 1250) continue;
     for (const s of siteStructures(site)) {
       if (destroyedObjects.has(s.id)) continue;
       const hp = objectHealth.get(s.id) ?? s.maxHp;
       const frac = hp / s.maxHp;
       const stageH = frac > 0.75 ? s.h : frac > 0.5 ? s.h * 0.78 : frac > 0.25 ? s.h * 0.52 : s.h * 0.28;
       const ground = terrainHeight(s.x, s.z);
-      if (Math.abs(player.x - s.x) < s.w + jetHalf && Math.abs(player.z - s.z) < s.d + jetHalf && player.y < ground + stageH + 2.5) {
+      const hitBody = Math.abs(player.x - s.x) < s.w + jetHalf && Math.abs(player.z - s.z) < s.d + jetHalf && player.y < ground + stageH + 1.2;
+      const hitSpire = s.spire && frac > 0.75 && Math.abs(player.x - s.x) < 3.5 + jetHalf && Math.abs(player.z - s.z) < 3.5 + jetHalf && player.y < ground + stageH + s.spire;
+      if (hitBody || hitSpire) {
         beginWreck(`Crashed into ${s.kind.toLowerCase()}`, { x: player.x, y: player.y, z: player.z }, false);
         return true;
       }
     }
   }
-  // 1b. Exact AABB check against intact map landmarks (wind turbines, radar stations, pyramids, wrecks)
+  // 1b. Exact shape-matched collision check against intact map landmarks (tapered towers, cones, multi-part monuments & Taipei Xinyi skyline)
   const lsx = Math.floor(player.x / sectorSize), lsz = Math.floor(player.z / sectorSize);
   for (let dz = -1; dz <= 1; dz++) {
     for (let dx = -1; dx <= 1; dx++) {
       for (const lm of sectorLandmarks(lsx + dx, lsz + dz)) {
         if (destroyedObjects.has(lm.id)) continue;
-        if (Math.hypot(lm.x - player.x, lm.z - player.z) > 220) continue;
+        const maxDist = lm.type === 'taipei101' ? 360 : Math.max(220, lm.w + 45);
+        if (Math.hypot(lm.x - player.x, lm.z - player.z) > maxDist) continue;
         const ground = terrainHeight(lm.x, lm.z);
-        if (Math.abs(player.x - lm.x) < lm.w + jetHalf && Math.abs(player.z - lm.z) < lm.d + jetHalf && player.y < ground + lm.h + 2.5) {
+        if (hitLandmarkPoint(lm, ground, player.x, player.y, player.z, jetHalf)) {
           beginWreck(`Crashed into ${lm.kind.toLowerCase()}`, { x: player.x, y: player.y, z: player.z }, false);
           return true;
         }
@@ -3421,11 +3617,18 @@ function update(dt) {
   cooldown -= dt; missileCooldown -= dt; shield -= dt; spawn -= dt; contactTime -= dt;
   player.treeCooldown = Math.max(0, (player.treeCooldown ?? 0) - dt);
   player.wetness = Math.max(0, player.wetness - dt * (0.035 + player.speed * 0.00012));
+  player.frost = currentMap.arcticFrost
+    ? Math.min(1, (player.frost ?? 0) + dt * 0.032)
+    : Math.max(0, (player.frost ?? 0) - dt * 0.12);
   updateThrottle(dt);
   updateFlightSystems(dt);
   zoomLevel += ((zoomed ? 1 : 0) - zoomLevel) * (1 - Math.exp(-11 * dt));
   camZoom += (camZoomTarget - camZoom) * (1 - Math.exp(-12 * dt));
-  focal = baseFocal + (zoomFocal - baseFocal) * zoomLevel;
+  // Speed-based dynamic FOV: slower speed narrows FOV (zooms in); faster speed widens FOV slightly (zooms out a bit)
+  const spdRatio = clamp((player.speed - 40) / Math.max(80, player.stats.maxSpeed - 40), 0, 1);
+  const targetSpeedFov = 1.18 - spdRatio * 0.27;
+  player.speedFov = (player.speedFov ?? 1) + (targetSpeedFov - (player.speedFov ?? 1)) * (1 - Math.exp(-3.6 * dt));
+  focal = (baseFocal + (zoomFocal - baseFocal) * zoomLevel) * player.speedFov;
   const positionBefore = { ...player };
   steer(dt);
   updateGForce(positionBefore, dt);
@@ -3780,8 +3983,8 @@ function chaseCamera() {
   const basePitch = player.camPitch ?? player.pitch;
   const yaw = wrapAngle(baseYaw + (lookTarget?.x ?? 0) * Math.PI);
   const pitch = wrapAngle(basePitch + (lookTarget?.y ?? 0) * 0.9);
-  const position = offset(player, heading(yaw, pitch), -94 * camZoom);
-  Object.assign(position, offset(position, heading(yaw + Math.PI, Math.PI / 2 - pitch), 20 * (0.45 + 0.55 * camZoom)));
+  const position = offset(player, heading(yaw, pitch), -68 * camZoom);
+  Object.assign(position, offset(position, heading(yaw + Math.PI, Math.PI / 2 - pitch), 15.5 * (0.45 + 0.55 * camZoom)));
   // Subtle supersonic shockwave camera shake right at the Mach 1 boom
   if ((player.sonicBoomTime ?? 0) > 0.95) {
     const shake = (player.sonicBoomTime - 0.95) * 4.5;
@@ -4064,10 +4267,10 @@ function makeAirframe(name, detail, colors, profile) {
     [0, 4.2, nose - 9.5, 5.65, 5.45],
     [0, 4.8, nose - 18, 7.1, 6.7],
     [0, 5.2, 16, 9.8, 8.6],
-    [0, 5.0, -6, 9.4, 8.2],
-    [0, 4.8, -26, 6.0, 5.8],
-    [0, 4.6, tail + 5, 3.2, 3.2],
-    [0, 4.5, tail, 1.4, 1.4],
+    [0, 5.2, -6, 9.4, 8.2],
+    [0, 5.3, -26, 6.0, 5.8],
+    [0, 5.4, tail + 5, 3.2, 3.2],
+    [0, 5.4, tail, 1.4, 1.4],
   ] : profile.twinBoom ? [
     // P-38 Lightning short central cockpit nacelle / gun pod (ends cleanly behind wing)
     [0, 3.8, nose, 1.8, 1.6],
@@ -4671,6 +4874,18 @@ function makeAirframe(name, detail, colors, profile) {
       const zEnd = profile.nozzleZ ?? tail;
       if (profile.eagle) {
         addEagleEngine(model, x, zEnd);
+      } else if (profile.tomcat) {
+        // Two distinct engine tunnels with a shallow center deck between them.
+        const ey = 1.65, r = 4.65, collarZ = zEnd + 1;
+        addBody(model, [
+          [x, 2.2, 13, 5.4, 3.6],
+          [x, 1.85, 1, 6.5, 4.25],
+          [x, ey, -18, 6.6, 4.45],
+          [x, ey, -33, 6.05, 4.85],
+          [x, ey, collarZ + 3, 5.25, 4.85],
+          [x, ey, collarZ, r, r],
+        ], [0, 0, 0, 2, 2, 4, 2, 0], null, 'skin', 24, true);
+        addExhaust(model, x, ey, collarZ, r, 5.3);
       } else if (profile.phantom) {
         // F-4 Phantom II: twin side-by-side J79 engines tucked low beneath the overhanging
         // rear tail boom, exiting just behind the wing trailing edge with zero tailcone overlap.
@@ -4929,11 +5144,40 @@ function makeAirframe(name, detail, colors, profile) {
 
     // Blended LERX / wing-root strake that merges smoothly into the main wing leading edge (never sticking out like a canard)
     if (profile.tomcat) {
-      // Fixed gloves cover the rotating wing roots at every sweep setting.
+      const gloveStart = model.faces.length;
+      // Authentic F-14 Tomcat boxy intake shoulder: straight horizontal leading edge beside the rear cockpit,
+      // curving smoothly back into the variable-sweep outer wing (no forward triangular LERX spike!).
+      const glove = [
+        [18.5, 3.0, 14.2, 6.82, 5.92],
+        [15.0, 3.1, 17.4, 6.85, 5.96],
+        [10.0, 3.4, 22.2, 6.80, 6.05],
+        [ 2.0, 4.0, 23.0, 6.60, 6.00],
+        [-10,  4.7, 21.0, 6.15, 5.50],
+        [-22,  5.4, 15.1, 5.70, 5.25],
+        [-24,  5.6, 12.2, 5.45, 5.10],
+      ];
+      const root = model.mesh.length;
+      const panel = (indices, tint) => model.faces.push([indices.map(i => root + i), tint, null, 'skin']);
+      for (let i = 0; i < glove.length; i++) {
+        const [z, innerX, outerX, innerY, outerY] = glove[i];
+        model.mesh.push([side * innerX, innerY, z], [side * outerX, outerY, z],
+          [side * outerX, outerY - .8, z], [side * innerX, innerY - 2.1, z]);
+        if (!i) continue;
+        const a = 4 * (i - 1), b = a + 4;
+        panel([a, a + 1, b + 1, b], 0);
+        panel([a + 1, a + 2, b + 2, b + 1], 1);
+        panel([a + 2, a + 3, b + 3, b + 2], 2);
+        panel([a + 3, a, b, b + 3], 2);
+      }
+      const last = 4 * (glove.length - 1);
+      panel([0, 3, 2, 1], 1);
+      panel([last, last + 1, last + 2, last + 3], 2);
+      // The flexible wing seal sits below the glove and stays attached to the fixed center deck.
       addSlab(model, [
-        [side * 5, 5.5, 31], [side * 14, 5.6, 21], [side * 23, 5.6, 8],
-        [side * 21, 5.4, -6], [side * 14, 5.1, -20], [side * 5, 5, -23],
-      ], [1.25, 2.2, 1.65, 1.6, 2.3, 2.6], 0, 2, 1);
+        [side * 10.9, 4.0, 3], [side * 20.7, 4.0, -5],
+        [side * 20.0, 3.9, -19.5], [side * 12, 4.1, -24],
+      ], [1.1, .82, .65, .9], 2, 2, 2);
+      (model.tomcatFixedPanels ??= []).push(...model.faces.slice(gloveStart));
     } else if (profile.lerx) {
       const [lzFront, lxMid, lzMid] = profile.lerx;
       const blendT = clamp((lxMid - embeddedRootX) / Math.max(1, wing.tipX - embeddedRootX), 0.14, 0.36);
@@ -5032,11 +5276,16 @@ function makeAirframe(name, detail, colors, profile) {
         for (const offsetIdx of [2, 3]) list.push(slab.topStart + offsetIdx, slab.botStart + offsetIdx);
       }
     };
-    addHinged(0.14, 0.54, [0.6, 0.5], [4.8, 4.4], [0.65, 0.45, 0.24, 0.34], [2, 2, 4], model.flapVertices, null);
+    if (profile.tomcat) {
+      addHinged(0.24, 0.64, [0.85, 0.6], [3.2, 2.6], [0.58, 0.40, 0.21, 0.28], [0, 2, 2], model.flapVertices, null);
+      addHinged(0.67, 0.94, [0.6, 0.3], [2.5, 1.55], [0.4, 0.23, 0.14, 0.19], [0, 2, 2], model.flapVertices, null);
+    } else {
+      addHinged(0.14, 0.54, [0.6, 0.5], [4.8, 4.4], [0.65, 0.45, 0.24, 0.34], [2, 2, 4], model.flapVertices, null);
+    }
 
     // Separated animated 3D outboard aileron (follows exact wing kink/dihedral!)
     const aileronList = side < 0 ? model.aileronLeft : model.aileronRight;
-    addHinged(0.58, 0.88, [0.4, 0.3], [3.6, 3.2], [0.45, 0.28, 0.18, 0.25], [topTint, 2, 4], aileronList, 'skin');
+    if (!profile.tomcat) addHinged(0.58, 0.88, [0.4, 0.3], [3.6, 3.2], [0.45, 0.28, 0.18, 0.25], [topTint, 2, 4], aileronList, 'skin');
 
     // Optional wingtip missile rail (F-16, Su-27, J-15, J-16) or wingtip fuel tank (F9F-5, F-104)
     if (profile.tipRails) {
@@ -5084,6 +5333,7 @@ function makeAirframe(name, detail, colors, profile) {
   model.tailStart = model.mesh.length;
   // Horizontal Tailplanes / Stabilators (embedded directly into tailcone & animated with pitch/roll!)
   if (profile.hTail) {
+    const stabilatorStart = model.faces.length;
     const [hxRoot, hxTip, hyRoot, hyTip, hzLead, hzTipLead, hzTipTrail, hzRootTrail] = profile.hTail;
     const embeddedHRoot = profile.tomcat || profile.eagle ? hxRoot : hyRoot > 7.5 ? 0 : Math.min(hxRoot, radius * 0.5);
     for (const side of [-1, 1]) {
@@ -5093,6 +5343,7 @@ function makeAirframe(name, detail, colors, profile) {
       const list = side < 0 ? model.elevLeft : model.elevRight;
       for (const offsetIdx of [2, 3]) list.push(hSlab.topStart + offsetIdx, hSlab.botStart + offsetIdx);
     }
+    if (profile.tomcat) model.tomcatFixedPanels.push(...model.faces.slice(stabilatorStart));
   }
 
   // Vertical Stabilizer(s) (base embedded cleanly inside fuselage or twin booms; rounded oval fins for Spitfire & P-38!)
@@ -5405,18 +5656,19 @@ const airframes = {
     vTail: { twin: true, x: 15, cant: 0.6, baseY: 5.5, topY: 31, leadZ: -17, tipLeadZ: -37, tipTrailZ: -46, trailZ: -45 },
     ventralFins: [13, 0.2, -5.2, -26, -42],
   }),
-  f14: makeAirframe('F-14 Tomcat', 'Variable-sweep wings · Twin engine tunnels · Tandem cockpit', ['#939ea5', '#c0c8c9', '#59636c', '#354956'], {
-    tomcat: true, body: [61, -46, 10], engines: [-12, 12], wideNacelle: true, flatBody: true,
-    intake: 13, intakeStyle: 'sideBox', intakeScale: 1, intakeSpread: 1.04,
-    tandem: true, canopyZ: 39, canopyY: -1.2, swingPivotX: 17, swingPivotZ: 7,
-    sections: [[0, 2.6, 61, 0.22, 0.22], [0, 3, 54, 3.5, 3.1], [0, 3.5, 45, 5.05, 4.6],
-      [0, 4, 35, 5.6, 5.15], [0, 4.3, 22, 6.6, 5.45], [0, 4.7, 11, 9.5, 4.45],
-      [0, 4.5, -3, 13.2, 3.7], [0, 4.1, -18, 12.4, 2.55], [0, 3.5, -33, 9.8, 1.75],
-      [0, 3.15, -43, 6.8, 1.25], [0, 3, -49, 3.8, 0.72]],
-    wing: { rootX: 15, rootY: 4.7, rootLeadZ: 10, rootTrailZ: -11, tipX: 58, tipY: 4.1, tipLeadZ: -5.5, tipTrailZ: -13.8 },
-    hTail: [11, 32, 2.9, 2.4, -25, -40, -47, -51],
-    vTail: { twin: true, x: 12.5, cant: 2.1, baseY: 3.4, topY: 25.5, leadZ: -15, tipLeadZ: -32, tipTrailZ: -40, trailZ: -43 },
-    ventralFins: [12, -1.5, -7.2, -24, -40],
+  f14: makeAirframe('F-14 Tomcat', 'Variable-sweep wings · Twin engine tunnels · Tandem cockpit', ['#929da6', '#b4bec5', '#74808a', '#354956'], {
+    tomcat: true, body: [64, -46, 10], engines: [-12.3, 12.3], flatBody: true,
+    intake: 17, intakeStyle: 'sideBox', intakeScale: .91,
+    tandem: true, canopyZ: 42, canopyY: -.95, canopyScale: .89, swingPivotX: 18.4, swingPivotZ: 7,
+    sections: [[0, 2.6, 64, .12, .14], [0, 2.85, 60, 1.65, 1.45], [0, 3.15, 54, 3.45, 2.95],
+      [0, 3.65, 45, 4.8, 4.25], [0, 4.05, 35, 5.4, 4.75], [0, 4.1, 22, 6.1, 4.75],
+      [0, 4.15, 11, 8.9, 3.95], [0, 4.2, -3, 12.65, 3.35], [0, 3.8, -18, 12.05, 2.65],
+      [0, 3.1, -33, 9.8, 1.65], [0, 2.65, -43, 7.75, 1.05], [0, 2.45, -49, 6.7, .68],
+      [0, 2.3, -51, 4.9, .43]],
+    wing: { rootX: 14.3, rootY: 4.25, rootLeadZ: 14, rootTrailZ: -10.5, tipX: 58, tipY: 3.9, tipLeadZ: -2.2, tipTrailZ: -10.8 },
+    hTail: [12.8, 33, 2.75, 2.2, -29, -42.5, -50, -52],
+    vTail: { twin: true, x: 12.9, cant: .9, baseY: 4.15, topY: 25.8, leadZ: -18, tipLeadZ: -33, tipTrailZ: -40, trailZ: -45 },
+    ventralFins: [12.7, -1.75, -7.0, -27, -43],
   }),
   f15: makeAirframe('F-15C Eagle', 'Single-seat Eagle · High swept wings · Twin upright fins',
     ['#788694', '#a3afb9', '#4b5864', '#334953'], { ...eagleProfile, usEagle: true }),
@@ -5776,7 +6028,7 @@ const airframes = {
     body: [56, -50, 10.6], intake: 24, engines: [0], intakeStyle: 'harrierEars', harrierNose: true, vtolNozzles: true, outriggerPods: true, tanks: true, canopyZ: 32, canopyY: 1.8,
     lerx: [25, 15.2, 13],
     wing: { rootX: 8.6, rootY: 8.6, rootLeadZ: 16, rootTrailZ: -14, tipX: 48, tipY: 2.0, tipLeadZ: -8, tipTrailZ: -23 },
-    hTail: [3.2, 21.5, 5.8, 2.0, -36, -44, -49, -47],
+    hTail: [3.2, 21.5, 5.6, 5.2, -36, -44, -49, -47],
     vTail: { twin: false, x: 0, baseY: 5.8, topY: 30, leadZ: -24, tipLeadZ: -41, tipTrailZ: -47, trailZ: -48 },
   }),
   typhoonuk: makeAirframe('Typhoon FGR4', 'RAF pale barley-grey · Chin canards · Tall fin · Twin EJ200 engines', ['#8c959c', '#bac2c8', '#5c656c', '#334a57'], {
@@ -5818,17 +6070,17 @@ const airframes = {
     hTail: [0, 21, 5.0, 5.0, -30, -37, -42, -40],
     vTail: { twin: false, x: 0, baseY: 5.4, topY: 26, leadZ: -18, tipLeadZ: -32, tipTrailZ: -41, trailZ: -40 },
   }),
-  canberra: makeAirframe('EE Canberra', 'RAF twin-jet tactical bomber · Broad straight wings · 14× 1,000 lb Bombs', ['#4f5c4e', '#6d777c', '#98a2a8', '#2e4652'], {
+  canberra: makeAirframe('EE Canberra', 'RAF twin-jet tactical bomber · Broad straight wings · 14× 1,000 lb Bombs', ['#b4bcc4', '#ced5dc', '#7d868e', '#2e4652'], {
     body: [58, -46, 7.8], intake: 0, engines: [], canberraDetails: true, roundedFin: true, canopyZ: 34, canopyY: 0.2,
     wing: { rootX: 6.6, rootY: 3.4, rootLeadZ: 18, rootTrailZ: -12, tipX: 54, tipY: 4.0, tipLeadZ: 10, tipTrailZ: -10 },
     hTail: [0, 22, 5.6, 7.2, -34, -39, -46, -45],
     vTail: { twin: false, x: 0, baseY: 5.4, topY: 27, leadZ: -24, tipLeadZ: -36, tipTrailZ: -46, trailZ: -46 },
   }),
-  baeharrier: makeAirframe('BAE Harrier II', 'RAF V/STOL ground-attack jet [H] · Big curved intakes · 10× Paveway Bombs', ['#586458', '#748078', '#46504b', '#2c3e48'], {
+  baeharrier: makeAirframe('BAE Harrier II', 'RAF V/STOL ground-attack jet [H] · Big curved intakes · 10× Paveway Bombs', ['#48525a', '#646e76', '#323a42', '#263640'], {
     body: [56, -50, 10.6], intake: 24, engines: [0], intakeStyle: 'harrierEars', harrierNose: true, vtolNozzles: true, outriggerPods: true, tanks: true, canopyZ: 32, canopyY: 1.8,
     lerx: [25, 15.2, 13],
     wing: { rootX: 8.6, rootY: 8.6, rootLeadZ: 16, rootTrailZ: -14, tipX: 50, tipY: 1.8, tipLeadZ: -9, tipTrailZ: -24 },
-    hTail: [3.2, 21.5, 5.8, 2.0, -36, -44, -49, -47],
+    hTail: [3.2, 21.5, 5.6, 5.2, -36, -44, -49, -47],
     vTail: { twin: false, x: 0, baseY: 5.8, topY: 30, leadZ: -24, tipLeadZ: -41, tipTrailZ: -47, trailZ: -48 },
   }),
 };
@@ -5840,8 +6092,8 @@ const airframeDimensions = {
   p51: [9.83, 11.28, 3.40], f4u: [10.26, 12.50, 4.01], p38: [11.53, 15.85, 3.51],
   yak3: [8.49, 9.20, 3.0], yak9: [8.66, 9.74, 3.0], p40: [9.66, 11.38, 3.36],
   a6m5: [9.12, 11, 3.05], j22: [7.80, 10, 3.0], bf109: [8.95, 9.92, 3.0],
-  fw190: [10.19, 10.51, 3.5], d520: [8.6, 10.2, 3.0], spitfire: [9.46, 11.23, 3.27],
-  me262: [10.60, 12.60], me163: [13.20, 13.20], f86: [11.4, 11.31], f86jp: [11.4, 11.92],
+  fw190: [10.19, 10.51, 3.5], d520: [8.6, 10.2, 3.0], spitfire: [12.4, 14.5, 4.1],
+  me262: [10.60, 12.60], me163: [17.20, 17.20], f86: [11.4, 11.31], f86jp: [11.4, 11.92],
   f9f5: [11.84, 11.58], mig15: [10.11, 10.08], j5: [11.36, 9.63], j29: [10.23, 11],
   ouragan: [10.74, 13.16], hunter: [13.98, 10.26], lightning: [16.84, 10.62],
   f104: [16.66, 6.68], f4: [19.2, 11.71], f4ej: [19.2, 11.71], f4f: [19.2, 11.71],
@@ -5900,7 +6152,7 @@ const gearSpecs = {
   yak9:  { drop: 11.2, mainX: 14, mainZ: 9,   noseZ: -35, taildragger: true, wheelR: 2.6, noseWheelR: 1.2 },
   p40:   { drop: 11.4, mainX: 14, mainZ: 9,   noseZ: -35, taildragger: true, wheelR: 2.6, noseWheelR: 1.3 },
   a6m5:  { drop: 11.2, mainX: 15, mainZ: 9,   noseZ: -35, taildragger: true, wheelR: 2.5, noseWheelR: 1.2 },
-  j22:   { drop: 10.8, mainX: 12, mainZ: 8,   noseZ: -32, taildragger: true, wheelR: 2.4, noseWheelR: 1.2 },
+  j22:   { drop: 4.8,  mainX: 8.2, mainZ: 7,  noseZ: -26, taildragger: true, wheelR: 1.75, noseWheelR: 0.95 },
   bf109: { drop: 11.8, mainX: 11, mainZ: 9,   noseZ: -34, taildragger: true, wheelR: 2.6, noseWheelR: 1.2 },
   fw190: { drop: 12.8, mainX: 16, mainZ: 9,   noseZ: -35, taildragger: true, wheelR: 2.8, noseWheelR: 1.3 },
   // Tier 2 · Early Jets (short-to-medium tricycle gear)
@@ -6970,6 +7222,34 @@ function saveHangar() {
 }
 
 const atlasPixels = new WeakMap();
+function drawTexturedWingFace(surface, points, atlas) {
+  // The Canvas fallback needs the whole texture, not a single sample at the triangle center.
+  for (let i = 1; i < points.length - 1; i++) {
+    const triangle = [points[0], points[i], points[i + 1]];
+    const [a, b, c] = triangle;
+    const au = (a.u / 128 + .5) * atlas.width, av = (a.v / 128 + .5) * atlas.height;
+    const bu = (b.u - a.u) * atlas.width / 128, bv = (b.v - a.v) * atlas.height / 128;
+    const cu = (c.u - a.u) * atlas.width / 128, cv = (c.v - a.v) * atlas.height / 128;
+    const det = bu * cv - bv * cu;
+    if (Math.abs(det) < 1e-6) continue;
+    const axis = key => [
+      ((b[key] - a[key]) * cv - (c[key] - a[key]) * bv) / det,
+      ((c[key] - a[key]) * bu - (b[key] - a[key]) * cu) / det,
+    ];
+    const [xx, xy] = axis('x'), [yx, yy] = axis('y');
+    surface.save();
+    surface.beginPath();
+    surface.moveTo(a.x, a.y);
+    surface.lineTo(b.x, b.y);
+    surface.lineTo(c.x, c.y);
+    surface.closePath();
+    surface.clip();
+    surface.transform(xx, yx, xy, yy, a.x - xx * au - xy * av, a.y - yx * au - yy * av);
+    surface.drawImage(atlas, 0, 0);
+    surface.restore();
+  }
+}
+
 function drawFaces(faces, surface = ctx, finish = null, atlas = null, depthMode = null) {
   const { grime = 0, dust = 0, wetness = 0 } = finish ?? {};
   const modeArg = depthMode ?? (surface === ctx ? 'overlay' : null);
@@ -6978,8 +7258,12 @@ function drawFaces(faces, surface = ctx, finish = null, atlas = null, depthMode 
     atlasPixels.set(atlas, atlas.getContext('2d').getImageData(0, 0, atlas.width, atlas.height).data);
   }
   for (const face of faces.sort((a, b) => b.depth - a.depth || (a.bias ?? 0) - (b.bias ?? 0))) {
-    surface.globalAlpha = face.alpha ?? (face.mat >= 1 && face.mat < 1.5 ? .46 : 1);
-    let color = face.color;
+    surface.globalAlpha = face.alpha ?? (face.mat >= 1 && face.mat < 1.5 ? .68 : 1);
+    if (face.texturedWing && atlas) {
+      drawTexturedWingFace(surface, face.points, atlas);
+      continue;
+    }
+    let color = face.mat === 1.20 ? '#655748' : face.mat === 1.25 ? '#475657' : face.color;
     if ((face.mat === -1 || face.mat === -2) && atlas) {
       const [a,b,c] = face.points;
       const pixel = value => clamp(Math.floor((value / 384 + .5) * atlas.width), 0, atlas.width - 1);
@@ -7261,7 +7545,13 @@ const flightMeshCache = new Map();
 const loadingFlightMeshes = new Set();
 const importedAliases = {
   f15j: 'f15', f4ej: 'f4', f4f: 'f4', mig29g: 'mig29', gripenE: 'gripen',
-  j15: 'su27', f2a: 'f16', f35g: 'f35j', f35b: 'f35j', typhoonuk: 'typhoon', mig21: 'j7',
+  f2a: 'f16', f35g: 'f35j', f35b: 'f35j', typhoonuk: 'typhoon', mig21: 'j7', baeharrier: 'harrier',
+};
+// Inclusive vertex ranges for the left and right canards in the dedicated meshes.
+const importedCanards = {
+  j10: { ranges: [[330, 365], [450, 485]], hingeY: .18, hingeZ: 2.60 },
+  j15: { ranges: [[370, 389], [616, 635]], hingeY: .18, hingeZ: 2.55 },
+  j20: { ranges: [[305, 340], [570, 605]], hingeY: .14, hingeZ: 2.25 },
 };
 const baseToId = new Map();
 for (const [id, model] of Object.entries(airframes)) {
@@ -7277,26 +7567,172 @@ function resolveImportedId(id) {
   return null;
 }
 
+function fitTomcatSweepSurfaces(skin, base, scale) {
+  const vertexMap = new Map();
+  skin.swingPivotX = base.swingPivotX;
+  skin.swingPivotZ = base.swingPivotZ;
+  for (const key of ['swingLeftSet', 'swingRightSet', 'flapSet', 'elevLeftSet', 'elevRightSet']) {
+    skin[key] = new Set();
+  }
+  const panelFaces = new Set(base.tomcatFixedPanels);
+  base.faces.forEach(([indices, tint, wing], faceIndex) => {
+    if (!panelFaces.has(base.faces[faceIndex])
+      && (faceIndex >= base.baseFaceLen || (wing !== 'leftWing' && wing !== 'rightWing'))) return;
+    const mapped = indices.map(index => {
+      if (vertexMap.has(index)) return vertexMap.get(index);
+      const slot = skin.mesh.length;
+      const [x, y, z] = base.mesh[index];
+      skin.mesh.push([x, y, z]);
+      skin.uv.push([x * 8 / scale, -z * 8 / scale]);
+      for (const key of ['swingLeftSet', 'swingRightSet', 'flapSet', 'elevLeftSet', 'elevRightSet']) {
+        if (base[key]?.has(index)) skin[key].add(slot);
+      }
+      vertexMap.set(index, slot);
+      return slot;
+    });
+    const top = tint !== 2 && tint !== 4;
+    const color = panelFaces.has(base.faces[faceIndex]) ? (top ? '#9ca5ac' : '#7a858d')
+      : (top ? '#aab4bd' : '#839099');
+    // Imported skin faces are triangles. Keep every corner of the procedural panels,
+    // including the multi-sided fixed gloves, when transferring them to this skin.
+    const detail = base.faces[faceIndex].wingTop ? 'tomcatWingPaint' : 'skin';
+    for (let i = 1; i < mapped.length - 1; i++) {
+      skin.faces.push([[mapped[0], mapped[i], mapped[i + 1]], 127, wing, detail, false]);
+      skin.faceColors.push(color);
+    }
+  });
+  // Fit six stores to the underside of the moving center panels.
+  const leftWing = base.wingDecals.find(panel => panel.wing === 'leftWing');
+  const a = base.mesh[leftWing.rootLead + 4], b = base.mesh[leftWing.tip + 4];
+  const c = base.mesh[leftWing.tip + 5], d = base.mesh[leftWing.rootTrail + 4];
+  const pylons = [.28, .46, .65].map(span => {
+    const chord = .49;
+    const underside = a.map((value, axis) => span >= chord
+      ? value * (1 - span) + b[axis] * (span - chord) + c[axis] * chord
+      : value * (1 - chord) + c[axis] * span + d[axis] * (chord - span));
+    return [Math.abs(underside[0]) / scale, underside[1] / scale, underside[2] / scale];
+  });
+  const start = skin.mesh.length;
+  autoWingStores(skin, point => point.map(axis => axis * scale), pylons);
+  const firstBySide = [];
+  for (let i = start; i < skin.mesh.length; i++) {
+    const left = skin.mesh[i][0] < 0;
+    const set = left ? skin.swingLeftSet : skin.swingRightSet;
+    set.add(i);
+    firstBySide[left ? 0 : 1] ??= i;
+  }
+  skin.railSweepVertices = skin.rails.map((_, i) => firstBySide[i % 2]);
+}
+
+function fitTomcatFrontDetails(skin, local) {
+  const pushQuad = (pts, color, shade = 114, detail = 'skin') => {
+    const start = skin.mesh.length;
+    for (const [x, y, z] of pts) {
+      skin.mesh.push(local([x, y, z]));
+      skin.uv.push([x * 8, -z * 8]);
+    }
+    for (const tri of [[0, 1, 2], [0, 2, 3]]) {
+      skin.faces.push([tri.map(i => start + i), shade, null, detail, false, null, -1]);
+      skin.faceColors.push(color);
+    }
+  };
+  const pushBox = (x0, x1, y0, y1, z0, z1, color, frontColor = color, shade = 110) => {
+    pushQuad([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], color, shade + 12);
+    pushQuad([[x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0]], color, shade - 18);
+    pushQuad([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], color, shade);
+    pushQuad([[x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1]], color, shade);
+    pushQuad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], frontColor, shade - 12, frontColor === '#0b0f14' ? 'exhaust' : 'skin');
+    pushQuad([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], color, shade - 14);
+  };
+  // 1. Sharp nose radome pitot needle
+  pushBox(-0.018, 0.018, -0.73, -0.69, 7.38, 8.12, '#cfd6dc', '#cfd6dc', 130);
+  // 3. Signature F-14 angled rectangular side air intakes tucked directly under the wing-glove shoulders
+  for (const side of [-1, 1]) {
+    const ixIn = side * 0.78, ixOut = side * 1.66;
+    const x0 = Math.min(ixIn, ixOut), x1 = Math.max(ixIn, ixOut);
+    // Raked top intake lip aligned right under the horizontal F-14 wing-glove shoulder (z = 2.48)
+    pushQuad([[x0, -0.22, 0.65], [x1, -0.24, 0.65], [x1, -0.26, 2.46], [x0, -0.24, 2.52]], '#9ba6b0', 124);
+    // Lower intake floor (recessed behind top lip for authentic raked Tomcat profile)
+    pushQuad([[x0, -1.12, 0.65], [x1, -1.08, 0.65], [x1, -1.06, 2.02], [x0, -1.10, 2.08]], '#798590', 84);
+    // Outer intake cheek wall
+    const xo = side > 0 ? x1 : x0;
+    pushQuad([[xo, -1.08, 0.65], [xo, -1.06, 2.02], [xo, -0.26, 2.46], [xo, -0.24, 0.65]], '#8e99a3', 106);
+    // Matte-black deep intake throat
+    pushQuad([[x0 + 0.04, -1.04, 1.98], [x1 - 0.04, -1.04, 1.98], [x1 - 0.04, -0.30, 2.38], [x0 + 0.04, -0.30, 2.38]], '#0b0f14', 42, 'exhaust');
+    // Signature US Navy red-and-white intake danger triangle/chevron on the outer duct wall
+    const xMark = xo + side * 0.012;
+    pushQuad([[xMark, -0.82, 1.15], [xMark, -0.80, 1.88], [xMark, -0.68, 1.96], [xMark, -0.70, 1.15]], '#e8ebee', 135);
+    pushQuad([[xMark + side * 0.004, -0.79, 1.26], [xMark + side * 0.004, -0.77, 1.84], [xMark + side * 0.004, -0.71, 1.90], [xMark + side * 0.004, -0.73, 1.26]], '#c82624', 135);
+  }
+}
+
+function fitPantherRackMounts(skin, local) {
+  // Measured undersides at the rear and front feet of each existing rack.
+  const stations = [[2.82, -1.674, -1.687], [3.61, -1.626, -1.633],
+    [4.40, -1.578, -1.579], [5.19, -1.529, -1.521]];
+  for (const side of [-1, 1]) {
+    const wing = side < 0 ? 'leftWing' : 'rightWing';
+    for (const [x, aftY, foreY] of stations) {
+      const start = skin.mesh.length;
+      for (const [z, surfaceY] of [[-.6, aftY], [.2, foreY]]) {
+        for (const [dx, y] of [[-.058, -1.98], [.058, -1.98], [.058, surfaceY + .025], [-.058, surfaceY + .025]]) {
+          const px = side * (x + dx);
+          skin.mesh.push(local([px, y, z]));
+          skin.uv.push([px * 8, -z * 8]);
+        }
+      }
+      for (const [a, b, c, d] of [[0,1,2,3], [4,7,6,5], [0,4,5,1], [1,5,6,2], [2,6,7,3], [3,7,4,0]]) {
+        for (const triangle of [[a,b,c], [a,c,d]]) {
+          skin.faces.push([triangle.map(i => start + i), 114, wing, 'skin', false]);
+          skin.faceColors.push('#ffffff');
+        }
+      }
+    }
+  }
+}
+
 function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null, meta = null) {
   const base = airframes[id];
   if (!base) return null;
   // Register effects at the mesh lips, including the MiG-15's low tailpipe.
+  if (assetId === 'a6m5') vertices = vertices.map(([x, y, z]) => [x, -y, -z]);
   const foxhound = assetId === 'mig31';
   const mig15 = assetId === 'mig15';
   const spirit = assetId === 'b2';
   const bear = assetId === 'tu95';
   const frogfoot = assetId === 'su25';
+  const eeLightning = assetId === 'lightning';
+  const gripen = assetId === 'gripen';
+  const tunnan = assetId === 'j29';
+  const tomcat = assetId === 'f14';
+  if (tomcat) meta = { ...meta, yOff: .43 };
   if (foxhound) meta = {...meta, nozzles:[[-.478,-.714,-7.48,.407],[.48,-.714,-7.48,.407]]};
   if (mig15) meta = {...meta, nozzles:[[0,-1.238,-4.68,.38]]};
   if (frogfoot) meta = {...meta, nozzles:[[-0.78,-0.14,-4.352,0.32],[0.78,-0.14,-4.352,0.32]]};
+  if (gripen) meta = {...meta, nozzles:[[0,-0.84,-7.46,0.36]]};
+  if (assetId === 'f16') meta = {...meta, nozzles:[[0,-0.694,-7.136,0.315]]};
+  if (assetId === 'me163') meta = {...meta, nozzles:[[0,-1.11,-5.00,0.33]]};
   const scale = 2.16 * (airframeDimensions[id]?.[0] ?? 17) / (15 * base.flightScale);
   const eagle = assetId === 'f15';
   const f35 = assetId === 'f35j';
   const phantom = assetId === 'f4';
   const mig29 = assetId === 'mig29';
-  const hasBakedColors = Boolean(bakedPalette && bakedPalette.length > 1 && (assetId === 'f86' || assetId === 'f86jp'));
+  const hasBakedColors = Boolean(bakedPalette && bakedPalette.length > 1 && tomcat);
   const yOff = eagle ? .85 : phantom ? 1.05 : assetId === 'f16' ? 1.25 : assetId === 'mig15' ? 1.15 : (meta?.yOff ?? 0);
-  const local = ([x,y,z]) => [x*scale, (y + yOff)*scale + 3, z*scale];
+  const local = ([x,y,z]) => {
+    // Sleek lower teardrop Spitfire bubble canopy following the fuselage dorsal line
+    if (assetId === 'spitfire' && y > 0.92 && y < 1.56 && z > -1.58 && z < 1.32 && Math.abs(x) < 0.78) {
+      const t = clamp((z + 1.58) / (1.32 + 1.58), 0, 1);
+      const arch = Math.pow(Math.sin(Math.PI * t), 0.78);
+      const lift = clamp((y - 0.92) / 0.34, 0, 1) * arch;
+      y += lift * 0.24;
+      x *= 1 + lift * 0.12;
+    }
+    if ((assetId === 'f86' || assetId === 'f86jp') && z > 3.6) {
+      z = 3.6 + (z - 3.6) * 0.72;
+    }
+    return [x*scale, (y + yOff)*scale + 3, z*scale];
+  };
   const mesh = vertices.map(local);
   const {rails, station} = eagle ? eagleStations(vertices, triangles, local) : {};
   const uv = vertices.map(([x,y,z], index) => {
@@ -7321,7 +7757,7 @@ function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null
     ? bakedPalette.map(h => tintHex(h, 0.86, 0.90, 0.96))
     : bakedPalette;
   const eagleSill = z => -0.10 - 0.025 * Math.max(0, z - 2.1) - 0.11 * Math.max(0, z - 3.95) + 0.45 * Math.max(0, 2.30 - z);
-  const f35Sill = (x, z) => 0.43 - 0.015 * Math.max(0, z - 2.45) - 0.16 * Math.max(0, z - 4.25) + 0.55 * Math.max(0, 2.55 - z) + 0.70 * Math.max(0, z - 5.20) + 0.90 * Math.max(0, Math.abs(x) - 0.35);
+  const f35Sill = (x, z) => 0.18 - 0.018 * Math.max(0, z - 2.30) - 0.20 * Math.max(0, z - 4.10) + 0.48 * Math.max(0, 2.35 - z) + 0.55 * Math.max(0, z - 5.48) + 0.38 * Math.max(0, Math.abs(x) - 0.48);
   const vertexAO = eagle ? vertices.map(([x, y, z]) => (Math.abs(x) < .55 && z > 1.8 && z < 5.0) ? (y - eagleSill(z)) : 1)
     : f35 ? vertices.map(([x, y, z]) => (Math.abs(x) < .95 && z > 1.4 && z < 5.8) ? (y - f35Sill(x, z)) : -1) : null;
   const nozzleSpecs = meta?.nozzles ?? (eagle ? [[-.538,-.988,-6.43,.268],[.538,-.988,-6.43,.268]]
@@ -7388,8 +7824,34 @@ function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null
     (-6.2 - clamp((y - noseMinY) / noseH, 0, 1) * 1.6) * 8,
   ]);
   const faceColors = [];
-  const faces = triangles.map(([a, b, c, shade, colorIdx], ti) => {
+  const faces = [];
+  const faceNoseCheek = [];
+  triangles.forEach(([a, b, c, shade, colorIdx], ti) => {
     const [x,y,z] = vertices[a].map((v,i) => (v+vertices[b][i]+vertices[c][i])/3);
+    // Strip baked static nose prop spikes & underwing rocket/gun pods from Bf 109 & Fw 190 so wings & nose are clean
+    if (assetId === 'bf109') {
+      if (z > 6.15 && Math.hypot(x, y + 0.438) > 0.72) return;
+      if (Math.abs(x) > 1.35 && y < -1.37 && z > -2.2 && z < 3.6) return;
+    } else if (assetId === 'fw190') {
+      if (Math.abs(x) > 1.85 && y < -1.58 && z > -2.2 && z < 3.6) return;
+    } else if (assetId === 'a6m5') {
+      if (z > 5.45 && Math.hypot(x, y) > 0.56) return;
+    } else if (assetId === 'p40') {
+      if (z > 4.90 && Math.hypot(x, y - 0.567) > 0.48) return;
+    } else if (assetId === 'j7') {
+      // The shared J-7 export has a split fin and rudder. Replace those panels above the dorsal spine.
+      const fin = [vertices[a], vertices[b], vertices[c]];
+      if (fin.every(([vx, , vz]) => Math.abs(vx) < .26 && vz < -3.15)
+        && fin.some(([, vy]) => vy > .38)) return;
+    } else if (tomcat) {
+      // Remove the baked swept wings, stabilators and stores. The detailed hull and fins stay fixed.
+      const fixedHull = i => {
+        const [vx, , vz] = vertices[i];
+        const edge = vz > -2.7 ? 2.08 : vz > -3.3 ? 1.94 : 1.77;
+        return i < 7204 && Math.abs(vx) < edge;
+      };
+      if (![a, b, c].every(fixedHull)) return;
+    }
     // Blend face normal with vertex-averaged smooth normal whenever crease angle < 38 deg (cos > 0.788)
     let fnx = fNorm[ti * 3], fny = fNorm[ti * 3 + 1], fnz = fNorm[ti * 3 + 2];
     if (noseCheek[ti] && (y < noseMinY - 0.05 || y > noseMinY + noseH + 0.06)) noseCheek[ti] = 0;
@@ -7400,18 +7862,25 @@ function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null
     const lx = useSmooth ? sx : fnx, ly = useSmooth ? sy : fny, lz = useSmooth ? sz : fnz;
     const smoothShade = Math.max(66, Math.min(168, Math.round(112 + 48 * (lx * 0.32 + ly * 0.86 + lz * 0.40))));
     const finalShade = shade < 0 ? -smoothShade : smoothShade;
-    const wingRootX = spirit ? 4.6 : (base.prop || assetId === 'me163' || assetId === 'f9f5') ? 1.15 : 1.55;
-    const wing = (spirit ? Math.abs(x) > wingRootX : (Math.abs(x) > wingRootX && z > -4.5 && z < 3.2))
+    const baseRootX = spirit ? 4.6 : assetId === 'p38' ? 2.85 : (base.prop || assetId === 'me163' || assetId === 'f9f5') ? 1.45 : 1.95;
+    // Jagged sawtooth break line slightly outboard of the fuselage so broken wings leave a small jagged stub instead of a hole!
+    const jag = Math.sin(z * 5.7) * 0.24 + Math.cos(z * 11.3) * 0.14;
+    const breakX = baseRootX + jag;
+    const inWingSpan = spirit ? Math.abs(x) > breakX
+      : (Math.abs(x) > breakX && z < 4.5 && (z > -4.5 || Math.abs(x) > 2.45));
+    const wing = inWingSpan ? (x < 0 ? 'leftWing' : 'rightWing') : null;
+    const tornEdge = !wing && Math.abs(x) > (breakX - 0.36) && (spirit || (z < 4.5 && (z > -4.5 || Math.abs(x) > 2.45)))
       ? (x < 0 ? 'leftWing' : 'rightWing') : null;
     // The Phantom has overlapping interior, window and outer shell surfaces.
     // Follow the sloping sill across all three so the nearest face is glass.
     const sill = .025 - .094*(z-2.1) - .19*Math.max(0,z-4.1);
     const eagleGlass = eagle && Math.min(Math.abs(vertices[a][0]), Math.abs(vertices[b][0]), Math.abs(vertices[c][0])) < .39
       && z > 2.02 && z < 4.78 && Math.max(vertexAO[a], vertexAO[b], vertexAO[c]) > -.03;
-    const f35Glass = f35 && Math.min(Math.abs(vertices[a][0]), Math.abs(vertices[b][0]), Math.abs(vertices[c][0])) < .45
-      && z > 2.05 && z < 5.45 && Math.max(vertexAO[a], vertexAO[b], vertexAO[c]) > -.03;
+    const f35Glass = f35 && Math.min(Math.abs(vertices[a][0]), Math.abs(vertices[b][0]), Math.abs(vertices[c][0])) < .62
+      && z > 1.85 && z < 5.62 && Math.max(vertexAO[a], vertexAO[b], vertexAO[c]) > -.03;
+    const spitGlass = assetId === 'spitfire' && shade < 0 && y > 0.90 && y < 1.55 && z > -1.58 && z < 1.32;
     const glass = phantom ? z>2.09 && z<5.05 && Math.abs(x)<.345 && y>sill
-      : eagle ? eagleGlass : f35 ? f35Glass : shade<0;
+      : eagle ? eagleGlass : f35 ? f35Glass : assetId === 'spitfire' ? spitGlass : shade<0;
     let nozzleZone = 0; // 0 = skin, 1 = titanium shroud collar, 2 = dark gunmetal nozzle petals
     if (!base.prop && nozzleSpecs) {
       for (const [nx, ny, nz, nr] of nozzleSpecs) {
@@ -7425,16 +7894,24 @@ function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null
     const intake = assetId === 'su27Blue' && Math.abs(z-.55)<.001 && y<0;
     const foxhoundEngine = foxhound && z < -6.19 && Math.hypot(Math.abs(x)-.48,y+.714)<.59;
     const blackPipe = mig15 && z < -4.23 && Math.hypot(x,y+1.238)<.405;
+    const gripenEngine = gripen && z < -6.78 && Math.hypot(x, y + 0.84) < 0.48;
     const spiritCavity = spirit && shade >= 0 && shade <= 24;
     const frogCavity = frogfoot && shade >= 0 && shade <= 22;
     const bearDark = bear && shade >= 0 && shade <= 36;
-    if (foxhound || mig15 || spirit) nozzleZone = 0;
+    const lightCavity = eeLightning && shade >= 0 && shade <= 20;
+    const tunnanCavity = tunnan && shade >= 0 && shade <= 18;
+    const plaafCavity = ((assetId === 'j20' || assetId === 'j15' || assetId === 'j16' || assetId === 'j10' || assetId === 'j5' || assetId === 'yak3' || assetId === 'yak9' || assetId === 'f4u' || assetId === 'p38' || assetId === 'f1' || assetId === 'draken' || assetId === 'viggen' || assetId === 'f104' || assetId === 'd520' || assetId === 'ouragan' || assetId === 'mirage3' || assetId === 'mirage2000' || assetId === 'hunter' || assetId === 'harrier' || assetId === 'tornado' || assetId === 'canberra') && shade >= 0 && shade <= 18) || (assetId === 'f22' && shade >= 0 && shade <= 16);
+    if (foxhound || mig15 || spirit || gripen || tunnan || assetId === 'f22') nozzleZone = 0;
     const nozzle = nozzleZone > 0 || intake;
     const store = station?.[a] ?? -1;
     const f35Weapon = (assetId === 'f35j' && Math.abs(x) > 1.05 && y < -0.62 && z > -3.4 && z < 1.2)
-      || (assetId === 'mig31' && Math.abs(x) > 1.35 && y < -0.65 && z > -2.5 && z < 1.8);
+      || (assetId === 'mig31' && Math.abs(x) > 1.35 && y < -0.65 && z > -2.5 && z < 1.8)
+      || (assetId === 'gripen' && ((Math.abs(x) > 4.25 && z > -5.75 && z < -1.90) || (Math.abs(x) > 1.55 && y < -1.24 && z > -4.8 && z < -0.4)))
+      || (assetId === 'rafale' && ((Math.abs(x) > 4.80 && z > -5.15 && z < -2.30) || (Math.abs(x) > 2.55 && y < -1.42 && z > -4.6 && z < -0.6)))
+      || (assetId === 'typhoon' && Math.abs(x) > 1.65 && y < -1.64 && z > -4.8 && z < -0.6)
+      || (assetId === 'a10' && Math.abs(x) > 1.85 && y < -0.94 && z > -2.2 && z < 2.2);
     const bearGlass = bear && glass;
-    const detail = blackPipe || foxhoundEngine || spiritCavity || frogCavity || bearDark ? 'exhaust' :
+    const detail = blackPipe || foxhoundEngine || gripenEngine || spiritCavity || frogCavity || bearDark || lightCavity || tunnanCavity || plaafCavity ? 'exhaust' :
       bearGlass ? 'metal' : (store >= 0 || f35Weapon) ? 'missile' : glass ? 'glass' : nozzle ? 'metal' : 'skin';
     let missileHex = '#e6eae9';
     if (store >= 0) {
@@ -7445,23 +7922,90 @@ function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null
         : (frac > 0.67 && frac < 0.73) ? '#895937'
         : frac > 0.94 ? '#4c545d' : '#e6eae9';
     } else if (f35Weapon) {
-      missileHex = z > 0.55 ? '#2c383d' : (z > -0.1 && z < 0.12) ? '#dca733'
-        : (z > -1.35 && z < -1.12) ? '#895937' : z < -2.35 ? '#4c545d' : '#e6eae9';
+      // Normalize longitudinal fraction along each jet's baked missile rails so seeker, yellow warhead band, brown motor band & dark tail fins line up crisply!
+      const [zTip, zTail] = assetId === 'gripen' ? [-1.95, -5.35]
+        : assetId === 'rafale' ? [-2.35, -5.05]
+        : assetId === 'typhoon' ? [-1.65, -4.70]
+        : assetId === 'a10' ? [1.75, -1.65]
+        : [1.10, -2.80];
+      const frac = clamp((zTip - z) / Math.max(0.5, zTip - zTail), 0, 1);
+      missileHex = frac < 0.12 ? '#263038' : frac < 0.18 ? '#55626a'
+        : (frac > 0.26 && frac < 0.34) ? '#e6b42c'
+        : (frac > 0.64 && frac < 0.72) ? '#8c5834'
+        : frac > 0.88 ? '#454e57' : '#e8eceb';
     }
     const bow = phantom && (Math.abs(z-3.13)<.09 || Math.abs(z-4.16)<.055);
-    const windowColor = spirit ? '#161e26' : bow ? '#252a2a' : Math.abs(x+.11)<.07 ? '#c7cec9' : '#65716e';
-    const bakedHex = hasBakedColors && colorIdx != null ? variantPalette[colorIdx] : '#ffffff';
+    const windowColor = spirit ? '#161e26' : assetId === 'f22' ? '#b8842a' : bow ? '#252a2a' : Math.abs(x+.11)<.07 ? '#c7cec9' : '#65716e';
+    const sourceHex = hasBakedColors && colorIdx != null ? variantPalette[colorIdx] : null;
+    // The source Tomcat's paint varies sharply between adjacent triangles.
+    // Retain some panel detail while bringing the airframe into the same naval gray as the new wings,
+    // with the iconic matte-black anti-glare nose panel and light gull-gray radome cone.
+    const tomcatAntiGlare = tomcat && !glass && z > 4.68 && z < 6.08 && y > -0.18 && Math.abs(x) < 0.36;
+    const tomcatRadome = tomcat && !glass && z > 6.08;
+    const bakedHex = tomcatAntiGlare ? '#20262c'
+      : tomcatRadome ? '#bfc8cf'
+      : tomcat && sourceHex
+      ? '#' + [155, 165, 174].map((target, i) => {
+        const channel = parseInt(sourceHex.slice(1 + i * 2, 3 + i * 2), 16);
+        return Math.round(target * .80 + channel * .20).toString(16).padStart(2, '0');
+      }).join('')
+      : sourceHex ?? '#ffffff';
     const nozzleHex = bearGlass ? '#182632' : intake ? '#111b23' : nozzleZone === 2 ? '#363b42' : '#6d6963';
-    const engineColor = blackPipe ? '#000000' : spirit ? (shade <= 16 ? '#0a0d11' : '#3a352e') : frogCavity ? '#14171a' : bearDark ? '#262c32' : z < -6.86 ? '#191b1e' : '#43464a';
+    const engineColor = blackPipe ? '#000000' : spirit ? (shade <= 16 ? '#0a0d11' : '#3a352e') : gripenEngine ? (z < -7.2 ? '#16191d' : '#3d4248') : (assetId === 'f22' && shade === 18) ? '#5a626a' : (assetId === 'f22' && shade === 17) ? '#3e454d' : (assetId === 'f22' && shade === 16) ? '#14181e' : (frogCavity || lightCavity || tunnanCavity || plaafCavity) ? '#14171a' : bearDark ? '#262c32' : z < -6.86 ? '#191b1e' : '#43464a';
     faceColors.push(detail === 'exhaust' ? engineColor : glass ? ((eagle || f35) ? '#ffffff' : windowColor) : nozzle ? nozzleHex : (store >= 0 || f35Weapon) ? missileHex : bakedHex);
-    return [[a,b,c], finalShade, wing, detail, true, null, store];
+    const doubleSided = tomcat || gripen || assetId === 'fw190' || assetId === 'su27' || assetId === 'j15' || assetId === 'j16' || assetId === 'j20' || assetId === 'j10' || assetId === 'j5' || assetId === 'f22' || assetId === 'p40' || assetId === 'f86' || assetId === 'f86jp' || assetId === 'yak3' || assetId === 'yak9' || assetId === 'f4u' || assetId === 'p38' || assetId === 'f1' || assetId === 'draken' || assetId === 'viggen' || assetId === 'f104' || assetId === 'd520' || assetId === 'ouragan' || assetId === 'mirage3' || assetId === 'mirage2000' || assetId === 'hunter' || assetId === 'harrier' || assetId === 'tornado' || assetId === 'canberra';
+    const f22PaddleShade = assetId === 'f22' && (shade === 17 || shade === 18) ? (shade === 18 ? 96 : 84) : finalShade;
+    faces.push([[a,b,c], f22PaddleShade, wing, detail, !doubleSided, tornEdge, store]);
+    faceNoseCheek.push(noseCheek[ti] ? 1 : 0);
   });
   const skin = {
-    id, assetId, mesh, uv, sharkUv, noseCheek, vertexAO, faces, faceColors, rails,
+    id, assetId, mesh, uv, sharkUv, noseCheek: faceNoseCheek, vertexAO, faces, faceColors, rails,
     hasBakedColors,
     stockPalette: base.colors?.slice(0, 3) ?? null,
     imported: true, bodyFaceCount: faces.length,
   };
+  if (tomcat) {
+    fitTomcatSweepSurfaces(skin, base, scale);
+    fitTomcatFrontDetails(skin, local);
+    skin.bodyFaceCount = faces.length;
+  }
+  if (meta?.swingLeftRange && meta?.swingRightRange) {
+    skin.swingPivotX = (meta.swingPivotX ?? 1.5) * scale;
+    skin.swingPivotZ = (meta.swingPivotZ ?? -0.35) * scale;
+    skin.swingLeftSet = new Set();
+    skin.swingRightSet = new Set();
+    skin.elevLeftSet = new Set();
+    skin.elevRightSet = new Set();
+    for (let i = meta.swingLeftRange[0]; i <= meta.swingLeftRange[1]; i++) skin.swingLeftSet.add(i);
+    for (let i = meta.swingRightRange[0]; i <= meta.swingRightRange[1]; i++) skin.swingRightSet.add(i);
+  }
+  if (assetId === 'f9f5') fitPantherRackMounts(skin, local);
+  if (assetId === 'j7') {
+    // One closed fin, with the root sunk into the tail and a dedicated paint region for both sides.
+    const outline = [[.125, -.12, -2.95], [.083, -.24, -6.04],
+      [.023, 1.65, -7.42], [.034, 1.65, -6.92], [.046, 1.48, -6.43]];
+    const start = mesh.length, count = outline.length;
+    for (const side of [-1, 1]) {
+      for (const [x, y, z] of outline) {
+        mesh.push(local([side * x - .055, y, z]));
+        uv.push([(4.8 + (-z - 2.7) * .6) * 8, (7.7 - (y + .24) * 1.45) * 8]);
+      }
+    }
+    const addFinFace = (a, b, c, shade) => {
+      faces.push([[start + a, start + b, start + c], shade, null, 'skin', false]);
+      faceColors.push('#ffffff');
+    };
+    for (let i = 0; i < count; i++) {
+      const next = (i + 1) % count;
+      addFinFace(i, next, next + count, 103);
+      addFinFace(i, next + count, i + count, 103);
+    }
+    for (let i = 1; i < count - 1; i++) {
+      addFinFace(0, i, i + 1, 115);
+      addFinFace(count, count + i + 1, count + i, 115);
+    }
+    skin.bodyFaceCount = faces.length;
+  }
   if (eagle) {
     eagleCockpit(skin, local);
     skin.muzzle = local([1.164,-.504,1.735]);
@@ -7499,7 +8043,16 @@ function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null
     const importedPylonMap = {
       su57: [[2.12, -0.07, -1.52], [2.93, -0.04, -2.35], [3.74, 0.00, -2.90]],
       su27: [[2.15, -0.80, -1.65], [3.00, -0.81, -2.15], [3.80, -0.82, -2.65]],
-      j16:  [[2.15, -0.82, -1.60], [3.00, -0.83, -2.10], [3.80, -0.83, -2.60]],
+      j15:  [[2.05, -0.01, -0.95], [3.05, -0.03, -1.55], [4.05, -0.05, -2.15]],
+      j16:  [[2.05, -0.01, -0.95], [3.05, -0.03, -1.55], [4.05, -0.05, -2.15]],
+      j10:  [[1.95, -0.14, -1.65], [3.05, -0.16, -2.55]],
+      f1:   [[2.10, 0.24, -1.65], [3.35, 0.12, -2.45]],
+      draken: [[2.15, -0.06, -3.15], [3.35, -0.06, -4.15]],
+      viggen: [[2.15, -0.14, -2.65], [3.45, -0.14, -3.65]],
+      mirage3: [[2.05, -0.18, -2.45], [3.15, -0.18, -3.55]],
+      mirage2000: [[2.15, -0.18, -2.45], [3.35, -0.18, -3.65]],
+      harrier: [[2.15, 0.14, -1.05], [3.15, -0.12, -1.85]],
+      canberra: [[3.55, -0.04, 0.05], [4.95, 0.02, -0.15]],
       f16:  [[2.13, -0.93, -1.66], [3.30, -0.94, -2.18]],
     };
     const pylons = meta?.pylons?.length ? meta.pylons : importedPylonMap[assetId];
@@ -7512,6 +8065,7 @@ function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null
       f86jp:   [[-0.88, 0.08, 5.85], [0.88, 0.08, 5.85], [-0.88, -0.12, 5.30], [0.88, -0.12, 5.30], [-0.88, -0.30, 4.75], [0.88, -0.30, 4.75]],
       p51:     [[-2.6, -0.35, 1.35], [2.6, -0.35, 1.35], [-3.0, -0.32, 1.25], [3.0, -0.32, 1.25], [-3.4, -0.28, 1.15], [3.4, -0.28, 1.15]],
       f16:     [[-0.58, 0.05, 1.85]],
+      f22:     [[0.92, 0.14, 1.85]],
       su27:    [[1.05, -0.35, 2.20]],
       su27Blue: [[.91, .07, 1.99]],
       j16:     [[1.05, -0.35, 2.20]],
@@ -7524,6 +8078,25 @@ function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null
       rafale:  [[0.55, -0.65, 1.90]],
       typhoon: [[0.65, -0.70, 1.80]],
       j7:      [[0.35, -0.45, 2.40]],
+      j5:      [[-0.45, -0.78, 4.95], [0.45, -0.78, 4.95]],
+      j10:     [[0.55, -0.25, 2.20]],
+      p40:     [[-2.45, -0.40, 2.70], [2.45, -0.40, 2.70], [-2.85, -0.42, 2.65], [2.85, -0.42, 2.65], [-3.25, -0.44, 2.60], [3.25, -0.44, 2.60]],
+      yak3:    [[0.0, 0.04, 6.25], [-0.22, 0.48, 4.65], [0.22, 0.48, 4.65]],
+      yak9:    [[0.0, 0.04, 7.12], [-0.22, 0.50, 4.85]],
+      f4u:     [[-3.05, -0.68, 2.75], [3.05, -0.68, 2.75], [-3.55, -0.54, 2.68], [3.55, -0.54, 2.68], [-4.05, -0.40, 2.60], [4.05, -0.40, 2.60]],
+      p38:     [[0.0, 0.02, 5.75], [-0.14, 0.06, 5.65], [0.14, 0.06, 5.65], [-0.10, -0.06, 5.65], [0.10, -0.06, 5.65]],
+      f1:      [[-0.42, -0.25, 3.60]],
+      draken:  [[-1.35, -0.18, 0.65], [1.35, -0.18, 0.65]],
+      viggen:  [[0.0, -0.68, 1.45]],
+      f104:    [[-0.46, -0.14, 3.10]],
+      d520:    [[0.0, 0.04, 6.25], [-2.25, -0.22, 2.25], [2.25, -0.22, 2.25]],
+      ouragan: [[-0.42, -0.58, 4.45], [0.42, -0.58, 4.45]],
+      mirage3: [[-0.46, -0.45, 2.45], [0.46, -0.45, 2.45]],
+      mirage2000: [[-0.48, -0.48, 2.55], [0.48, -0.48, 2.55]],
+      hunter:  [[-0.36, -0.58, 4.35], [0.36, -0.58, 4.35]],
+      harrier: [[-0.48, -0.62, 1.25], [0.48, -0.62, 1.25]],
+      tornado: [[0.48, -0.32, 3.85]],
+      canberra: [[-0.32, -0.66, 3.60], [-0.12, -0.68, 3.65], [0.12, -0.68, 3.65], [0.32, -0.66, 3.60]],
     };
     if (importedGunMap[assetId]) {
       skin.muzzles = importedGunMap[assetId].map(local);
@@ -7541,8 +8114,8 @@ function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null
       skin.propBlades = meta.propBlades ?? base.propBlades ?? 4;
     }
   }
-  // Pre-index animated control surfaces (canards, trailing-edge flaps/ailerons, rudders, elevators) for EVERY imported 3D plane!
-  {
+  // The Tomcat uses its separate rotating panels instead of sampling the baked swept wings.
+  if (!tomcat) {
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (const [x, y, z] of vertices) {
       if (x < minX) minX = x; if (x > maxX) maxX = x;
@@ -7564,55 +8137,385 @@ function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null
       if (z < binMinZ[b]) binMinZ[b] = z;
       if (z > binMaxZ[b]) binMaxZ[b] = z;
     }
-    const hasCanards = Boolean(base.profile?.canards) || assetId === 'rafale' || assetId === 'typhoon' || assetId === 'gripen' || assetId === 'j20' || assetId === 'viggen';
-    const canardZ0 = assetId === 'typhoon' ? maxZ * 0.30 : assetId === 'j20' ? maxZ * 0.14 : maxZ * 0.12;
-    const canardZ1 = assetId === 'typhoon' ? maxZ * 0.68 : assetId === 'j20' ? maxZ * 0.48 : maxZ * 0.52;
-    const canardPivotZ = (canardZ0 + canardZ1) * 0.52;
+    const canards = importedCanards[assetId];
+    const hasCanards = Boolean(base.profile?.canards) || assetId === 'rafale' || assetId === 'typhoon' || assetId === 'gripen' || assetId === 'viggen' || assetId === 'j10';
+    const canardZ0 = assetId === 'viggen' ? 0.05 : assetId === 'typhoon' ? 1.45 : maxZ * 0.12;
+    const canardZ1 = assetId === 'viggen' ? 3.00 : assetId === 'typhoon' ? 4.05 : maxZ * 0.52;
+    const canardPivotZ = assetId === 'typhoon' ? 2.95 : (canardZ0 + canardZ1) * 0.52;
+    const canardMaxX = assetId === 'viggen' ? halfSpan * 0.58 : halfSpan * 0.48;
     const finMinY = minY + (maxY - minY) * 0.56;
-    const finTrailZ = minZ + lenZ * 0.11;
-    const tailMaxZ = minZ + lenZ * 0.18;
     const ctrlVerts = [];
-    for (let i = 0; i < vertices.length; i++) {
+    if (canards) {
+      const [, hingeY, hingeZ] = local([0, canards.hingeY, canards.hingeZ]);
+      canards.ranges.forEach(([start, end], index) => {
+        for (let i = start; i <= end; i++) {
+          ctrlVerts.push({ i, t: 1, side: index === 0 ? -1 : 1, hingeY, hingeZ });
+        }
+      });
+    } else if (hasCanards) for (let i = 0; i < vertices.length; i++) {
       const [x, y, z] = vertices[i];
       const ax = Math.abs(x);
       const side = x < 0 ? -1 : 1;
-      // 1. Forward Canards (Rafale, Typhoon, Gripen, J-20, Viggen, etc.)
-      if (hasCanards && ax > halfSpan * 0.14 && ax < halfSpan * 0.46 && z >= canardZ0 && z <= canardZ1 && y < finMinY) {
+      if (ax > halfSpan * 0.14 && ax < canardMaxX && z >= canardZ0 && z <= canardZ1 && y < finMinY) {
         const w = clamp((ax - halfSpan * 0.14) / (halfSpan * 0.14), 0.25, 1);
         ctrlVerts.push({ i, t: 1, side, w, dz: (z - canardPivotZ) * scale });
-        continue;
       }
-      // 2. Vertical Rudder(s): strictly the very rear hinged trailing edge (never bend the solid vertical stabilizer fin!)
-      if (!spirit && y > finMinY && y < minY + (maxY - minY) * 0.86 && z < minZ + lenZ * 0.055) {
-        const w = clamp((minZ + lenZ * 0.055 - z) / (lenZ * 0.045), 0, 1);
-        if (w > 0.15) {
-          ctrlVerts.push({ i, t: 3, side, w: w * 0.075 * scale, dz: 0 });
-          continue;
+    }
+    if (assetId === 'f22') {
+      // Dedicated F-22A Raptor animated surfaces: all-moving stabilators, twin canted rudders, 2D thrust-vectoring nozzle paddles, plus hinged flaperons & ailerons!
+      const [, stabHingeY, stabHingeZ] = local([0, -0.04, -5.15]);
+      for (let i = 0; i < vertices.length; i++) {
+        const [x, y, z] = vertices[i];
+        const ax = Math.abs(x);
+        const side = x < 0 ? -1 : 1;
+        // 1. All-moving diamond horizontal stabilators (pitch + differential roll around pivot)
+        if (ax > 1.32 && z < -3.75 && y < 0.25) {
+          ctrlVerts.push({ i, t: 1, side, hingeY: stabHingeY, hingeZ: stabHingeZ });
+        }
+        // 2. Twin outward-canted rudders (trailing edge of vertical fins)
+        if (y > 0.55 && z < -5.25 && ax > 1.10) {
+          const w = clamp((-5.25 - z) / 0.85, 0.25, 1) * 0.42 * scale;
+          ctrlVerts.push({ i, t: 3, side, w, dz: 0 });
+        }
+        // 3. 2D rectangular thrust-vectoring F119 exhaust paddles (pitch & roll vectoring!)
+        if (z < -6.45 && ax > 0.16 && ax < 1.08 && Math.abs(y) < 0.34) {
+          ctrlVerts.push({ i, t: 4, side, w: 0.22 * scale, dz: 0 });
         }
       }
-      // 3. Rear Horizontal Stabilators / Elevators
-      if (!spirit && z < tailMaxZ && ax > halfSpan * 0.12 && ax < halfSpan * 0.52 && y < finMinY) {
-        const w = clamp((tailMaxZ - z) / (lenZ * 0.13), 0, 1) * clamp((ax - halfSpan * 0.12) / (halfSpan * 0.12), 0.2, 1);
-        if (w > 0.08) {
-          ctrlVerts.push({ i, t: 4, side, w: w * 0.38 * scale, dz: 0 });
-          continue;
+      // Real 3D F-22 stabilators, twin canted rudders & 2D thrust-vectoring paddles animate cleanly on the mesh without flat dark quad strips.
+    }
+    skin.ctrlVerts = ctrlVerts;
+    // Generic flat dark 2D hinged quad strips disabled to eliminate floating black lines across all aircraft models.
+    if (false) {
+      const tailless = spirit || assetId === 'j10' || assetId === 'rafale' || assetId === 'typhoon' || assetId === 'gripen' || assetId === 'j20' || assetId === 'me163' || assetId === 'draken' || assetId === 'viggen' || assetId === 'mirage3' || assetId === 'mirage2000';
+      const sampleStation = targetAx => {
+        if (assetId === 'typhoon') return { zT: -4.68, y: -1.42 };
+        let teZ = Infinity, sumY = 0, cnt = 0;
+        const tol = Math.max(0.45, halfSpan * 0.08);
+        for (const [vx, vy, vz] of vertices) {
+          if (Math.abs(Math.abs(vx) - targetAx) > tol || vy > wingYBand) continue;
+          if (!tailless && vz < minZ + lenZ * 0.26) continue;
+          if (vz < teZ) teZ = vz;
+        }
+        if (!Number.isFinite(teZ)) return null;
+        for (const [vx, vy, vz] of vertices) {
+          if (Math.abs(Math.abs(vx) - targetAx) > tol || vy > wingYBand) continue;
+          if (vz >= teZ - 0.1 && vz <= teZ + 0.65) { sumY += vy; cnt++; }
+        }
+        return cnt ? { zT: teZ, y: sumY / cnt - 0.04 } : null;
+      };
+      // Use the J-10 mesh's wing stations so the inboard flap avoids the ventral fin by the nozzle.
+      const xIn = assetId === 'j10' ? 2.35 : halfSpan * (spirit ? 0.34 : 0.26);
+      const xOut = assetId === 'j10' ? 4.15 : halfSpan * (spirit ? 0.56 : 0.52);
+      const sIn = sampleStation(xIn), sOut = sampleStation(xOut);
+      if (sIn && sOut) {
+        const flapChord = Math.min(0.68, lenZ * 0.055);
+        for (const side of [-1, 1]) {
+          const wingTag = side < 0 ? 'leftWing' : 'rightWing';
+          const fi = skin.mesh.length;
+          const x0 = side * xIn, x1 = side * xOut;
+          const pts = side < 0
+            ? [[x1, sOut.y, sOut.zT + flapChord], [x0, sIn.y, sIn.zT + flapChord], [x0, sIn.y, sIn.zT], [x1, sOut.y, sOut.zT]]
+            : [[x0, sIn.y, sIn.zT + flapChord], [x1, sOut.y, sOut.zT + flapChord], [x1, sOut.y, sOut.zT], [x0, sIn.y, sIn.zT]];
+          for (const [px, py, pz] of pts) {
+            skin.mesh.push(local([px, py, pz]));
+            skin.uv.push([px * 8, -pz * 8]);
+          }
+          skin.faces.push([[fi, fi + 1, fi + 2], 78, wingTag, 'metal', false, null, -1]);
+          skin.faceColors.push('#4c545b');
+          skin.faces.push([[fi, fi + 2, fi + 3], 78, wingTag, 'metal', false, null, -1]);
+          skin.faceColors.push('#4c545b');
+          skin.ctrlVerts.push({ i: fi + 2, t: 2, side, w: 0.58 * scale, dz: 0 });
+          skin.ctrlVerts.push({ i: fi + 3, t: 2, side, w: 0.58 * scale, dz: 0 });
         }
       }
-      // 4. Main Wing Trailing-Edge Flaps (inboard) & Ailerons (outboard)
-      if (ax > halfSpan * 0.22 && y <= wingYBand) {
-        const b = Math.min(bins - 1, Math.floor((ax / halfSpan) * bins));
-        const teZ = binMinZ[b];
-        const chord = Math.max(0.6, binMaxZ[b] - teZ);
-        if (Number.isFinite(teZ) && z <= teZ + Math.min(0.85, chord * 0.32)) {
-          const w = clamp(1 - (z - teZ) / Math.min(0.85, chord * 0.32), 0, 1);
-          if (w > 0.08) {
-            const outboard = ax > halfSpan * 0.56 ? 1 : 0;
-            ctrlVerts.push({ i, t: outboard ? 5 : 2, side, w: w * 0.44 * scale, dz: 0 });
+      // Outboard hinged Ailerons (t: 5) on EVERY imported 3D plane — deflect oppositely with roll & droop slightly with flaps!
+      const aIn = halfSpan * (spirit ? 0.58 : 0.55);
+      const aOut = halfSpan * (spirit ? 0.84 : 0.84);
+      const saIn = sampleStation(aIn), saOut = sampleStation(aOut);
+      if (saIn && saOut) {
+        const ailChord = Math.min(0.56, lenZ * 0.046);
+        for (const side of [-1, 1]) {
+          const wingTag = side < 0 ? 'leftWing' : 'rightWing';
+          const fi = skin.mesh.length;
+          const x0 = side * aIn, x1 = side * aOut;
+          const pts = side < 0
+            ? [[x1, saOut.y, saOut.zT + ailChord], [x0, saIn.y, saIn.zT + ailChord], [x0, saIn.y, saIn.zT], [x1, saOut.y, saOut.zT]]
+            : [[x0, saIn.y, saIn.zT + ailChord], [x1, saOut.y, saOut.zT + ailChord], [x1, saOut.y, saOut.zT], [x0, saIn.y, saIn.zT]];
+          for (const [px, py, pz] of pts) {
+            skin.mesh.push(local([px, py, pz]));
+            skin.uv.push([px * 8, -pz * 8]);
+          }
+          skin.faces.push([[fi, fi + 1, fi + 2], 82, wingTag, 'metal', false, null, -1]);
+          skin.faceColors.push('#525a62');
+          skin.faces.push([[fi, fi + 2, fi + 3], 82, wingTag, 'metal', false, null, -1]);
+          skin.faceColors.push('#525a62');
+          skin.ctrlVerts.push({ i: fi + 2, t: 5, side, w: 0.52 * scale, dz: 0 });
+          skin.ctrlVerts.push({ i: fi + 3, t: 5, side, w: 0.52 * scale, dz: 0 });
+        }
+      }
+      // Separate hinged Elevators (t: 4) on horizontal tailplanes (zero tail distortion!)
+      if (!tailless && !spirit && assetId !== 'ouragan') {
+        const sampleTail = targetAx => {
+          let teZ = Infinity, sumY = 0, cnt = 0;
+          const tol = Math.max(0.35, halfSpan * 0.06);
+          for (const [vx, vy, vz] of vertices) {
+            if (Math.abs(Math.abs(vx) - targetAx) > tol || vz > minZ + lenZ * 0.24 || vy > finMinY + 0.4) continue;
+            if (vz < teZ) teZ = vz;
+          }
+          if (!Number.isFinite(teZ)) return null;
+          for (const [vx, vy, vz] of vertices) {
+            if (Math.abs(Math.abs(vx) - targetAx) > tol || vz > minZ + lenZ * 0.24 || vy > finMinY + 0.4) continue;
+            if (vz >= teZ - 0.1 && vz <= teZ + 0.45) { sumY += vy; cnt++; }
+          }
+          return cnt ? { zT: teZ, y: sumY / cnt } : null;
+        };
+        const eIn = assetId === 'su25' ? 1.35 : halfSpan * 0.12, eOut = halfSpan * 0.34;
+        const seIn = sampleTail(eIn), seOut = sampleTail(eOut);
+        if (seIn && seOut && Math.abs(seIn.zT - seOut.zT) < 1.5) {
+          const eChord = Math.min(0.46, lenZ * 0.038);
+          for (const side of [-1, 1]) {
+            const fi = skin.mesh.length;
+            const x0 = side * eIn, x1 = side * eOut;
+            const pts = side < 0
+              ? [[x1, seOut.y, seOut.zT + eChord], [x0, seIn.y, seIn.zT + eChord], [x0, seIn.y, seIn.zT], [x1, seOut.y, seOut.zT]]
+              : [[x0, seIn.y, seIn.zT + eChord], [x1, seOut.y, seOut.zT + eChord], [x1, seOut.y, seOut.zT], [x0, seIn.y, seIn.zT]];
+            for (const [px, py, pz] of pts) {
+              skin.mesh.push(local([px, py, pz]));
+              skin.uv.push([px * 8, -pz * 8]);
+            }
+            skin.faces.push([[fi, fi + 1, fi + 2], 82, null, 'metal', false, null, -1]);
+            skin.faceColors.push('#525a62');
+            skin.faces.push([[fi, fi + 2, fi + 3], 82, null, 'metal', false, null, -1]);
+            skin.faceColors.push('#525a62');
+            skin.ctrlVerts.push({ i: fi + 2, t: 4, side, w: 0.44 * scale, dz: 0 });
+            skin.ctrlVerts.push({ i: fi + 3, t: 4, side, w: 0.44 * scale, dz: 0 });
+          }
+        }
+      }
+      // Separate hinged Rudder panel(s) (t: 3) on vertical tail fin trailing edge (never bends the fin!)
+      if (!spirit && assetId !== 'ouragan' && maxY - minY > 1.5) {
+        const yBot = minY + (maxY - minY) * 0.62;
+        const yTop = minY + (maxY - minY) * 0.92;
+        let finTeZ = Infinity, sumAbsX = 0, cntF = 0;
+        for (const [vx, vy, vz] of vertices) {
+          if (vy >= yBot && vy <= yTop && vz < minZ + lenZ * 0.30) {
+            if (vz < finTeZ) finTeZ = vz;
+            sumAbsX += Math.abs(vx); cntF++;
+          }
+        }
+        if (Number.isFinite(finTeZ) && cntF > 0) {
+          const avgX = sumAbsX / cntF;
+          const finXs = avgX > 0.45 ? [-avgX, avgX] : [0];
+          const rChord = Math.min(0.45, lenZ * 0.036);
+          for (const fx of finXs) {
+            const fi = skin.mesh.length;
+            const pts = [
+              [fx, yBot, finTeZ + rChord], [fx, yTop, finTeZ + rChord],
+              [fx, yTop, finTeZ], [fx, yBot, finTeZ],
+            ];
+            for (const [px, py, pz] of pts) {
+              skin.mesh.push(local([px, py, pz]));
+              skin.uv.push([px * 8, -pz * 8]);
+            }
+            skin.faces.push([[fi, fi + 1, fi + 2], 84, null, 'metal', false, null, -1]);
+            skin.faceColors.push('#525a62');
+            skin.faces.push([[fi, fi + 2, fi + 3], 84, null, 'metal', false, null, -1]);
+            skin.faceColors.push('#525a62');
+            skin.ctrlVerts.push({ i: fi + 2, t: 3, side: 1, w: 0.40 * scale, dz: 0 });
+            skin.ctrlVerts.push({ i: fi + 3, t: 3, side: 1, w: 0.40 * scale, dz: 0 });
           }
         }
       }
     }
-    skin.ctrlVerts = ctrlVerts;
+  }
+  if (assetId === 'spitfire') {
+    // Seal the small cowling-to-spinner nose gap cleanly onto the fuselage without altering the existing Spitfire mesh
+    const baseIdx = skin.mesh.length;
+    const segs = 18;
+    const rings = [[5.05, 0.56], [5.45, 0.52], [5.78, 0.46]];
+    for (const [rz, rr] of rings) {
+      for (let i = 0; i < segs; i++) {
+        const a = (i * Math.PI * 2) / segs;
+        const vx = Math.cos(a) * rr, vy = 0.41 + Math.sin(a) * rr;
+        skin.mesh.push(local([vx, vy, rz]));
+        skin.uv.push([vx * 8, -rz * 8]);
+      }
+    }
+    for (let r = 0; r < rings.length - 1; r++) {
+      for (let i = 0; i < segs; i++) {
+        const j = (i + 1) % segs;
+        const a0 = baseIdx + r * segs + i, a1 = baseIdx + r * segs + j;
+        const b0 = baseIdx + (r + 1) * segs + i, b1 = baseIdx + (r + 1) * segs + j;
+        skin.faces.push([[a0, a1, b1], 112, null, 'skin', true, null, -1]);
+        skin.faceColors.push('#ffffff');
+        skin.faces.push([[a0, b1, b0], 112, null, 'skin', true, null, -1]);
+        skin.faceColors.push('#ffffff');
+      }
+    }
+    // Hinged under-wing split flaps (separate panels so they swing down cleanly with [F] without bending the main wing!)
+    for (const side of [-1, 1]) {
+      const wingTag = side < 0 ? 'leftWing' : 'rightWing';
+      const fi = skin.mesh.length;
+      const x0 = side * 1.15, x1 = side * 3.60;
+      const yH = -0.62, yT = -0.60, zH = 1.08, zT = 0.42;
+      const pts = side < 0
+        ? [[x1, yH, zH], [x0, yH, zH], [x0, yT, zT], [x1, yT, zT]]
+        : [[x0, yH, zH], [x1, yH, zH], [x1, yT, zT], [x0, yT, zT]];
+      for (const [px, py, pz] of pts) {
+        skin.mesh.push(local([px, py, pz]));
+        skin.uv.push([px * 8, -pz * 8]);
+      }
+      // Double-sided dark interior/underside split-flap panels
+      skin.faces.push([[fi, fi + 1, fi + 2], 78, wingTag, 'metal', false, null, -1]);
+      skin.faceColors.push('#4a5446');
+      skin.faces.push([[fi, fi + 2, fi + 3], 78, wingTag, 'metal', false, null, -1]);
+      skin.faceColors.push('#4a5446');
+      // Animate ONLY the two trailing-edge vertices (fi+2, fi+3) around the fixed hinge!
+      skin.ctrlVerts.push({ i: fi + 2, t: 2, side, w: 0.56 * scale, dz: 0 });
+      skin.ctrlVerts.push({ i: fi + 3, t: 2, side, w: 0.56 * scale, dz: 0 });
+    }
+  }
+  if (assetId === 'bf109' || assetId === 'fw190' || assetId === 'p40') {
+    // Seal the cowling-to-spinner nose gap cleanly onto the fuselage without altering the existing mesh
+    const baseIdx = skin.mesh.length;
+    const segs = 18;
+    const cy = assetId === 'bf109' ? -0.438 : assetId === 'p40' ? 0.567 : -0.322;
+    const rings = assetId === 'bf109'
+      ? [[5.35, 0.62], [5.72, 0.58], [6.08, 0.51], [6.42, 0.44]]
+      : assetId === 'p40'
+      ? [[4.65, 0.64], [5.00, 0.58], [5.32, 0.49], [5.56, 0.36]]
+      : [[4.75, 0.72], [5.08, 0.69], [5.40, 0.63], [5.68, 0.54], [5.88, 0.42]];
+    for (const [rz, rr] of rings) {
+      for (let i = 0; i < segs; i++) {
+        const a = (i * Math.PI * 2) / segs;
+        const vx = Math.cos(a) * rr, vy = cy + Math.sin(a) * rr;
+        skin.mesh.push(local([vx, vy, rz]));
+        skin.uv.push([vx * 8, -rz * 8]);
+      }
+    }
+    for (let r = 0; r < rings.length - 1; r++) {
+      for (let i = 0; i < segs; i++) {
+        const j = (i + 1) % segs;
+        const a0 = baseIdx + r * segs + i, a1 = baseIdx + r * segs + j;
+        const b0 = baseIdx + (r + 1) * segs + i, b1 = baseIdx + (r + 1) * segs + j;
+        skin.faces.push([[a0, a1, b1], 112, null, 'skin', false, null, -1]);
+        skin.faceColors.push('#ffffff');
+        skin.faces.push([[a0, b1, b0], 112, null, 'skin', false, null, -1]);
+        skin.faceColors.push('#ffffff');
+      }
+    }
+  }
+  if (assetId === 'p40') {
+    // 1. Solid connected lower chin radiator scoop fairing + matte-black intake grille so it never disconnects or goes invisible
+    const cBase = skin.mesh.length;
+    const cSegs = 16;
+    const chinRings = [
+      [2.20, -0.76, 0.62, 0.44],
+      [3.35, -0.90, 0.64, 0.52],
+      [4.35, -0.88, 0.58, 0.50],
+      [4.92, -0.74, 0.48, 0.42],
+      [5.18, -0.64, 0.36, 0.32],
+    ];
+    for (const [rz, cy, rx, ry] of chinRings) {
+      for (let i = 0; i < cSegs; i++) {
+        const a = (i * Math.PI * 2) / cSegs;
+        const vx = Math.cos(a) * rx, vy = cy + Math.sin(a) * ry;
+        skin.mesh.push(local([vx, vy, rz]));
+        skin.uv.push([vx * 8, -rz * 8]);
+      }
+    }
+    for (let r = 0; r < chinRings.length - 1; r++) {
+      for (let i = 0; i < cSegs; i++) {
+        const j = (i + 1) % cSegs;
+        const a0 = cBase + r * cSegs + i, a1 = cBase + r * cSegs + j;
+        const b0 = cBase + (r + 1) * cSegs + i, b1 = cBase + (r + 1) * cSegs + j;
+        skin.faces.push([[a0, a1, b1], 92, null, 'skin', false, null, -1]);
+        skin.faceColors.push('#ffffff');
+        skin.faces.push([[a0, b1, b0], 92, null, 'skin', false, null, -1]);
+        skin.faceColors.push('#ffffff');
+      }
+    }
+    // Dark radiator intake face inside the front of the chin scoop
+    const rCenter = skin.mesh.length;
+    const lastR = chinRings[chinRings.length - 1];
+    skin.mesh.push(local([0, lastR[1], lastR[0]]));
+    skin.uv.push([0, 0]);
+    const lastStart = cBase + (chinRings.length - 1) * cSegs;
+    for (let i = 0; i < cSegs; i++) {
+      const j = (i + 1) % cSegs;
+      skin.faces.push([[rCenter, lastStart + i, lastStart + j], 40, null, 'exhaust', false, null, -1]);
+      skin.faceColors.push('#11151a');
+    }
+    // 2. Curved P-40 Warhawk greenhouse cockpit glass aligned exactly to the pitched canopy frame (z = -0.65..1.38)
+    const gBase = skin.mesh.length;
+    const gSegs = 12;
+    const canopyRings = [
+      [-0.65, 0.04, 0.22, 0.24],
+      [-0.02, 0.20, 0.34, 0.32],
+      [ 0.55, 0.28, 0.38, 0.42],
+      [ 1.08, 0.34, 0.36, 0.42],
+      [ 1.38, 0.26, 0.22, 0.20],
+    ];
+    for (const [rz, cy, rx, ry] of canopyRings) {
+      for (let i = 0; i <= gSegs; i++) {
+        const a = (i * Math.PI) / gSegs; // upper arch 0..PI
+        const vx = Math.cos(a) * rx, vy = cy + Math.sin(a) * ry;
+        skin.mesh.push(local([vx, vy, rz]));
+        skin.uv.push([vx * 8, -rz * 8]);
+      }
+    }
+    const stride = gSegs + 1;
+    for (let r = 0; r < canopyRings.length - 1; r++) {
+      for (let i = 0; i < gSegs; i++) {
+        const a0 = gBase + r * stride + i, a1 = a0 + 1;
+        const b0 = gBase + (r + 1) * stride + i, b1 = b0 + 1;
+        skin.faces.push([[a0, a1, b1], -128, null, 'glass', false, null, -1]);
+        skin.faceColors.push('#21303c');
+        skin.faces.push([[a0, b1, b0], -128, null, 'glass', false, null, -1]);
+        skin.faceColors.push('#21303c');
+      }
+    }
+    // Close the opening in the imported fuselage sides below the canopy sill.
+    // The top edge shares the glass vertices and the lower edge sits inside the fuselage.
+    const lowerWidths = [.39, .54, .62, .58, .43];
+    for (const side of [-1, 1]) {
+      let previous = null;
+      canopyRings.forEach(([z, sillY, sillWidth], ring) => {
+        const lowerWidth = lowerWidths[ring];
+        const mid = skin.mesh.length;
+        const midX = side * (sillWidth + lowerWidth) * .53;
+        skin.mesh.push(local([midX, (sillY - .46) * .5, z]));
+        skin.uv.push([midX * 8, -z * 8]);
+        skin.mesh.push(local([side * lowerWidth, -.46, z]));
+        skin.uv.push([side * lowerWidth * 8, -z * 8]);
+        const edge = [gBase + ring * stride + (side < 0 ? gSegs : 0), mid, mid + 1];
+        if (previous) {
+          for (let i = 0; i < 2; i++) {
+            skin.faces.push([[previous[i], edge[i], edge[i + 1]], 111, null, 'skin', false]);
+            skin.faceColors.push('#ffffff');
+            skin.faces.push([[previous[i], edge[i + 1], previous[i + 1]], 111, null, 'skin', false]);
+            skin.faceColors.push('#ffffff');
+          }
+        }
+        previous = edge;
+      });
+    }
+  }
+  if (assetId === 'f86' || assetId === 'f86jp') {
+    // Recess a solid matte-black backing disk inside the open F-86 Sabre nose intake so it never looks hollow/invisible
+    const start = skin.mesh.length;
+    skin.mesh.push(local([0, -0.22, 6.95]));
+    skin.uv.push([0, 0]);
+    for (let i = 0; i <= 24; i++) {
+      const a = (i * Math.PI * 2) / 24;
+      skin.mesh.push(local([0.64 * Math.cos(a), -0.22 + 0.56 * Math.sin(a), 6.95]));
+      skin.uv.push([0, 0]);
+      if (i >= 1) {
+        skin.faces.push([[start, start + i, start + i + 1], 100, null, 'exhaust', false, null, -1]);
+        skin.faceColors.push('#080a0d');
+      }
+    }
   }
   if (mig15) {
     // Recess a black disk just behind the open tailpipe lip.
@@ -7662,7 +8565,7 @@ function displayModel(base) {
   } else if (typeof document !== 'undefined' && !loadingFlightMeshes.has(assetId)) {
     loadingFlightMeshes.add(assetId);
     const script = document.createElement('script');
-    script.src = `assets/models/flight/${assetId}.js?v=35`;
+    script.src = `assets/models/flight/${assetId}.js?v=53`;
     script.async = true;
     document.head.appendChild(script);
   }
@@ -7682,7 +8585,9 @@ function drawMesh(model, vertices, surface = ctx, actor = null, paint = null, ca
   const hasStickers = Boolean(paint?.stickers?.length || (paint?.sticker && paint.sticker !== 'none'));
   const hasPartColors = Boolean(paint?.partColors && Object.keys(paint.partColors).length);
   const useBaked = Boolean(projected && model.hasBakedColors && !palette && !customAccent && !hasStickers && !hasPartColors);
-  const atlas = projected && !useBaked ? VS.aircraftFinish(model.id, paint, palette, defaultLivery.accent, model.stockPalette) : null;
+  const tomcat = model.assetId === 'f14';
+  const atlas = projected && (!useBaked || tomcat)
+    ? VS.aircraftFinish(model.id, paint, palette, defaultLivery.accent, model.stockPalette, tomcat ? nation : null) : null;
   model.faces.forEach(([indices, tint, wing, detailType, closed, customHex, store], index) => {
     // The digital panels cover these entire surfaces. Avoid drawing competing
     // plain panels over them, especially in the canvas fallback.
@@ -7698,14 +8603,17 @@ function drawMesh(model, vertices, surface = ctx, actor = null, paint = null, ca
       if (closed && (q.x - p.x) * (r.y - p.y) <= (q.y - p.y) * (r.x - p.x)) return;
       const useSharkSide = detailType === 'skin' && !useBaked && model.noseCheek?.[index]
         && (model.assetId === 'a10' || paint?.stickers?.includes('shark') || paint?.sticker === 'shark');
-      const mat = detailType === 'exhaust' ? -3 : detailType === 'glass' ? (model.assetId === 'f4' ? 1.4 : model.assetId === 'b2' ? 1.38 : model.assetId === 'j7' ? 1.35 : model.assetId === 'f15' ? 1.25 : model.assetId === 'f35j' ? 1.20 : 1)
-        : detailType === 'metal' ? 5 : (detailType === 'skin' && !useBaked) ? -1 : 0;
-      const faceColor = (detailType === 'skin' && !useBaked) ? '#ffffff' : model.faceColors[index];
+      const isTornStub = Boolean(actor && customHex && broken(actor, customHex));
+      const paintedSkin = detailType === 'tomcatWingPaint' || (detailType === 'skin' && !useBaked);
+      const mat = isTornStub ? 5 : detailType === 'exhaust' ? -3 : detailType === 'glass' ? (model.assetId === 'f4' ? 1.4 : (model.assetId === 'b2' || model.assetId === 'spitfire') ? 1.38 : model.assetId === 'j7' ? 1.35 : model.assetId === 'f15' ? 1.25 : model.assetId === 'f35j' ? 1.20 : 1)
+        : detailType === 'metal' ? 5 : paintedSkin ? -1 : 0;
+      const faceColor = isTornStub ? '#2e3338' : paintedSkin ? '#ffffff' : model.faceColors[index];
       const faceShade = (detailType === 'missile' || (detailType === 'glass' && model.assetId !== 'f15' && model.assetId !== 'f35j')) ? 1 : .53 + Math.abs(tint)/300;
       const depth = (p.depth + q.depth + r.depth) / 3;
-      faces.push({ points, color: faceColor, mat, shade: faceShade, depth, index });
+      faces.push({ points, color: faceColor, mat, shade: faceShade, depth, index,
+        texturedWing: detailType === 'tomcatWingPaint' });
       // Overlay the 100% transparent Shark Mouth + eyes decal cleanly on top of the intact nose skin!
-      if (useSharkSide && a && b && c) {
+      if (useSharkSide && a && b && c && indices.every(vi => model.sharkUv?.[vi])) {
         const decPts = indices.map((vi, k) => {
           const pt = points[k];
           const [su, sv] = model.sharkUv[vi];
@@ -7713,6 +8621,19 @@ function drawMesh(model, vertices, surface = ctx, actor = null, paint = null, ca
         });
         const decalBias = model.assetId === 'mig15' ? .025 : .45;
         faces.push({ points: decPts, color: '#ffffff', mat: -2, shade: faceShade, alpha: 1, bias: decalBias, depth, index });
+      }
+      // Progressive Antarctica frost: aircraft gradually freezes into a snowy-white jet over ~30s while keeping windows clear (just slightly foggy)!
+      if (cameraSpace && actor === player && currentMap.arcticFrost && detailType !== 'exhaust') {
+        const frost = clamp(actor.frost ?? 0, 0, 1);
+        if (frost > 0.01) {
+          if (detailType === 'glass') {
+            faces.push({ points, color: '#a8c4d8', mat: 0, shade: 0.94, alpha: Math.min(0.20, frost * 0.22), bias: 0.42, depth, index });
+          } else {
+            const mAvgY = (model.mesh[indices[0]][1] + model.mesh[indices[1]][1] + model.mesh[indices[2]][1]) / 3;
+            const skinAlpha = clamp(frost * (mAvgY > 0 ? 0.88 : 0.72), 0, 0.88);
+            faces.push({ points, color: '#eef7fc', mat: 0, shade: 1.02, alpha: skinAlpha, bias: 0.42, depth, index });
+          }
+        }
       }
       return;
     }
@@ -7752,6 +8673,13 @@ function drawMesh(model, vertices, surface = ctx, actor = null, paint = null, ca
     const color = metal ? model.faceColors[index] : partHex ?? model.panelPaint?.[index] ?? (isSticker ? customHex : useTrim ? paint.accent : (liveryPalettes[paint?.preset]?.[tint] ?? model.faceColors[index]));
     const mat = isSticker ? 0 : metal || tint === 4 ? 5 : (tint === 3 || tint === 5) ? (model.id === 'j5' ? 1.35 : 1) : 0;
     faces.push({ points, raw, color, mat, bias: detailType === 'gunport' ? 0.28 : isSticker ? 0.22 : 0, depth: raw.reduce((sum, point) => sum + point.depth, 0) / raw.length, index });
+    if (cameraSpace && actor === player && currentMap.arcticFrost && !metal) {
+      const frost = clamp(actor.frost ?? 0, 0, 1);
+      if (frost > 0.01) {
+        const isWin = tint === 3 || tint === 5;
+        faces.push({ points, raw, color: isWin ? '#a8c4d8' : '#eef7fc', mat: 0, shade: isWin ? 0.94 : 1.02, alpha: isWin ? Math.min(0.20, frost * 0.22) : frost * 0.84, bias: 0.42, depth: raw.reduce((sum, point) => sum + point.depth, 0) / raw.length, index });
+      }
+    }
   });
   const markings = [];
   const decal = (points, color, _surface, layer = 0) => markings.push({ points, color, mat: 0, bias: 0.85 + layer * 0.18,
@@ -8114,12 +9042,36 @@ function engineExhaust(modelPoint, skin, actor) {
       p.u=u; p.v=v;
       return p;
     };
+    const isRect2D = skin.assetId === 'f22';
     const rimScale = 0.78;
-    const rim = Array.from({length:24},(_,i)=>{
-      const a=i*Math.PI/12, u=Math.cos(a), v=Math.sin(a);
-      return at(u * rimScale, v * rimScale, .015, u, v);
-    });
-    if (skin.assetId !== 'mig15' && skin.assetId !== 'b2' && skin.assetId !== 'f9f5' && (skin.assetId !== 'mig31' || burning)) {
+    const rim = isRect2D
+      ? [[-1.08, -0.38], [1.08, -0.38], [1.14, 0], [1.08, 0.38], [-1.08, 0.38], [-1.14, 0]].map(([u, v]) => at(u, v, .016, u, v))
+      : Array.from({length:24},(_,i)=>{
+        const a=i*Math.PI/12, u=Math.cos(a), v=Math.sin(a);
+        return at(u * rimScale, v * rimScale, .015, u, v);
+      });
+    const nonAbHot = !actor.stats.hasAfterburner && skin.assetId !== 'b2' && (actor.wep || power >= 0.96);
+    if (nonAbHot) {
+      const pulse = 0.86 + 0.14 * Math.sin(elapsed * 26 + x);
+      const innerCore = Array.from({length: 20}, (_, i) => {
+        const a = i * Math.PI / 10, u = Math.cos(a), v = Math.sin(a);
+        return at(u * 0.56, v * 0.56, .018, u, v);
+      });
+      emit(rim, '#d93214', 0.82 * pulse, 11);
+      emit(innerCore, '#ff7e24', 0.92 * pulse, 11);
+    } else if (isRect2D) {
+      // Iconic F-22A glowing orange-gold recessed 2D thrust-vectoring F119 exhaust core (3 layered flame lobes!)
+      const pulse = 0.88 + 0.12 * Math.sin(elapsed * 34 + x);
+      const glowA = burning ? 0.98 : (0.36 + 0.60 * power * power) * pulse;
+      emit(rim, burning ? '#d94c14' : '#a83c10', glowA * 0.88, 11);
+      const midRect = [[-0.94, -0.28], [0.94, -0.28], [0.98, 0], [0.94, 0.28], [-0.94, 0.28], [-0.98, 0]].map(([u, v]) => at(u, v, .020, u, v));
+      emit(midRect, burning ? '#ff9426' : '#e66c1a', glowA * 0.94, 11);
+      // Twin hot flame-holder bright amber-yellow cores inside each rectangular nozzle (matches rear photo!)
+      for (const lx of [-0.42, 0.42]) {
+        const lobe = [[lx - 0.34, -0.17], [lx + 0.34, -0.17], [lx + 0.34, 0.17], [lx - 0.34, 0.17]].map(([u, v]) => at(u, v, .026, u, v));
+        emit(lobe, burning ? '#ffec98' : '#ffbf48', glowA * 0.96, 11);
+      }
+    } else if (skin.assetId !== 'mig15' && skin.assetId !== 'b2' && skin.assetId !== 'f9f5' && skin.assetId !== 'j29' && skin.assetId !== 'me163' && (skin.assetId !== 'mig31' || burning)) {
       emit(rim, burning ? '#ffbe4d' : '#c86424', burning ? .98 : .18 + .52 * power * power, 11);
     }
     if (!burning) {
@@ -8142,14 +9094,19 @@ function engineExhaust(modelPoint, skin, actor) {
       }
       continue;
     }
-    const length = (skin.assetId==='f4' ? 15.0 : 17.5) * (1+.042*Math.sin(elapsed*31+x));
+    const length = (skin.assetId === 'f4' ? 22 : 26) * (1 + .042 * Math.sin(elapsed * 31 + x));
+    const plume = [
+      [0, .88], [.10, 1.46, '#fff0c9'], [.25, 1.72, '#c894ff'],
+      [.48, 1.75, '#728fff'], [.70, 1.48, '#7e8dff'], [.88, .99, '#7778d9'],
+      [1, .16, '#7679c2'],
+    ];
     // Crossed axial sheets taper independently of the fixed nozzle diameter.
     for (let i=0;i<4;i++) {
       const a=i*Math.PI/4, dx=Math.cos(a), dy=Math.sin(a);
       let last;
-      for (const [t,w] of [[0,0.82],[.12,1.28],[.34,1.44],[.60,1.22],[.82,.84],[1,.18]]) {
+      for (const [t,w,color] of plume) {
         const edge = [-1,1].map(s=>at(s*w*dx,s*w*dy,t*length+.015,s,t));
-        if (last) emit([last[0],last[1],edge[1],edge[0]],t<.18?'#8cc8ff':t<.52?'#ff7a22':'#e62e0c',.64*(1.05-t*.85),12);
+        if (last) emit([last[0],last[1],edge[1],edge[0]],color,.68 * (1 - t * .97),12);
         last=edge;
       }
     }
@@ -8224,16 +9181,17 @@ function getGearFit(skin, model) {
   }
   mx = clamp(mx, halfSpan * 0.14, halfSpan * 0.36);
   const sampleBelly = (tx, tz, fallback) => {
-    const rad = Math.max(4.5, halfSpan * 0.16);
+    const rad = skin.imported ? Math.max(4.5, halfSpan * 0.16) : Math.max(14, halfSpan * 0.28);
     const ys = [];
     for (const [x, y, z] of skin.mesh) {
       if (Math.hypot(x - tx, z - tz) <= rad) ys.push(y);
     }
     if (ys.length < 3) return { attach: fallback + 0.8, door: fallback };
     ys.sort((a, b) => a - b);
-    const low = ys[Math.floor(ys.length * 0.12)];
+    const rawLow = ys[Math.floor(ys.length * (skin.imported ? 0.12 : 0.06))];
+    const low = skin.imported ? rawLow : Math.min(2.0, rawLow);
     const high = ys[Math.floor(ys.length * 0.88)];
-    const attach = Math.min(high - 0.5, low + Math.max(0.65, (high - low) * 0.22));
+    const attach = Math.min(high - 0.5, low + Math.max(0.65, (high - low) * 0.20));
     return { attach, door: low + 0.12 };
   };
   const noseSample = sampleBelly(nx, nz, 1.0);
@@ -8258,10 +9216,10 @@ function getGearFit(skin, model) {
   return fit;
 }
 
-function drawGear(actor, modelPoint, model, surface = ctx, projectFn = project, cameraSpace = true) {
-  if (model.gear?.noGear && (cameraSpace || !model.gear?.dollyWheels)) return;
+function drawGear(actor, modelPoint, model, surface = ctx, projectFn = project, cameraSpace = true, measureOnly = false) {
+  if (model.gear?.noGear && (cameraSpace || !model.gear?.dollyWheels)) return measureOnly ? -Infinity : undefined;
   const deploy = actor.gearDeploy ?? 0;
-  if (deploy < 0.03) return;
+  if (deploy < 0.03) return measureOnly ? -Infinity : undefined;
   const skin = displayModel(model);
   const fit = getGearFit(skin, model);
   // Realistic mechanical sequencing: bay doors open first, then full-size struts & wheels pivot rigidly out (never shrinking!)
@@ -8365,25 +9323,28 @@ function drawGear(actor, modelPoint, model, surface = ctx, projectFn = project, 
     drawFaces(faces, surface);
     return;
   }
-  const baseDrop = Math.max(4.5, (model.gear.drop ?? 11.4) - compress);
-  const baseNoseDrop = Math.max(4.5, (model.gear.noseDrop ?? baseDrop) - compress);
+  const baseDrop = Math.max(3.4, (model.gear.drop ?? 11.4) - compress);
+  const baseNoseDrop = Math.max(3.4, (model.gear.noseDrop ?? baseDrop) - compress);
   const { nx, nz, mx, mz, rootFrac, noseAttachY, noseDoorY, mainAttachY, mainDoorY, isHeavyBogie, isDualNose, isHarrierGear } = fit;
-  const midDrop = mainAttachY - (mainAttachY + baseDrop) * 0.58;
-  const midNoseDrop = noseAttachY - (noseAttachY + baseNoseDrop) * 0.58;
+  // Measure wheel ground contact relative to the actual belly height so planes with higher belly Y never get giraffe-long struts!
+  const mainEndY = Math.min(mainDoorY - baseDrop * 0.86, mainAttachY - 3.2);
+  const noseEndY = Math.min(noseDoorY - baseNoseDrop * 0.86, noseAttachY - 3.2);
+  const midDrop = mainAttachY + (mainEndY - mainAttachY) * 0.58;
+  const midNoseDrop = noseAttachY + (noseEndY - noseAttachY) * 0.58;
   const wheelR = (model.gear.wheelR ?? 3.05) * 0.88;
   const noseWheelR = (model.gear.noseWheelR ?? 2.35) * 0.86;
-  const stScale = clamp(wheelR / 2.75, 0.75, 1.45);
+  const stScale = clamp(wheelR / 2.75, 0.52, 1.45);
   const skinColor = model.base?.[2] ?? '#5a6368';
 
   if (model.gear.taildragger) {
-    // WWII taildragger: sleek steerable tailwheel anchored directly into the real tail belly
+    // WWII taildragger: short steerable tailwheel measured cleanly from the real tail belly
     if (swing > 0.04) {
       const tailPivot = [nx, noseAttachY, nz];
       const tailAng = -(1 - swing) * (Math.PI * 0.48);
       const tailXf = p => rotX(p, tailPivot, tailAng);
-      const tailDrop = Math.max(2.6, 4.2 - compress * 0.35);
-      strut([nx, noseAttachY, nz], [nx, -tailDrop, nz - 0.9], 0.26 * stScale, '#a6aeb3', tailXf);
-      wheel(nx, -tailDrop - noseWheelR * 0.62, nz - 1.0, noseWheelR, 0.36 * stScale, tailXf);
+      const tailEndY = noseDoorY - Math.max(1.6, Math.min(3.4, baseDrop * 0.42) - compress * 0.35);
+      strut([nx, noseAttachY, nz], [nx, tailEndY, nz - 0.9], 0.26 * stScale, '#a6aeb3', tailXf);
+      wheel(nx, tailEndY - noseWheelR * 0.62, nz - 1.0, noseWheelR, 0.36 * stScale, tailXf);
     }
   } else {
     // Tricycle nose landing gear anchored directly into the real forward fuselage belly
@@ -8392,11 +9353,12 @@ function drawGear(actor, modelPoint, model, surface = ctx, projectFn = project, 
     const noseXf = p => rotX(p, nosePivot, noseAng);
     if (swing > 0.04) {
       strut([nx, noseAttachY, nz], [nx, midNoseDrop, nz + 0.5], 0.44 * stScale, '#cfd5d9', noseXf);
-      strut([nx, midNoseDrop, nz + 0.5], [nx, -baseNoseDrop, nz + 0.8], 0.29 * stScale, '#e8eef2', noseXf);
+      strut([nx, midNoseDrop, nz + 0.5], [nx, noseEndY, nz + 0.8], 0.29 * stScale, '#e8eef2', noseXf);
       strut([nx, noseAttachY - 0.1, nz - 4.2], [nx, midNoseDrop - 0.8, nz + 0.45], 0.21 * stScale, '#7d868c', noseXf);
-      strut([nx, midNoseDrop, nz + 0.1], [nx, -baseNoseDrop * 0.78, nz - 0.7], 0.15 * stScale, '#5c6469', noseXf);
-      strut([nx, -baseNoseDrop * 0.78, nz - 0.7], [nx, -baseNoseDrop * 0.96, nz + 0.5], 0.15 * stScale, '#5c6469', noseXf);
-      const axleY = -baseNoseDrop - noseWheelR * 0.55;
+      const nScisY = midNoseDrop + (noseEndY - midNoseDrop) * 0.52;
+      strut([nx, midNoseDrop, nz + 0.1], [nx, nScisY, nz - 0.7], 0.15 * stScale, '#5c6469', noseXf);
+      strut([nx, nScisY, nz - 0.7], [nx, noseEndY + 0.4, nz + 0.5], 0.15 * stScale, '#5c6469', noseXf);
+      const axleY = noseEndY - noseWheelR * 0.55;
       const nwW = 0.48 * stScale;
       if (isDualNose) {
         const sep = 0.78 * stScale;
@@ -8425,17 +9387,16 @@ function drawGear(actor, modelPoint, model, surface = ctx, projectFn = project, 
     const cXf = p => rotX(p, cPivot, (1 - swing) * (Math.PI * 0.52));
     if (swing > 0.04) {
       strut([0, mainAttachY, mz], [0, midDrop, mz], 0.56 * stScale, '#cfd5d9', cXf);
-      strut([0, midDrop, mz], [0, -baseDrop, mz], 0.40 * stScale, '#e8eef2', cXf);
-      const axleY = -baseDrop - wheelR * 0.52;
+      strut([0, midDrop, mz], [0, mainEndY, mz], 0.40 * stScale, '#e8eef2', cXf);
+      const axleY = mainEndY - wheelR * 0.52;
       strut([-1.35, axleY, mz], [1.35, axleY, mz], 0.24 * stScale, '#8a9399', cXf);
       wheel(-0.95, axleY, mz, wheelR, 0.65 * stScale, cXf);
       wheel(0.95, axleY, mz, wheelR, 0.65 * stScale, cXf);
-      // Outrigger wingtip struts
       for (const side of [-1, 1]) {
         const ox = side * fit.outriggerX, oz = fit.outriggerZ, oy = fit.outriggerY;
         const oXf = p => rotX(p, [ox, oy, oz], (1 - swing) * (Math.PI * 0.52));
-        strut([ox, oy, oz], [ox, -baseDrop - 0.3, oz], 0.30 * stScale, '#bfc6cc', oXf);
-        wheel(ox, -baseDrop - noseWheelR * 0.48, oz, noseWheelR * 0.78, 0.38 * stScale, oXf);
+        strut([ox, oy, oz], [ox, mainEndY - 0.3, oz], 0.30 * stScale, '#bfc6cc', oXf);
+        wheel(ox, mainEndY - noseWheelR * 0.48, oz, noseWheelR * 0.78, 0.38 * stScale, oXf);
       }
     }
     drawFaces(faces, surface);
@@ -8450,11 +9411,12 @@ function drawGear(actor, modelPoint, model, surface = ctx, projectFn = project, 
     const mainXf = p => rotZ(p, pivot, foldAng);
     if (swing > 0.04) {
       strut([gx * rootFrac, mainAttachY, mz], [gx * 0.94, midDrop, mz], 0.52 * stScale, '#cfd5d9', mainXf);
-      strut([gx * 0.94, midDrop, mz], [gx, -baseDrop, mz], 0.35 * stScale, '#e8eef2', mainXf);
+      strut([gx * 0.94, midDrop, mz], [gx, mainEndY, mz], 0.35 * stScale, '#e8eef2', mainXf);
       strut([gx * rootFrac * 0.63, mainAttachY, mz + 3.8], [gx * 0.92, midDrop - 0.7, mz], 0.24 * stScale, '#7d868c', mainXf);
-      strut([gx * 0.95, midDrop, mz - 0.35], [gx, -baseDrop * 0.78, mz - 1.25], 0.16 * stScale, '#5c6469', mainXf);
-      strut([gx, -baseDrop * 0.78, mz - 1.25], [gx, -baseDrop * 0.96, mz - 0.2], 0.16 * stScale, '#5c6469', mainXf);
-      const axleY = -baseDrop - wheelR * 0.52;
+      const mScisY = midDrop + (mainEndY - midDrop) * 0.52;
+      strut([gx * 0.95, midDrop, mz - 0.35], [gx, mScisY, mz - 1.25], 0.16 * stScale, '#5c6469', mainXf);
+      strut([gx, mScisY, mz - 1.25], [gx, mainEndY + 0.4, mz - 0.2], 0.16 * stScale, '#5c6469', mainXf);
+      const axleY = mainEndY - wheelR * 0.52;
       if (isHeavyBogie) {
         // 4-wheel heavy bomber bogie truck (Tu-95 Bear / B-2 Spirit)
         const bogieZ = wheelR * 1.15;
@@ -8479,6 +9441,15 @@ function drawGear(actor, modelPoint, model, surface = ctx, projectFn = project, 
       [doorX - side * 3.2, doorY, mz + 4.2],
     ].map(p => rotZ(p, doorPivot, doorAng));
     pushFace(dPts, skinColor, 0, 0);
+  }
+  if (measureOnly) {
+    let maxY = -Infinity;
+    for (const f of faces) {
+      for (const pt of f.points) {
+        if (pt && Number.isFinite(pt.y) && pt.y > maxY) maxY = pt.y;
+      }
+    }
+    return maxY;
   }
   drawFaces(faces, surface);
 }
@@ -8726,7 +9697,13 @@ function jet(actor, camera, model) {
   const integrated = !model.prop && skin.nozzles?.length && (skin.imported || (actor.wep && actor.stats.hasAfterburner));
   const animImported = skin.imported && skin.ctrlVerts?.length;
   let points;
-  if (skin.imported && !broken(actor, 'rudder')) {
+  if (skin.swingPivotX && skin.imported) {
+    points = skin.mesh.map((vertex, index) => {
+      const moves = skin.swingLeftSet.has(index) || skin.swingRightSet.has(index)
+        || skin.elevLeftSet.has(index) || skin.elevRightSet.has(index);
+      return modelPoint(moves ? damagedVertex(actor, vertex, index, skin) : vertex);
+    });
+  } else if (skin.imported && !broken(actor, 'rudder')) {
     if (animImported) {
       const cYaw = actor === player ? (actor.ctrlYaw ?? 0) : clamp(actor.bank ?? 0, -1, 1) * 0.5;
       const cPitch = actor === player ? (actor.ctrlPitch ?? 0) : clamp(actor.pitch ?? 0, -0.6, 0.6);
@@ -8739,7 +9716,15 @@ function jet(actor, camera, model) {
         for (const cv of skin.ctrlVerts) {
           let [vx, vy, vz] = skin.mesh[cv.i];
           if (cv.t === 1) {
-            vy += cv.dz * (cPitch * 0.46 + cv.side * rollCmd * 0.20) * cv.w;
+            const angle = cPitch * 0.46 + cv.side * rollCmd * 0.20;
+            if (cv.hingeY !== undefined) {
+              const dy = vy - cv.hingeY, dz = vz - cv.hingeZ;
+              const cos = Math.cos(angle), sin = Math.sin(angle);
+              vy = cv.hingeY + dy * cos + dz * sin;
+              vz = cv.hingeZ + dz * cos - dy * sin;
+            } else {
+              vy += cv.dz * angle * cv.w;
+            }
           } else if (cv.t === 2 && dynFlap > 0.015) {
             vy -= dynFlap * cv.w * 1.15;
             vz += dynFlap * cv.w * 0.22;
@@ -8795,13 +9780,19 @@ function ensurePbrShowcases() {
 
 let hangarPitch = 0.42, hangarDragging = false, hangarManualOrbit = false, hangarDragX = 0, hangarDragY = 0;
 
+function isImportedPending(id) {
+  const assetId = resolveImportedId(id);
+  return Boolean(assetId && !flightMeshCache.has(assetId));
+}
+
 function drawHangar(dt) {
   if (!hangarManualOrbit) previewAngle += dt * 0.65;
   hangarZoom += (hangarZoomTarget - hangarZoom) * (1 - Math.exp(-12 * dt));
   const model = airframes[previewJet];
   ensurePbrShowcases();
   const skin = displayModel(model);
-  if (hangarPbr && !skin.imported && hangarPbr.render(dt, previewJet, model, draftLivery, hangarZoom, previewAngle, hangarPitch)) {
+  const pendingImport = isImportedPending(previewJet);
+  if (!pendingImport && hangarPbr && !skin.imported && hangarPbr.render(dt, previewJet, model, draftLivery, hangarZoom, previewAngle, hangarPitch)) {
     if (ui.hangarPbrCanvas) ui.hangarPbrCanvas.hidden = false;
     if (ui.preview) ui.preview.hidden = true;
     return;
@@ -8822,9 +9813,10 @@ function drawHangar(dt) {
   preview.clearRect(0, 0, w, h);
   preview.strokeStyle = '#6ca6bc50'; preview.lineWidth = 1.5 * scaleUI;
   preview.beginPath(); preview.ellipse(w / 2, h * 0.74, 140 * scaleUI, Math.max(8, 25 * Math.abs(Math.sin(hangarPitch)) * 2.2) * scaleUI, 0, 0, Math.PI * 2); preview.stroke();
+  if (pendingImport) return;
   const sin = Math.sin(previewAngle), cos = Math.cos(previewAngle);
   const sp = Math.sin(hangarPitch), cp = Math.cos(hangarPitch);
-  const planeHangarBoost = (previewJet === 'mig21' || previewJet === 'j7') ? 1.38 : 1;
+  const planeHangarBoost = (previewJet === 'mig21' || previewJet === 'j7') ? 1.38 : previewJet === 'me163' ? 1.48 : previewJet === 'spitfire' ? 1.25 : 1;
   const projectHangarPt = ([x, y, z]) => {
     const rx = x * cos + z * sin;
     const rz0 = z * cos - x * sin;
@@ -8886,7 +9878,8 @@ function drawMenuHangar(dt) {
   const menuModel = airframes[selectedJet];
   const menuPaint = liveries[selectedJet] || defaultLivery;
   const skin = displayModel(menuModel);
-  if (menuPbr && !skin.imported && menuPbr.render(dt, selectedJet, menuModel, menuPaint, menuZoom)) {
+  const pendingMenuImport = isImportedPending(selectedJet);
+  if (!pendingMenuImport && menuPbr && !skin.imported && menuPbr.render(dt, selectedJet, menuModel, menuPaint, menuZoom)) {
     if (ui.menuPbrCanvas) ui.menuPbrCanvas.hidden = false;
     ui.menuHangarCanvas.hidden = true;
     return;
@@ -9012,21 +10005,33 @@ function drawMenuHangar(dt) {
   const sin = Math.sin(angle), cos = Math.cos(angle);
   const groundPitch = model.gear?.taildragger ? 0.14 : 0;
   const sp = Math.sin(groundPitch), cp = Math.cos(groundPitch);
-  const wheelR = (model.gear?.wheelR ?? 3.05) * 0.88;
-  const drop = Math.max(4.5, (model.gear?.drop ?? 11.4) - 0.12 * 2.4);
-  const tireBottomY = -(drop + wheelR * 1.52);
   const cx = w * 0.53;
   const floorStandY = h * 0.80;
   const camScale = Math.min(w / 430, h / 290) * menuZoom;
-  const baseZoom = (510 * camScale) / 250;
-  const cy = floorStandY + tireBottomY * baseZoom;
-  const projectMenu = ([x, y, z]) => {
-    // Optional nose-up ground attitude for WWII taildraggers
+  const menuBoost = selectedJet === 'me163' ? 1.48 : selectedJet === 'spitfire' ? 1.25 : 1;
+  const projectProbe = ([x, y, z]) => {
     const py = y * cp + z * sp;
     const pz = z * cp - y * sp;
     const rz = pz * cos - x * sin;
     const depth = 250 + rz * 0.80;
-    const zoom = (510 * camScale) / depth;
+    const zoom = (510 * camScale * menuBoost) / depth;
+    return { x: cx + (x * cos + pz * sin) * zoom, y: -(py + rz * 0.22) * zoom, depth };
+  };
+  // Measure exact lowest projected tire/skid pixel so EVERY plane sits dead-flush on the hangar floor!
+  const gearLowestY = drawGear({ gearDeploy: 1, gearCompression: 0.12 }, null, model, c, projectProbe, false, true);
+  let meshLowestY = -Infinity;
+  for (const v of skin.mesh) {
+    const p = projectProbe(v);
+    if (p.y > meshLowestY) meshLowestY = p.y;
+  }
+  const contactY = Number.isFinite(gearLowestY) && gearLowestY > -1e8 ? gearLowestY : meshLowestY;
+  const cy = floorStandY - contactY;
+  const projectMenu = ([x, y, z]) => {
+    const py = y * cp + z * sp;
+    const pz = z * cp - y * sp;
+    const rz = pz * cos - x * sin;
+    const depth = 250 + rz * 0.80;
+    const zoom = (510 * camScale * menuBoost) / depth;
     return { x: cx + (x * cos + pz * sin) * zoom, y: cy - (py + rz * 0.22) * zoom, depth };
   };
 
@@ -9040,6 +10045,7 @@ function drawMenuHangar(dt) {
   c.ellipse(cx, floorStandY + 4 * s, 225 * s, 38 * s, 0, 0, Math.PI * 2);
   c.fill();
 
+  if (pendingMenuImport) return;
   const vertices = skin.mesh.map(projectMenu);
   // Draw deployed landing gear first so fuselage/wings sit naturally on top of the struts
   drawGear({ gearDeploy: 1, gearCompression: 0.12 }, null, model, c, projectMenu, false);
@@ -9181,23 +10187,30 @@ function siteStructures(site) {
       w: 14, d: 14, h: 22, wall: '#aeb5b8', roof: null, flatRoof: accent, maxHp: 24, points: 200, allied: site.allied, critical: true, wallMat: 5 });
     list.push({ id: `${bKey}:comm`, baseKey: bKey, kind: 'Comms Tower', x: x + 48, z: z + 34,
       w: 9, d: 9, h: 36, wall: '#959d9f', roof: null, flatRoof: accent, maxHp: 28, points: 220, allied: site.allied, critical: true, wallMat: 4 });
-  } else if (currentMap.id === 'city') {
-    // Massive Manhattan-style 13x13 metropolitan skyline: supertall towers (up to 350m with spires), mid-rises & street shops
+  } else if (currentMap.id === 'city' || currentMap.id === 'manhattan' || currentMap.id === 'taipei' || (currentMap.id === 'tokyo' && ((Math.floor(x / sectorSize) + Math.floor(z / sectorSize)) & 1) === 0)) {
+    if (isOverOcean(x, z)) {
+      if (structureCache.size > 80) structureCache.clear();
+      structureCache.set(bKey, list);
+      return list;
+    }
+    // Massive metropolitan skyline: supertall towers (up to 350m with spires), mid-rises & street shops
     let idx = 0;
-    const shopAwnings = ['#c94a3d', '#3a78a8', '#d49a3a', '#3f8a5c'];
-    for (let gx = -6; gx <= 6; gx++) {
-      for (let gz = -6; gz <= 6; gz++) {
+    const shopAwnings = currentMap.id === 'tokyo' ? ['#c93a32', '#2f5fa8', '#e6b83a', '#2e7d52'] : ['#c94a3d', '#3a78a8', '#d49a3a', '#3f8a5c'];
+    const gridR = (currentMap.id === 'manhattan' || currentMap.id === 'taipei') ? 6 : 5;
+    for (let gx = -gridR; gx <= gridR; gx++) {
+      for (let gz = -gridR; gz <= gridR; gz++) {
         // Wide main avenues + Central Park rectangle in Midtown
         if (gx === 0 || gz === 0 || (gx === 1 && gz >= -1 && gz <= 1) || (gx === -3 && gz === 2)) continue;
         const bx = x + gx * 96 + ((seed + idx * 17) % 13) - 6;
         const bz = z + gz * 98 + ((seed + idx * 23) % 13) - 6;
+        if (isOverOcean(bx, bz)) continue;
         const distCore = Math.hypot(gx, gz);
         const centerFactor = 1 - Math.min(1, distCore / 7.2);
         const isShop = (Math.abs(gx) === 1 || Math.abs(gz) === 1) && (idx % 4 === 0);
-        const isSupertall = !isShop && distCore < 3.4 && ((seed + idx * 13) % 5 === 0);
+        const isSupertall = !isShop && distCore < 3.6 && ((seed + idx * 13) % (currentMap.id === 'manhattan' ? 4 : 5) === 0);
         const tall = isShop ? 15 + (idx % 4) * 2
-          : isSupertall ? Math.round(230 + ((seed + idx * 31) % 120))
-          : Math.round(44 + centerFactor * 145 + ((seed + idx * 29) % 88));
+          : isSupertall ? Math.round((currentMap.id === 'manhattan' ? 275 : 230) + ((seed + idx * 31) % 130))
+          : Math.round(48 + centerFactor * 155 + ((seed + idx * 29) % 92));
         const w = isShop ? 14 : isSupertall ? 24 + ((idx + seed) % 8) : 16 + ((idx + seed) % 12);
         const d = isShop ? 13 : isSupertall ? 24 + ((idx * 3 + seed) % 8) : 16 + ((idx * 3 + seed) % 12);
         const wall = isShop ? '#d4cab8'
@@ -9213,35 +10226,185 @@ function siteStructures(site) {
         idx++;
       }
     }
+  } else if (currentMap.id === 'florida') {
+    if (!isOverOcean(x, z)) {
+      // Miami Beach-style white coastal condo skyline + pastel resorts!
+      const resortCols = ['#f4f7f9', '#edf2f6', '#e6eef2', '#f5eee4'];
+      for (let i = 0; i < 24; i++) {
+        const side = i % 2 ? -1 : 1;
+        const bx = x + side * (24 + (i % 4) * 38);
+        const bz = z - 220 + Math.floor(i / 2) * 42;
+        if (isOverOcean(bx, bz)) continue;
+        const isTower = i % 3 !== 2;
+        const tall = isTower ? 72 + (i % 5) * 28 : 18 + (i % 3) * 6;
+        list.push({ id: `${bKey}:fl${i}`, baseKey: bKey, kind: isTower ? 'Miami Condo Tower' : 'Beach Villa', x: bx, z: bz,
+          w: isTower ? 20 : 12, d: isTower ? 18 : 12, h: tall, wall: resortCols[i % resortCols.length],
+          roof: isTower ? null : currentMap.roofA, flatRoof: '#58b4c4', maxHp: isTower ? 38 : 16, points: isTower ? 175 : 90, allied: false, critical: false, wallMat: 4 });
+      }
+    }
   } else {
-    for (let i = 0; i < 13; i++) {
-      const side = i % 2 ? -1 : 1;
-      const bx = x + side * (20 + i % 3 * 26);
-      const bz = z - 115 + Math.floor(i / 2) * 35;
-      list.push({ id: `${bKey}:bldg${i}`, baseKey: bKey, kind: 'Building', x: bx, z: bz,
-        w: 9 + (i + seed) % 5, d: 11, h: 12 + i % 4 * 2, wall: currentMap.wall,
-        roof: i % 3 ? currentMap.roofA : currentMap.roofB, flatRoof: '#8b9695', maxHp: 18, points: 90, allied: false, critical: false, wallMat: 4 });
+    if (!isOverOcean(x, z)) {
+      const bldgCount = currentMap.id === 'battlefield' ? 16 : 22;
+      for (let i = 0; i < bldgCount; i++) {
+        const side = i % 2 ? -1 : 1;
+        const bx = x + side * (22 + (i % 4) * 32);
+        const bz = z - 165 + Math.floor(i / 2) * 36;
+        if (isOverOcean(bx, bz)) continue;
+        const tall = (i % 5 === 0) ? 26 + (i % 3) * 8 : 12 + (i % 4) * 3;
+        list.push({ id: `${bKey}:bldg${i}`, baseKey: bKey, kind: tall > 24 ? 'Mid-Rise' : 'Building', x: bx, z: bz,
+          w: 10 + (i + seed) % 6, d: 12, h: tall, wall: currentMap.wall,
+          roof: tall > 24 ? null : (i % 3 ? currentMap.roofA : currentMap.roofB), flatRoof: '#7a8488', maxHp: tall > 24 ? 24 : 18, points: tall > 24 ? 120 : 90, allied: false, critical: false, wallMat: 4 });
+      }
     }
   }
   if (structureCache.size > 80) structureCache.clear();
-  structureCache.set(bKey, list);
-  return list;
+  // Universal dry-land & zero-overlap filter: never spawn buildings on water (ocean/river/lake) or overlapping each other / landmarks!
+  const filtered = [];
+  const lms = (!site.base && !site.outpost) ? sectorLandmarks(Math.floor(x / sectorSize), Math.floor(z / sectorSize)) : [];
+  for (const s of list) {
+    if (!site.base && !site.outpost) {
+      if (!isDryLand(s.x, s.z, Math.max(s.w, s.d) + 12)) continue;
+      if (airbaseAt({ x: s.x, z: s.z }, Math.max(s.w, s.d) + 80)) continue;
+      let overlaps = false;
+      for (const o of filtered) {
+        if (Math.abs(s.x - o.x) < s.w + o.w + 8 && Math.abs(s.z - o.z) < s.d + o.d + 8) { overlaps = true; break; }
+      }
+      if (overlaps) continue;
+      for (const lm of lms) {
+        const clearR = lm.type === 'taipei101' ? 320 : Math.max(lm.w, lm.d) + Math.max(s.w, s.d) + 28;
+        if (Math.hypot(s.x - lm.x, s.z - lm.z) < clearR) { overlaps = true; break; }
+      }
+      if (overlaps) continue;
+    }
+    filtered.push(s);
+  }
+  structureCache.set(bKey, filtered);
+  return filtered;
+}
+
+function isDryLand(wx, wz, margin = 24) {
+  if (isOverOcean(wx, wz) || isOverRiver(wx, wz) || isOverLake(wx, wz)) return false;
+  if (terrainHeight(wx, wz) < 5) return false;
+  if (margin > 0) {
+    for (const [dx, dz] of [[margin, 0], [-margin, 0], [0, margin], [0, -margin]]) {
+      if (isOverOcean(wx + dx, wz + dz) || isOverRiver(wx + dx, wz + dz) || isOverLake(wx + dx, wz + dz)) return false;
+      if (terrainHeight(wx + dx, wz + dz) < 4) return false;
+    }
+  }
+  return true;
+}
+
+function snapToDryLand(wx, wz, margin = 60, airbasePad = 140) {
+  if (isDryLand(wx, wz, margin) && !airbaseAt({ x: wx, z: wz }, airbasePad)) return [wx, wz];
+  // Probe nearby dry spots away from airfields so hero landmarks always sit on clear dry land!
+  for (let step = 1; step <= 8; step++) {
+    const t = step / 8;
+    const tx = wx * (1 - t), tz = wz * (1 - t);
+    if (isDryLand(tx, tz, margin) && !airbaseAt({ x: tx, z: tz }, airbasePad)) return [Math.round(tx), Math.round(tz)];
+  }
+  for (const [ox, oz] of [[950, 0], [-950, 0], [0, 950], [0, -950], [1100, 1100], [-1100, -1100]]) {
+    if (isDryLand(wx + ox, wz + oz, margin) && !airbaseAt({ x: wx + ox, z: wz + oz }, airbasePad)) return [Math.round(wx + ox), Math.round(wz + oz)];
+  }
+  return null;
 }
 
 function sectorLandmarks(sx, sz) {
   const out = [];
+  const pushClean = (lm) => {
+    const isIce = lm.type === 'glacier' || lm.type === 'icefloe';
+    const basePad = lm.type === 'taipei101' ? 320 : Math.max(lm.w, lm.d) + 100;
+    if (!isIce) {
+      const snapped = snapToDryLand(lm.x, lm.z, Math.min(75, lm.w), basePad);
+      if (!snapped) return;
+      lm.x = snapped[0]; lm.z = snapped[1];
+    } else if (airbaseAt({ x: lm.x, z: lm.z }, basePad)) {
+      return;
+    }
+    for (const o of out) {
+      const minSep = (lm.type === 'taipei101' || o.type === 'taipei101' ? 340 : lm.w + o.w + 50);
+      if (Math.hypot(lm.x - o.x, lm.z - o.z) < minSep) return;
+    }
+    out.push(lm);
+  };
   const baseCode = Math.abs((sx + mapSeed) * 83 + (sz - mapSeed) * 41 + sx * sz * 23);
   const site = sectorSite(sx, sz);
-  for (let slot = 0; slot < 3; slot++) {
+  // Guaranteed signature hero landmark near the center sector so players see it right away!
+  if (sx === 0 && sz === 0) {
+    const hx = homeBase ? homeBase.x + 1150 : 950;
+    const hz = homeBase ? homeBase.z + 950 : 950;
+    if (currentMap.id === 'india') {
+      pushClean({ id: 'lm:hero:tajmahal', type: 'tajmahal', kind: 'Taj Mahal', x: hx, z: hz, sc: 101, rot: 0, w: 120, d: 120, h: 110, maxHp: 180, points: 600, wall: '#f4f0e8', flatRoof: '#e8e2d6', allied: false });
+    } else if (currentMap.id === 'manhattan') {
+      pushClean({ id: 'lm:hero:empirestate', type: 'empirestate', kind: 'Empire State Building', x: hx, z: hz, sc: 102, rot: 0, w: 68, d: 68, h: 440, maxHp: 220, points: 700, wall: '#c6bfb2', flatRoof: '#dce2e6', allied: false });
+      pushClean({ id: 'lm:hero:onewtc', type: 'onewtc', kind: 'One World Trade Center', x: hx - 1150, z: hz - 950, sc: 112, rot: 0, w: 42, d: 42, h: 520, maxHp: 240, points: 750, wall: '#789cb8', flatRoof: '#c8dce8', allied: false });
+    } else if (currentMap.id === 'taipei') {
+      pushClean({ id: 'lm:hero:taipei101', type: 'taipei101', kind: 'Taipei 101', x: hx, z: hz, sc: 103, rot: 0, w: 64, d: 64, h: 480, maxHp: 220, points: 750, wall: '#5e968f', flatRoof: '#82bab2', allied: false });
+    } else if (currentMap.id === 'tokyo') {
+      pushClean({ id: 'lm:hero:palace', type: 'imperialPalace', kind: 'Tokyo Imperial Palace', x: hx, z: hz, sc: 104, rot: 0, w: 110, d: 110, h: 95, maxHp: 160, points: 550, wall: '#f0ece2', flatRoof: '#2e383e', allied: false });
+      pushClean({ id: 'lm:hero:tokyotower', type: 'tokyotower', kind: 'Tokyo Tower', x: hx - 1450, z: hz + 950, sc: 105, rot: 0, w: 58, d: 58, h: 340, maxHp: 140, points: 500, wall: '#e04235', flatRoof: '#f4f6f8', allied: false });
+      pushClean({ id: 'lm:hero:mtfuji', type: 'mtfuji', kind: 'Mount Fuji', x: hx + 2200, z: hz - 2100, sc: 115, rot: 0, w: 680, d: 680, h: 720, maxHp: 9999, points: 0, wall: '#3e4c62', flatRoof: '#f4f8fc', allied: false });
+    } else if (currentMap.id === 'volcanic') {
+      pushClean({ id: 'lm:hero:volcano', type: 'volcano', kind: 'Active Volcano', x: 0, z: 0, sc: 106, rot: 0, w: 260, d: 260, h: 380, maxHp: 9999, points: 0, wall: '#3a3430', flatRoof: '#ff521a', allied: false });
+    } else if (currentMap.id === 'cherryblossom') {
+      pushClean({ id: 'lm:hero:temple', type: 'imperialPalace', kind: 'Sakura Grand Temple', x: hx, z: hz, sc: 107, rot: 0, w: 96, d: 96, h: 88, maxHp: 120, points: 420, wall: '#f2ece2', flatRoof: '#a8342a', allied: false });
+    } else if (currentMap.id === 'battlefield') {
+      pushClean({ id: 'lm:hero:trench', type: 'trench', kind: 'Frontline Trenches', x: hx, z: hz, sc: 108, rot: 0.4, w: 120, d: 80, h: 14, maxHp: 80, points: 240, wall: '#4d4638', flatRoof: '#383228', allied: false });
+      pushClean({ id: 'lm:hero:ebase', type: 'enemyBase', kind: 'Enemy Forward Base', x: hx - 1200, z: hz + 950, sc: 109, rot: 0, w: 95, d: 95, h: 42, maxHp: 140, points: 420, wall: '#6e6a5c', flatRoof: '#4a4e42', allied: false });
+    }
+  }
+  const slotCount = 5;
+  for (let slot = 0; slot < slotCount; slot++) {
     const sc = Math.abs(baseCode * (slot + 1) + slot * 919);
     const x = sx * sectorSize + 700 + (sc % 5000);
     const z = sz * sectorSize + 700 + ((sc * 11) % 5000);
+    const overOcean = isOverOcean(x, z);
+    if (currentMap.id === 'antarctica') {
+      if (homeBase && Math.hypot(x - homeBase.x, z - homeBase.z) < 900) continue;
+      const id = `lm:${sx}:${sz}:${slot}`;
+      const rot = (sc % 628) / 100;
+      if (overOcean && slot % 2 === 1) {
+        // Flat drifting polar sea-ice floes floating in the dark Antarctic ocean!
+        out.push({ id, type: 'icefloe', kind: 'Sea Ice Floe', x, z, sc, rot, w: 85, d: 85, h: 3, maxHp: 40, points: 60, wall: '#eaf6fc', flatRoof: '#f4fbff', allied: false });
+      } else {
+        out.push({ id, type: 'glacier', kind: overOcean ? 'Ocean Iceberg' : 'Ice Glacier', x, z, sc, rot, w: 78, d: 78, h: overOcean ? 95 : 165, maxHp: 90, points: 180, wall: '#d8f1ff', flatRoof: '#f2fbff', allied: false });
+      }
+      continue;
+    }
+    if (overOcean || !isDryLand(x, z, 55) || airbaseAt({ x, z }, 160)) continue;
     if (Math.abs(x - riverCenter(z)) < 420 || isOverLake(x, z)) continue;
-    if (Math.hypot(x - site.x, z - site.z) < (site.base ? 1150 : 900)) continue;
-    if (homeBase && Math.hypot(x - homeBase.x, z - homeBase.z) < 900) continue;
+    if (Math.hypot(x - site.x, z - site.z) < (site.base ? 1150 : 1050)) continue;
+    if (homeBase && Math.hypot(x - homeBase.x, z - homeBase.z) < 1050) continue;
+    if (out.some(o => Math.hypot(x - o.x, z - o.z) < (o.type === 'taipei101' ? 380 : o.w + 140))) continue;
     const id = `lm:${sx}:${sz}:${slot}`;
     const rot = (sc % 628) / 100;
-    if (slot === 0) {
+    if (currentMap.id === 'tokyo') {
+      if (slot === 0) out.push({ id, type: 'imperialPalace', kind: 'Japanese Temple', x, z, sc, rot, w: 84, d: 84, h: 78, maxHp: 110, points: 320, wall: '#f0ece2', flatRoof: '#2f3a40', allied: false });
+      else if (slot === 1) out.push({ id, type: 'tokyotower', kind: 'Tokyo Tower', x, z, sc, rot, w: 54, d: 54, h: 310, maxHp: 130, points: 420, wall: '#e04235', flatRoof: '#f4f6f8', allied: false });
+      else out.push({ id, type: 'radar', kind: 'Radar Station', x, z, sc, rot, w: 28, d: 22, h: 88, maxHp: 24, points: 160, wall: '#dce2e6', flatRoof: '#d4483b', allied: false });
+    } else if (currentMap.id === 'cherryblossom') {
+      if (slot <= 1) out.push({ id, type: 'imperialPalace', kind: 'Sakura Shrine', x, z, sc, rot, w: 78, d: 78, h: 72, maxHp: 90, points: 260, wall: '#f2ece2', flatRoof: '#b8382c', allied: false });
+      else out.push({ id, type: 'windmill', kind: 'Wind Turbine', x, z, sc, rot, w: 16, d: 16, h: 110, maxHp: 16, points: 140, wall: '#e2e8ec', flatRoof: '#f2f6f8', allied: false });
+    } else if (currentMap.id === 'india') {
+      if (slot === 0) out.push({ id, type: 'tajmahal', kind: 'Taj Mahal Monument', x, z, sc, rot, w: 108, d: 108, h: 98, maxHp: 160, points: 480, wall: '#f4f0e8', flatRoof: '#e8e2d6', allied: false });
+      else if (slot === 1) out.push({ id, type: 'radar', kind: 'Radar Station', x, z, sc, rot, w: 28, d: 22, h: 88, maxHp: 24, points: 160, wall: '#dce2e6', flatRoof: '#d4483b', allied: false });
+      else out.push({ id, type: 'wreck', kind: 'Plane Wreck', x, z, sc, rot, w: 26, d: 26, h: 16, maxHp: 12, points: 90, wall: '#4d5459', flatRoof: '#33383b', allied: false });
+    } else if (currentMap.id === 'manhattan') {
+      if (slot === 0) out.push({ id, type: 'empirestate', kind: 'Empire State Tower', x, z, sc, rot, w: 62, d: 62, h: 410, maxHp: 200, points: 600, wall: '#c6bfb2', flatRoof: '#dce2e6', allied: false });
+      else if (slot === 1) out.push({ id, type: 'radar', kind: 'Radar Station', x, z, sc, rot, w: 28, d: 22, h: 88, maxHp: 24, points: 160, wall: '#dce2e6', flatRoof: '#d4483b', allied: false });
+      else out.push({ id, type: 'wreck', kind: 'Plane Wreck', x, z, sc, rot, w: 26, d: 26, h: 16, maxHp: 12, points: 90, wall: '#4d5459', flatRoof: '#33383b', allied: false });
+    } else if (currentMap.id === 'taipei') {
+      if (slot === 0) out.push({ id, type: 'taipei101', kind: 'Taipei 101', x, z, sc, rot, w: 60, d: 60, h: 450, maxHp: 200, points: 650, wall: '#5e968f', flatRoof: '#82bab2', allied: false });
+      else if (slot === 1) out.push({ id, type: 'imperialPalace', kind: 'Taiwan Temple', x, z, sc, rot, w: 72, d: 72, h: 64, maxHp: 90, points: 260, wall: '#f0e6d2', flatRoof: '#c4462c', allied: false });
+      else out.push({ id, type: 'radar', kind: 'Radar Station', x, z, sc, rot, w: 28, d: 22, h: 88, maxHp: 24, points: 160, wall: '#dce2e6', flatRoof: '#d4483b', allied: false });
+    } else if (currentMap.id === 'volcanic') {
+      if (slot === 0) out.push({ id, type: 'volcano', kind: 'Volcanic Cone', x, z, sc, rot, w: 180, d: 180, h: 260, maxHp: 9999, points: 0, wall: '#3a3430', flatRoof: '#ff521a', allied: false });
+      else if (slot === 1) out.push({ id, type: 'radar', kind: 'Radar Station', x, z, sc, rot, w: 28, d: 22, h: 88, maxHp: 24, points: 160, wall: '#dce2e6', flatRoof: '#d4483b', allied: false });
+      else out.push({ id, type: 'wreck', kind: 'Plane Wreck', x, z, sc, rot, w: 26, d: 26, h: 16, maxHp: 12, points: 90, wall: '#4d5459', flatRoof: '#33383b', allied: false });
+    } else if (currentMap.id === 'battlefield') {
+      if (slot <= 1) out.push({ id, type: 'trench', kind: 'Frontline Trench', x, z, sc, rot, w: 110, d: 70, h: 12, maxHp: 60, points: 190, wall: '#4d4638', flatRoof: '#383228', allied: false });
+      else if (slot <= 3) out.push({ id, type: 'enemyBase', kind: 'Enemy Bunker Base', x, z, sc, rot, w: 88, d: 88, h: 38, maxHp: 120, points: 340, wall: '#6e6a5c', flatRoof: '#4a4e42', allied: false });
+      else out.push({ id, type: 'wreck', kind: 'Plane Wreck', x, z, sc, rot, w: 26, d: 26, h: 16, maxHp: 12, points: 90, wall: '#4d5459', flatRoof: '#33383b', allied: false });
+    } else if (slot === 0) {
       out.push({ id, type: 'wreck', kind: 'Plane Wreck', x, z, sc, rot, w: 26, d: 26, h: 16, maxHp: 12, points: 90, wall: '#4d5459', flatRoof: '#33383b', allied: false });
     } else if (slot === 1) {
       out.push({ id, type: 'radar', kind: 'Radar Station', x, z, sc, rot, w: 28, d: 22, h: 88, maxHp: 24, points: 160, wall: '#dce2e6', flatRoof: '#d4483b', allied: false });
@@ -9282,12 +10445,28 @@ function nearbyDestructibles(origin, onlyAllied = false, includeAllied = false) 
           if (destroyedObjects.has(lm.id)) continue;
           if (Math.hypot(lm.x - origin.x, lm.z - origin.z) > 2400) continue;
           const ground = terrainHeight(lm.x, lm.z);
-          targets.push({
-            ...lm, site: null,
-            minX: lm.x - lm.w - 2, maxX: lm.x + lm.w + 2,
-            minY: ground - 2, maxY: ground + lm.h + 2,
-            minZ: lm.z - lm.d - 2, maxZ: lm.z + lm.d + 2,
-          });
+          if (lm.type === 'volcano' || lm.type === 'pyramid' || lm.type === 'glacier') {
+            const r = lm.type === 'volcano' ? lm.w * 0.72 : lm.w * 0.68;
+            targets.push({
+              ...lm, site: null,
+              minX: lm.x - r, maxX: lm.x + r,
+              minY: ground - 2, maxY: ground + lm.h * 0.85,
+              minZ: lm.z - r, maxZ: lm.z + r,
+            });
+          } else {
+            const cs = Math.cos(lm.rot), sn = Math.sin(lm.rot);
+            for (const [cx, cz, hw, hd, y0, y1] of landmarkLocalBoxes(lm)) {
+              const wx = lm.x + cx * cs + cz * sn, wz = lm.z + cz * cs - cx * sn;
+              const rx = Math.abs(hw * cs) + Math.abs(hd * sn) + 1.5;
+              const rz = Math.abs(hw * sn) + Math.abs(hd * cs) + 1.5;
+              targets.push({
+                ...lm, site: null,
+                minX: wx - rx, maxX: wx + rx,
+                minY: ground + y0 - 1, maxY: ground + y1 + 1.5,
+                minZ: wz - rz, maxZ: wz + rz,
+              });
+            }
+          }
         }
       }
     }
@@ -9446,17 +10625,40 @@ function riverColumn(z) {
   return Math.round(Math.sin(z * 0.25 + mapSeed * 0.13) * 2.1);
 }
 
+function oceanCoastRadius(worldX, worldZ) {
+  if (!currentMap.oceanRadius) return Infinity;
+  const ang = Math.atan2(worldZ, worldX);
+  return currentMap.oceanRadius + Math.sin(ang * 5 + mapSeed * 0.13) * 560 + Math.cos(ang * 3 - mapSeed * 0.09) * 410;
+}
+
+function isOverOcean(worldX, worldZ) {
+  if (!currentMap.oceanRadius) return false;
+  return Math.hypot(worldX, worldZ) > oceanCoastRadius(worldX, worldZ);
+}
+
 function hill(x, z) {
   const key = x * 100003 + z;
   const cached = hillCache.get(key);
   if (cached !== undefined) return cached;
   const worldX = x * terrainCell, worldZ = z * terrainCell;
+  // Ocean border maps (Taiwan, Florida, Manhattan, Volcanic Island, Tokyo Bay, Antarctica)
+  let coastFade = 1;
+  if (currentMap.oceanRadius) {
+    const coastR = oceanCoastRadius(worldX, worldZ);
+    const distC = Math.hypot(worldX, worldZ);
+    if (distC >= coastR) {
+      if (hillCache.size > 35000) hillCache.clear();
+      hillCache.set(key, 0);
+      return 0;
+    }
+    coastFade = clamp((coastR - distC) / 960, 0, 1);
+  }
   // Carve a wide, clean riverbed valley & smooth lake basins so terrain never pokes into water
   const distFromRiver = Math.abs(worldX - riverCenter(worldZ));
-  let valley = distFromRiver <= 480 ? 0 : clamp((distFromRiver - 480) / 760, 0, 1);
+  let valley = (currentMap.oceanRadius ? 1 : (distFromRiver <= 480 ? 0 : clamp((distFromRiver - 480) / 760, 0, 1))) * coastFade;
   const sx = Math.floor(worldX / sectorSize), sz = Math.floor(worldZ / sectorSize);
   const lake = sectorLake(sx, sz);
-  if (lake) {
+  if (lake && !currentMap.oceanRadius) {
     const ld = Math.hypot((worldX - lake.x) / lake.rx, (worldZ - lake.z) / lake.rz);
     const lakeValley = ld <= 1.15 ? 0 : clamp((ld - 1.15) / 0.85, 0, 1);
     valley = Math.min(valley, lakeValley);
@@ -9469,8 +10671,8 @@ function hill(x, z) {
   const rawHeight = valley * (rolling + mountain) * currentMap.hillScale;
   const flattenSite = (site.base || site.outpost) ? 1 - clamp((Math.hypot(worldX - site.x, worldZ - site.z) - (site.base ? 1100 : 320)) / 620, 0, 1) : 0;
   const flattenHome = homeBase ? 1 - clamp((Math.hypot(worldX - homeBase.x, worldZ - homeBase.z) - 1100) / 690, 0, 1) : 0;
-  const flatten = distFromRiver <= 440 ? 0 : Math.max(flattenSite, flattenHome);
-  const baseElevation = currentMap.id === 'city' ? 22 : 42;
+  const flatten = (!currentMap.oceanRadius && distFromRiver <= 440) ? 0 : Math.max(flattenSite, flattenHome) * coastFade;
+  const baseElevation = (currentMap.urban || currentMap.coastal) ? 20 : 42;
   const val = rawHeight + (baseElevation - rawHeight) * flatten;
   if (hillCache.size > 35000) hillCache.clear();
   hillCache.set(key, val);
@@ -9525,11 +10727,11 @@ const treeRing = [
 function treeAt(x, z, size, camera, faces) {
   const y = terrainHeight(x, z);
   const foot = cameraPoint({ x, y, z }, camera);
-  if (foot.depth < 38 || foot.depth > 2600 || Math.abs(foot.x) > foot.depth * 1.42 + size) return;
+  if (foot.depth < 38 || foot.depth > 4600 || Math.abs(foot.x) > foot.depth * 1.42 + size) return;
   const span = size * 0.27;
   const base = y + size * 0.30;
-  // Distant tree LOD: fast 2-triangle pine silhouette (4x fewer faces for distant forests)
-  if (foot.depth > 1250) {
+  // Distant tree LOD: fast 2-triangle pine silhouette (4x fewer faces for distant forests, smoother FPS at long range!)
+  if (foot.depth > 820) {
     addWorldFace(faces, [
       { x: x - span, y: base, z }, { x: x + span, y: base, z }, { x, y: base + size * 0.85, z },
     ], currentMap.treeCanopy[0], camera, 1, 1, 0, 6);
@@ -9637,6 +10839,36 @@ function drawGroundTargets(camera, faces) {
       turretBox(0, 7.2, -0.5, 4.8, 2.0, 5.8, turCol, 5);
       turretBox(0, 7.6, 11.5, 0.75, 0.75, 8.5, '#3b4236', 5);
       if (unit.allied) turretBox(0, 9.3, -0.5, 2.8, 0.25, 2.8, '#5ee8ff', 0);
+    } else if (unit.kind === 'aaBoat') {
+      // Ocean AA Naval Warship / Corvette: pointed naval gray hull, white foam wake, armored bridge & rotating twin AA deck gun!
+      const pHull = (lx, ly, lz) => ({ x: x + lx * hc + lz * hs, y: y + ly, z: z + lz * hc - lx * hs });
+      // White frothy ocean wake trailing behind stern
+      addWorldFace(faces, [pHull(-6.5, 0.3, -24), pHull(6.5, 0.3, -24), pHull(12, 0.3, -58), pHull(-12, 0.3, -58)], '#d8eef8', camera, 0.58, 1.08, 0.14, 7);
+      // Pointed naval bow wedge + main steel hull
+      hullBox(0, 3.2, -3, 7.6, 3.2, 22.0, '#4f5a64', 5);
+      addWorldFace(faces, [pHull(-7.6, 6.4, 19), pHull(7.6, 6.4, 19), pHull(0, 7.4, 34)], '#64707a', camera, 1, 1.06, 0, 5);
+      addWorldFace(faces, [pHull(-7.6, 0, 19), pHull(-7.6, 6.4, 19), pHull(0, 7.4, 34), pHull(0, 0.5, 34)], '#424c55', camera, 1, 0.90, 0, 5);
+      addWorldFace(faces, [pHull(7.6, 6.4, 19), pHull(7.6, 0, 19), pHull(0, 0.5, 34), pHull(0, 7.4, 34)], '#55606a', camera, 1, 0.96, 0, 5);
+      // Bridge superstructure + radar mast
+      hullBox(0, 9.8, -4, 5.2, 3.8, 7.8, '#6e7a84', 5);
+      hullBox(0, 14.8, -5, 2.2, 3.2, 2.2, '#5a656e', 5);
+      hullBox(0, 18.2, -5, 4.4, 0.8, 0.6, '#d0d8de', 5);
+      // Rotating forward twin-barrel AA deck turret
+      turretBox(0, 8.2, 10.5, 3.2, 2.0, 3.6, '#3e4750', 5);
+      turretBox(-1.1, 9.6, 16.5, 0.42, 0.42, 5.2, '#23282e', 5);
+      turretBox(1.1, 9.6, 16.5, 0.42, 0.42, 5.2, '#23282e', 5);
+    } else if (unit.kind === 'samSite') {
+      // Battlefield Mobile SAM Missile Battery: armored tracked chassis, radar dish & elevated quad SAM missile rails!
+      hullBox(-6.8, 2.2, 0, 2.0, 2.2, 12.2, '#262925', 3);
+      hullBox(6.8, 2.2, 0, 2.0, 2.2, 12.2, '#262925', 3);
+      hullBox(0, 4.6, 0, 5.8, 2.6, 11.8, '#4e5942', 5);
+      turretBox(0, 8.4, -1.0, 4.2, 1.8, 4.6, '#5c664d', 5);
+      // Quad white/red-tipped SAM missiles angled skyward
+      for (const mx of [-2.4, -0.8, 0.8, 2.4]) {
+        turretBox(mx, 11.6, 2.8, 0.55, 0.55, 6.2, '#e6ecee', 5);
+        turretBox(mx, 12.0, 9.2, 0.48, 0.48, 1.1, '#d63a2e', 5);
+      }
+      turretBox(0, 12.2, -4.6, 3.8, 1.8, 0.5, '#96a098', 5);
     } else {
       // Mobile AA Gun Vehicle: armored carrier, radar dish & twin AA autocannons
       hullBox(-6.2, 2.0, 0, 1.8, 2.0, 11.5, '#292b28', 3);
@@ -9811,7 +11043,8 @@ function drawSites(camera, faces) {
   const slabTones = ['#585d5c', '#505657', '#616460', '#4b5154', '#5c5e58'];
   for (const site of sitesAround(camera)) {
     const dist = Math.hypot(site.x - camera.x, site.z - camera.z);
-    if (dist > (site.base ? 4200 : 6200)) continue;
+    if (dist > (site.base ? 5600 : 8400)) continue;
+    if (!site.home && !isDryLand(site.x, site.z, 35)) continue;
     if (cameraPoint({ x: site.x, y: 0, z: site.z }, camera).depth < -650) continue;
     const { x, z, seed } = site;
     if (site.base) {
@@ -10093,7 +11326,7 @@ function clipGround(points) {
 function drawLandmarks(camera, faces) {
   const sx0 = Math.floor(camera.x / sectorSize), sz0 = Math.floor(camera.z / sectorSize);
   const waterY = 2.4;
-  const fogMax = currentWeather.id === 'foggy' ? 3000 : 5400;
+  const fogMax = currentWeather.id === 'foggy' ? 3200 : 7800;
 
   // 0. Broken Bridges spanning the river every 2,400 m (concrete piers + collapsed center span into water)
   const bridgeStep = 2400;
@@ -10161,7 +11394,7 @@ function drawLandmarks(camera, faces) {
       for (const lm of sectorLandmarks(sx, sz)) {
         const lx = lm.x, lz = lm.z, sc = lm.sc, rot = lm.rot;
         const dist = Math.hypot(lx - camera.x, lz - camera.z);
-        if (dist > 4400) continue;
+        if (dist > 7200) continue;
         if (cameraPoint({ x: lx, y: 0, z: lz }, camera).depth < -120) continue;
 
         const gy = terrainHeight(lx, lz);
@@ -10221,6 +11454,278 @@ function drawLandmarks(camera, faces) {
           addWorldFace(faces, [b1, b2, apex], '#b3905c', camera, fog, 0.92, 0.14, 3);
           addWorldFace(faces, [b2, b3, apex], '#c4a26d', camera, fog, 0.98, 0.14, 3);
           addWorldFace(faces, [b3, b0, apex], '#9e7d4e', camera, fog, 0.85, 0.14, 3);
+        } else if (lm.type === 'tajmahal') {
+          // Iconic Taj Mahal: white marble plinth, central mausoleum with arched iwan, grand onion dome, 4 slender minarets & reflecting pool!
+          const box = (cx, cy, cz, hx, hy, hz, col, topCol = col, mat = 4) => {
+            const p = (dx, dy, dz) => rp(cx + dx, cy + dy, cz + dz);
+            addWorldFace(faces, [p(-hx, hy, -hz), p(hx, hy, -hz), p(hx, hy, hz), p(-hx, hy, hz)], topCol, camera, fog, 1.06, 0.16, mat);
+            addWorldFace(faces, [p(-hx, 0, hz), p(hx, 0, hz), p(hx, hy, hz), p(-hx, hy, hz)], col, camera, fog, 0.96, 0.16, mat);
+            addWorldFace(faces, [p(hx, 0, -hz), p(-hx, 0, -hz), p(-hx, hy, -hz), p(hx, hy, -hz)], col, camera, fog, 0.90, 0.16, mat);
+            addWorldFace(faces, [p(-hx, 0, -hz), p(-hx, 0, hz), p(-hx, hy, hz), p(-hx, hy, -hz)], col, camera, fog, 0.88, 0.16, mat);
+            addWorldFace(faces, [p(hx, 0, hz), p(hx, 0, -hz), p(hx, hy, -hz), p(hx, hy, hz)], col, camera, fog, 0.98, 0.16, mat);
+          };
+          // Long turquoise reflecting pool & manicured symmetrical Charbagh garden leading up to the Taj Mahal
+          addWorldFace(faces, [rp(-110, 0.6, -240), rp(110, 0.6, -240), rp(110, 0.6, 110), rp(-110, 0.6, 110)], '#4b7a42', camera, fog, 0.96, 0.12, 2);
+          addWorldFace(faces, [rp(-16, 1.1, -225), rp(16, 1.1, -225), rp(16, 1.1, -78), rp(-16, 1.1, -78)], '#46a4bd', camera, fog, 1.04, 0.18, 7);
+          // Elevated white marble plinth
+          box(0, 0, 0, 86, 14, 86, '#ede8dc', '#f7f4ec', 3);
+          // Central white marble mausoleum body + dark arched central iwan
+          box(0, 14, 0, 44, 42, 44, '#f5f1e8', '#faf7f0', 4);
+          addWorldFace(faces, [rp(-14, 16, -44.6), rp(14, 16, -44.6), rp(10, 48, -44.6), rp(-10, 48, -44.6)], '#b8b0a0', camera, fog, 0.82, 0.22, 4);
+          addWorldFace(faces, [rp(-14, 16, 44.6), rp(14, 16, 44.6), rp(10, 48, 44.6), rp(-10, 48, 44.6)], '#b8b0a0', camera, fog, 0.82, 0.22, 4);
+          // Grand white marble onion dome (multi-ring faceted dome + golden finial spire)
+          const domeRings = [[56, 28], [68, 32], [82, 26], [96, 14], [108, 2]];
+          for (let r = 0; r < domeRings.length - 1; r++) {
+            const [y0, rad0] = domeRings[r], [y1, rad1] = domeRings[r + 1];
+            for (let i = 0; i < 8; i++) {
+              const a1 = (i / 8) * Math.PI * 2, a2 = ((i + 1) / 8) * Math.PI * 2;
+              addWorldFace(faces, [
+                rp(Math.cos(a1) * rad0, y0, Math.sin(a1) * rad0), rp(Math.cos(a2) * rad0, y0, Math.sin(a2) * rad0),
+                rp(Math.cos(a2) * rad1, y1, Math.sin(a2) * rad1), rp(Math.cos(a1) * rad1, y1, Math.sin(a1) * rad1),
+              ], i % 2 ? '#f7f4ec' : '#e8e2d6', camera, fog, 1.04, 0.18, 4);
+            }
+          }
+          box(0, 108, 0, 1.8, 16, 1.8, '#d4a846', '#f2cf6d', 5);
+          // Four slender white marble corner minarets
+          for (const mx of [-74, 74]) for (const mz of [-74, 74]) {
+            box(mx, 14, mz, 5.2, 66, 5.2, '#f2eee4', '#faf8f2', 4);
+            box(mx, 80, mz, 6.2, 4, 6.2, '#e2dbd0', '#f7f4ec', 4);
+            addWorldFace(faces, [rp(mx - 4, 84, mz - 4), rp(mx + 4, 84, mz - 4), rp(mx, 95, mz)], '#faf7f0', camera, fog, 1.06, 0.18, 4);
+            addWorldFace(faces, [rp(mx + 4, 84, mz + 4), rp(mx - 4, 84, mz + 4), rp(mx, 95, mz)], '#e6e0d4', camera, fog, 0.94, 0.18, 4);
+          }
+        } else if (lm.type === 'onewtc') {
+          // Iconic One World Trade Center (Freedom Tower, Manhattan): faceted blue-glass tapered octagonal obelisk + spire!
+          const w0 = 32, w1 = 22, hMain = 420;
+          addWorldFace(faces, [rp(-w1, hMain, -w1), rp(w1, hMain, -w1), rp(w1, hMain, w1), rp(-w1, hMain, w1)], '#b6d0e4', camera, fog, 1.08, 0.16, 4);
+          addWorldFace(faces, [rp(-w0, 0, w0), rp(w0, 0, w0), rp(w1, hMain, w1), rp(-w1, hMain, w1)], '#6d94b4', camera, fog, 0.98, 0.16, 4);
+          addWorldFace(faces, [rp(w0, 0, -w0), rp(-w0, 0, -w0), rp(-w1, hMain, -w1), rp(w1, hMain, -w1)], '#5c82a2', camera, fog, 0.88, 0.16, 4);
+          addWorldFace(faces, [rp(-w0, 0, -w0), rp(-w0, 0, w0), rp(-w1, hMain, w1), rp(-w1, hMain, -w1)], '#82a8c8', camera, fog, 0.92, 0.16, 4);
+          addWorldFace(faces, [rp(w0, 0, w0), rp(w0, 0, -w0), rp(w1, hMain, -w1), rp(w1, hMain, w1)], '#789ebc', camera, fog, 1.02, 0.16, 4);
+          // Tall communications ring & silver spire reaching 520m
+          addWorldFace(faces, [rp(-4, hMain, 0), rp(4, hMain, 0), rp(0, 520, 0)], '#e8f2f8', camera, fog, 1.12, 0.2, 5);
+          addWorldFace(faces, [rp(0, hMain, -4), rp(0, hMain, 4), rp(0, 520, 0)], '#c4d6e4', camera, fog, 0.98, 0.2, 5);
+        } else if (lm.type === 'mtfuji') {
+          // Iconic Mount Fuji (Tokyo backdrop): symmetrical 720m indigo-slate volcanic cone with crisp snow-capped summit!
+          const rBase = lm.w * 0.95, rMid = lm.w * 0.44, rTop = lm.w * 0.16, hMid = lm.h * 0.56, vh = lm.h;
+          const sides = 12;
+          for (let i = 0; i < sides; i++) {
+            const a1 = (i / sides) * Math.PI * 2, a2 = ((i + 1) / sides) * Math.PI * 2;
+            const c1 = Math.cos(a1), s1 = Math.sin(a1), c2 = Math.cos(a2), s2 = Math.sin(a2);
+            // Lower indigo-slate volcanic flanks
+            addWorldFace(faces, [
+              rp(c1 * rBase, -12, s1 * rBase), rp(c2 * rBase, -12, s2 * rBase),
+              rp(c2 * rMid, hMid, s2 * rMid), rp(c1 * rMid, hMid, s1 * rMid),
+            ], i % 2 ? '#3d4d63' : '#4a5c74', camera, fog, 0.92 + (i % 3) * 0.05, 0.14, 2);
+            // Upper crisp white snow-draped summit cone
+            addWorldFace(faces, [
+              rp(c1 * rMid, hMid, s1 * rMid), rp(c2 * rMid, hMid, s2 * rMid),
+              rp(c2 * rTop, vh, s2 * rTop), rp(c1 * rTop, vh, s1 * rTop),
+            ], i % 2 ? '#f4f8fc' : '#dce8f4', camera, fog, 1.06, 0.15, 2);
+          }
+        } else if (lm.type === 'icefloe') {
+          // Flat floating polar sea-ice floes drifting in dark Antarctic ocean water!
+          const pts = [];
+          for (let i = 0; i < 7; i++) {
+            const a = (i / 7) * Math.PI * 2;
+            const rad = (52 + ((sc * (i + 3)) % 42));
+            pts.push(rp(Math.cos(a) * rad, 1.8, Math.sin(a) * rad));
+          }
+          addWorldFace(faces, pts, '#ecf7fc', camera, fog, 1.06, 0.24, 2);
+        } else if (lm.type === 'empirestate') {
+          // Iconic Empire State Building (Manhattan, NYC): stepped Art Deco limestone tower + observation deck + tall silver spire!
+          const tier = (y0, h, hw, hd, col, topCol = '#9aa2a8') => {
+            const p = (dx, dy, dz) => rp(dx, y0 + dy, dz);
+            addWorldFace(faces, [p(-hw, h, -hd), p(hw, h, -hd), p(hw, h, hd), p(-hw, h, hd)], topCol, camera, fog, 1.05, 0.16, 4);
+            addWorldFace(faces, [p(-hw, 0, hd), p(hw, 0, hd), p(hw, h, hd), p(-hw, h, hd)], col, camera, fog, 0.96, 0.16, 4);
+            addWorldFace(faces, [p(hw, 0, -hd), p(-hw, 0, -hd), p(-hw, h, -hd), p(hw, h, -hd)], col, camera, fog, 0.88, 0.16, 4);
+            addWorldFace(faces, [p(-hw, 0, -hd), p(-hw, 0, hd), p(-hw, h, hd), p(-hw, h, -hd)], col, camera, fog, 0.85, 0.16, 4);
+            addWorldFace(faces, [p(hw, 0, hd), p(hw, 0, -hd), p(hw, h, -hd), p(hw, h, hd)], col, camera, fog, 1.0, 0.16, 4);
+          };
+          tier(0, 46, 52, 34, '#c2bbb0', '#8c9298');     // 5-story Art Deco podium base
+          tier(46, 175, 34, 24, '#cbc4b8', '#969ca2');   // Main soaring limestone shaft
+          tier(221, 78, 25, 18, '#d2cbc0', '#a0a6ac');   // Upper setback tier
+          tier(299, 54, 17, 13, '#d8d2c8', '#b0b8be');   // 86th-floor observation setback
+          tier(353, 38, 10, 10, '#cfd8de', '#e2eaef');   // 102nd-floor cylindrical/Art Deco mooring mast
+          // Iconic needle spire rising to 445m
+          addWorldFace(faces, [rp(-3.5, 391, 0), rp(3.5, 391, 0), rp(0, 452, 0)], '#e6eef4', camera, fog, 1.1, 0.2, 5);
+          addWorldFace(faces, [rp(0, 391, -3.5), rp(0, 391, 3.5), rp(0, 452, 0)], '#c4cfd8', camera, fog, 0.98, 0.2, 5);
+        } else if (lm.type === 'taipei101') {
+          // Iconic Taipei 101 (Taiwan): tapered podium + 8 stacked flared blue-green glass bamboo/pagoda segments + pinnacle spire!
+          const seg = (y0, y1, w0, w1, col) => {
+            addWorldFace(faces, [rp(-w1, y1, -w1), rp(w1, y1, -w1), rp(w1, y1, w1), rp(-w1, y1, w1)], '#7cb0a8', camera, fog, 1.06, 0.16, 4);
+            addWorldFace(faces, [rp(-w0, y0, w0), rp(w0, y0, w0), rp(w1, y1, w1), rp(-w1, y1, w1)], col, camera, fog, 0.98, 0.16, 4);
+            addWorldFace(faces, [rp(w0, y0, -w0), rp(-w0, y0, -w0), rp(-w1, y1, -w1), rp(w1, y1, -w1)], col, camera, fog, 0.88, 0.16, 4);
+            addWorldFace(faces, [rp(-w0, y0, -w0), rp(-w0, y0, w0), rp(-w1, y1, w1), rp(-w1, y1, -w1)], col, camera, fog, 0.86, 0.16, 4);
+            addWorldFace(faces, [rp(w0, y0, w0), rp(w0, y0, -w0), rp(w1, y1, -w1), rp(w1, y1, w1)], col, camera, fog, 1.02, 0.16, 4);
+          };
+          // Tapered 25-floor trapezoidal base
+          seg(0, 96, 40, 26, '#50847e');
+          // 8 unmistakable flared pagoda/bamboo modules (narrow base -> wider cantilevered top)
+          for (let k = 0; k < 8; k++) {
+            const y0 = 96 + k * 38;
+            seg(y0, y0 + 38, 22, 29, k % 2 ? '#5d9890' : '#4e857e');
+          }
+          // Stepped crown + tall spire reaching 480m
+          seg(400, 424, 16, 11, '#72aba2');
+          addWorldFace(faces, [rp(-4, 424, 0), rp(4, 424, 0), rp(0, 485, 0)], '#c4dad6', camera, fog, 1.1, 0.2, 5);
+          addWorldFace(faces, [rp(0, 424, -4), rp(0, 424, 4), rp(0, 485, 0)], '#9ab8b2', camera, fog, 0.98, 0.2, 5);
+          // Dense Xinyi District metropolitan skyline surrounding Taipei 101!
+          const cityBox = (cx, cz, hw, hd, h, col, topCol) => {
+            const p = (dx, dy, dz) => rp(cx + dx, dy, cz + dz);
+            addWorldFace(faces, [p(-hw, h, -hd), p(hw, h, -hd), p(hw, h, hd), p(-hw, h, hd)], topCol, camera, fog, 1.05, 0.16, 4);
+            addWorldFace(faces, [p(-hw, 0, hd), p(hw, 0, hd), p(hw, h, hd), p(-hw, h, hd)], col, camera, fog, 0.96, 0.16, 4);
+            addWorldFace(faces, [p(hw, 0, -hd), p(-hw, 0, -hd), p(-hw, h, -hd), p(hw, h, -hd)], col, camera, fog, 0.88, 0.16, 4);
+            addWorldFace(faces, [p(-hw, 0, -hd), p(-hw, 0, hd), p(-hw, h, hd), p(-hw, h, -hd)], col, camera, fog, 0.85, 0.16, 4);
+            addWorldFace(faces, [p(hw, 0, hd), p(hw, 0, -hd), p(hw, h, -hd), p(hw, h, hd)], col, camera, fog, 1.0, 0.16, 4);
+          };
+          for (const [tx, tz, tw, td, th, tc] of TAIPEI_XINYI_TOWERS) {
+            const wx = lx + tx * cs + tz * sn, wz = lz + tz * cs - tx * sn;
+            if (!isDryLand(wx, wz, tw + 6) || airbaseAt({ x: wx, z: wz }, tw + 80)) continue;
+            cityBox(tx, tz, tw, td, th, tc, '#5c6a74');
+          }
+        } else if (lm.type === 'imperialPalace') {
+          // Tokyo Imperial Palace & Traditional Japanese Temple/Pagoda + Vermilion Torii Gate!
+          const tier = (y0, h, hw, hd, wallCol, roofCol, eave) => {
+            const p = (dx, dy, dz) => rp(dx, y0 + dy, dz);
+            addWorldFace(faces, [p(-hw, 0, hd), p(hw, 0, hd), p(hw, h, hd), p(-hw, h, hd)], wallCol, camera, fog, 0.96, 0.16, 4);
+            addWorldFace(faces, [p(hw, 0, -hd), p(-hw, 0, -hd), p(-hw, h, -hd), p(hw, h, -hd)], wallCol, camera, fog, 0.90, 0.16, 4);
+            addWorldFace(faces, [p(-hw, 0, -hd), p(-hw, 0, hd), p(-hw, h, hd), p(-hw, h, -hd)], wallCol, camera, fog, 0.88, 0.16, 4);
+            addWorldFace(faces, [p(hw, 0, hd), p(hw, 0, -hd), p(hw, h, -hd), p(hw, h, hd)], wallCol, camera, fog, 1.0, 0.16, 4);
+            // Flared curved Japanese tiled roof eaves
+            const rw = hw + eave, rd = hd + eave, rTop = y0 + h + eave * 0.85;
+            addWorldFace(faces, [rp(-rw, y0 + h, rd), rp(rw, y0 + h, rd), rp(hw * 0.65, rTop, hd * 0.65), rp(-hw * 0.65, rTop, hd * 0.65)], roofCol, camera, fog, 1.02, 0.18, 3);
+            addWorldFace(faces, [rp(rw, y0 + h, -rd), rp(-rw, y0 + h, -rd), rp(-hw * 0.65, rTop, -hd * 0.65), rp(hw * 0.65, rTop, -hd * 0.65)], roofCol, camera, fog, 0.90, 0.18, 3);
+            addWorldFace(faces, [rp(-rw, y0 + h, -rd), rp(-rw, y0 + h, rd), rp(-hw * 0.65, rTop, hd * 0.65), rp(-hw * 0.65, rTop, -hd * 0.65)], roofCol, camera, fog, 0.92, 0.18, 3);
+            addWorldFace(faces, [rp(rw, y0 + h, rd), rp(rw, y0 + h, -rd), rp(hw * 0.65, rTop, -hd * 0.65), rp(hw * 0.65, rTop, hd * 0.65)], roofCol, camera, fog, 0.98, 0.18, 3);
+          };
+          // Stone castle moat & courtyard
+          addWorldFace(faces, [rp(-96, 0.8, -96), rp(96, 0.8, -96), rp(96, 0.8, 96), rp(-96, 0.8, 96)], '#3b6c7a', camera, fog, 0.95, 0.12, 7);
+          tier(0, 18, 66, 66, '#7a7e7c', '#636866', 4); // Tapered stone fortress base
+          const roofCol = currentMap.id === 'cherryblossom' ? '#a8342a' : '#2f4542';
+          tier(18, 22, 46, 46, '#f4f0e6', roofCol, 14);
+          tier(44, 18, 32, 32, '#f4f0e6', roofCol, 11);
+          tier(66, 15, 20, 20, '#f4f0e6', roofCol, 9);
+          // Vermilion Torii Gate in front of the temple
+          const tz = -112;
+          addWorldFace(faces, [rp(-18, 0, tz - 2), rp(-14, 0, tz - 2), rp(-14, 26, tz - 2), rp(-18, 26, tz - 2)], '#cc2e24', camera, fog, 1.0, 0.18, 4);
+          addWorldFace(faces, [rp(14, 0, tz - 2), rp(18, 0, tz - 2), rp(18, 26, tz - 2), rp(14, 26, tz - 2)], '#cc2e24', camera, fog, 1.0, 0.18, 4);
+          addWorldFace(faces, [rp(-26, 24, tz - 3), rp(26, 24, tz - 3), rp(28, 29, tz - 3), rp(-28, 29, tz - 3)], '#cc2e24', camera, fog, 1.05, 0.19, 4);
+          addWorldFace(faces, [rp(-20, 17, tz - 2.5), rp(20, 17, tz - 2.5), rp(20, 20, tz - 2.5), rp(-20, 20, tz - 2.5)], '#cc2e24', camera, fog, 0.96, 0.19, 4);
+        } else if (lm.type === 'tokyotower') {
+          // Iconic Red-and-White Tokyo Tower soaring 340m!
+          const bands = [[0, 68, 44, 28, '#e03e32'], [68, 128, 28, 19, '#f2f5f7'], [128, 192, 19, 13, '#e03e32'], [192, 248, 13, 8, '#f2f5f7'], [248, 300, 8, 4, '#e03e32'], [300, 345, 4, 1, '#f2f5f7']];
+          for (const [y0, y1, w0, w1, col] of bands) {
+            addWorldFace(faces, [rp(-w0, y0, w0), rp(w0, y0, w0), rp(w1, y1, w1), rp(-w1, y1, w1)], col, camera, fog, 1.0, 0.18, 5);
+            addWorldFace(faces, [rp(w0, y0, -w0), rp(-w0, y0, -w0), rp(-w1, y1, -w1), rp(w1, y1, -w1)], col, camera, fog, 0.90, 0.18, 5);
+            addWorldFace(faces, [rp(-w0, y0, -w0), rp(-w0, y0, w0), rp(-w1, y1, w1), rp(-w1, y1, -w1)], col, camera, fog, 0.88, 0.18, 5);
+            addWorldFace(faces, [rp(w0, y0, w0), rp(w0, y0, -w0), rp(w1, y1, -w1), rp(w1, y1, w1)], col, camera, fog, 1.02, 0.18, 5);
+          }
+          // Main Observation Deck at 150m
+          addWorldFace(faces, [rp(-24, 146, -24), rp(24, 146, -24), rp(24, 146, 24), rp(-24, 146, 24)], '#d8e0e6', camera, fog, 1.04, 0.19, 5);
+          addWorldFace(faces, [rp(-24, 134, 24), rp(24, 134, 24), rp(24, 146, 24), rp(-24, 146, 24)], '#2c3d4d', camera, fog, 0.96, 0.19, 5);
+        } else if (lm.type === 'volcano') {
+          // Towering Volcanic Cone with glowing molten orange-red magma caldera, lava streams & rising ash plume!
+          const rBase = lm.w * 0.95, rRim = lm.w * 0.24, vh = lm.h;
+          const sides = 10;
+          for (let i = 0; i < sides; i++) {
+            const a1 = (i / sides) * Math.PI * 2, a2 = ((i + 1) / sides) * Math.PI * 2;
+            const col = i % 3 === 0 ? '#3a322e' : i % 3 === 1 ? '#2e2927' : '#473a34';
+            addWorldFace(faces, [
+              rp(Math.cos(a1) * rBase, -6, Math.sin(a1) * rBase), rp(Math.cos(a2) * rBase, -6, Math.sin(a2) * rBase),
+              rp(Math.cos(a2) * rRim, vh, Math.sin(a2) * rRim), rp(Math.cos(a1) * rRim, vh, Math.sin(a1) * rRim),
+            ], col, camera, fog, 0.88 + (i % 3) * 0.08, 0.14, 3);
+            // Glowing lava stream trickling down every 3rd flank!
+            if (i % 3 === 0) {
+              const am = (a1 + a2) * 0.5;
+              const da = 0.09;
+              addWorldFace(faces, [
+                rp(Math.cos(am - da) * (rBase * 0.82), 18, Math.sin(am - da) * (rBase * 0.82)),
+                rp(Math.cos(am + da) * (rBase * 0.82), 18, Math.sin(am + da) * (rBase * 0.82)),
+                rp(Math.cos(am + da * 0.7) * (rRim * 1.02), vh - 2, Math.sin(am + da * 0.7) * (rRim * 1.02)),
+                rp(Math.cos(am - da * 0.7) * (rRim * 1.02), vh - 2, Math.sin(am - da * 0.7) * (rRim * 1.02)),
+              ], '#ff5a18', camera, fog, 1.25, 0.22, 8);
+            }
+          }
+          // Molten glowing lava lake inside the summit caldera
+          const caldera = [];
+          for (let i = 0; i < sides; i++) {
+            const a = (i / sides) * Math.PI * 2;
+            caldera.push(rp(Math.cos(a) * rRim * 0.94, vh - 4, Math.sin(a) * rRim * 0.94));
+          }
+          const pulse = 1.15 + Math.sin(elapsed * 3.2) * 0.15;
+          addWorldFace(faces, caldera, '#ff4810', camera, fog, pulse, 0.24, 8);
+          // Rising volcanic smoke plume above caldera
+          for (let k = 0; k < 4; k++) {
+            const ph = (elapsed * 0.22 + k * 0.25) % 1;
+            const sy = vh + 18 + ph * 220;
+            const sw = 28 + ph * 78;
+            const driftX = ph * 68;
+            addWorldFace(faces, [
+              rp(driftX - sw, sy, 0), rp(driftX + sw, sy, 0),
+              rp(driftX + sw * 0.8, sy + sw * 0.85, 4), rp(driftX - sw * 0.8, sy + sw * 0.85, 4),
+            ], k === 0 ? '#5c382c' : '#333030', camera, fog * (1 - ph) * 0.62, 1, 0.28, 9, true);
+          }
+        } else if (lm.type === 'glacier') {
+          // Towering crystalline Antarctic Ice Glacier / Floating Ocean Iceberg!
+          const gw = lm.w, gh = lm.h;
+          const b0 = rp(-gw, -2, -gw * 0.7), b1 = rp(gw * 0.85, -2, -gw * 0.85), b2 = rp(gw, -2, gw * 0.75), b3 = rp(-gw * 0.75, -2, gw);
+          const peak1 = rp(-gw * 0.18, gh, -gw * 0.12), peak2 = rp(gw * 0.35, gh * 0.72, gw * 0.25);
+          addWorldFace(faces, [b0, b1, peak1], '#e6f6ff', camera, fog, 1.08, 0.16, 3);
+          addWorldFace(faces, [b1, b2, peak2], '#b6def5', camera, fog, 0.96, 0.16, 3);
+          addWorldFace(faces, [b1, peak2, peak1], '#d2eefc', camera, fog, 1.04, 0.16, 3);
+          addWorldFace(faces, [b2, b3, peak2], '#94cbe8', camera, fog, 0.90, 0.16, 3);
+          addWorldFace(faces, [b3, b0, peak1], '#c2e6fa', camera, fog, 0.98, 0.16, 3);
+          addWorldFace(faces, [b3, peak1, peak2], '#daf2ff', camera, fog, 1.06, 0.16, 3);
+        } else if (lm.type === 'trench') {
+          // Battlefield Zig-Zag Frontline Trenches: dark mud trench line, sandbag parapets, wooden duckboards & shell craters!
+          for (let seg = -2; seg <= 2; seg++) {
+            const x0 = seg * 38, z0 = (seg % 2 === 0 ? -12 : 12);
+            const x1 = (seg + 1) * 38, z1 = ((seg + 1) % 2 === 0 ? -12 : 12);
+            // Dark mud trench floor
+            addWorldFace(faces, [rp(x0, 0.6, z0 - 8), rp(x1, 0.6, z1 - 8), rp(x1, 0.6, z1 + 8), rp(x0, 0.6, z0 + 8)], '#2b251c', camera, fog, 0.85, 0.14, 8);
+            // Raised earthen & sandbag parapets flanking both sides of the trench
+            addWorldFace(faces, [rp(x0, 0.5, z0 - 15), rp(x1, 0.5, z1 - 15), rp(x1, 5.2, z1 - 8), rp(x0, 5.2, z0 - 8)], '#6e624c', camera, fog, 0.98, 0.16, 3);
+            addWorldFace(faces, [rp(x0, 5.2, z0 + 8), rp(x1, 5.2, z1 + 8), rp(x1, 0.5, z1 + 15), rp(x0, 0.5, z0 + 15)], '#5c5240', camera, fog, 0.92, 0.16, 3);
+          }
+          // Nearby artillery shell craters & sandbag MG nest
+          for (const [cx, cz, cr] of [[-46, 38, 16], [34, -42, 20], [62, 32, 14]]) {
+            addWorldFace(faces, [rp(cx - cr, 0.5, cz - cr), rp(cx + cr, 0.5, cz - cr), rp(cx + cr, 0.5, cz + cr), rp(cx - cr, 0.5, cz + cr)], '#25211a', camera, fog, 0.88, 0.13, 8);
+          }
+          addWorldFace(faces, [rp(-10, 0, -24), rp(10, 0, -24), rp(10, 9, -24), rp(-10, 9, -24)], '#8c7e62', camera, fog, 0.96, 0.18, 3);
+          addWorldFace(faces, [rp(-10, 9, -24), rp(10, 9, -24), rp(10, 9, -12), rp(-10, 9, -12)], '#525942', camera, fog, 1.0, 0.18, 3);
+          // Massive billowing artillery smoke plumes & glowing ground fires rising across the battlefield!
+          for (let k = 0; k < 3; k++) {
+            const ph = (elapsed * 0.24 + k * 0.33 + sc * 0.01) % 1;
+            const sy = 8 + ph * 165;
+            const sw = 18 + ph * 58;
+            addWorldFace(faces, [
+              rp(ph * 48 - sw, sy, -10), rp(ph * 48 + sw, sy, -10),
+              rp(ph * 48 + sw * 0.8, sy + sw * 0.85, -8), rp(ph * 48 - sw * 0.8, sy + sw * 0.85, -8),
+            ], k === 0 ? '#5c4a38' : '#3a3d40', camera, fog * (1 - ph) * 0.56, 1, 0.26, 9, true);
+          }
+          addWorldFace(faces, [rp(-12, 1.2, -16), rp(8, 1.2, -16), rp(0, 14 + Math.sin(elapsed * 8 + sc) * 3, -12)], '#ff6a1a', camera, fog, 1.25, 0.25, 8);
+        } else if (lm.type === 'enemyBase') {
+          // Fortified Enemy Military Base: reinforced concrete command bunker, ammo depot, fuel silos, perimeter wall & radar tower!
+          const box = (cx, cy, cz, hx, hy, hz, col, topCol = col, mat = 4) => {
+            const p = (dx, dy, dz) => rp(cx + dx, cy + dy, cz + dz);
+            addWorldFace(faces, [p(-hx, hy, -hz), p(hx, hy, -hz), p(hx, hy, hz), p(-hx, hy, hz)], topCol, camera, fog, 1.04, 0.16, mat);
+            addWorldFace(faces, [p(-hx, 0, hz), p(hx, 0, hz), p(hx, hy, hz), p(-hx, hy, hz)], col, camera, fog, 0.95, 0.16, mat);
+            addWorldFace(faces, [p(hx, 0, -hz), p(-hx, 0, -hz), p(-hx, hy, -hz), p(hx, hy, -hz)], col, camera, fog, 0.88, 0.16, mat);
+            addWorldFace(faces, [p(-hx, 0, -hz), p(-hx, 0, hz), p(-hx, hy, hz), p(-hx, hy, -hz)], col, camera, fog, 0.86, 0.16, mat);
+            addWorldFace(faces, [p(hx, 0, hz), p(hx, 0, -hz), p(hx, hy, -hz), p(hx, hy, hz)], col, camera, fog, 0.98, 0.16, mat);
+          };
+          // Concrete compound apron
+          addWorldFace(faces, [rp(-84, 0.7, -84), rp(84, 0.7, -84), rp(84, 0.7, 84), rp(-84, 0.7, 84)], '#5a5850', camera, fog, 0.92, 0.12, 3);
+          box(0, 0, 0, 32, 16, 26, '#767468', '#525946', 3);         // Main reinforced command bunker
+          box(-48, 0, -34, 16, 14, 22, '#646658', '#48523e', 3);     // Camo-roofed barracks / ammo depot
+          box(48, 0, -28, 12, 22, 12, '#9fa6a8', '#c44a38', 5);      // Red-capped fuel silo 1
+          box(48, 0, 8, 12, 22, 12, '#9fa6a8', '#c44a38', 5);        // Red-capped fuel silo 2
+          box(-42, 0, 42, 7, 36, 7, '#848a8c', '#d4483b', 5);        // Military comms / radar tower
+          // Perimeter concrete defensive walls
+          box(0, 0, -82, 82, 7, 2.5, '#6e6b62', '#7e7b72', 3);
+          box(0, 0, 82, 82, 7, 2.5, '#6e6b62', '#7e7b72', 3);
+          box(-82, 0, 0, 2.5, 7, 82, '#6e6b62', '#7e7b72', 3);
+          box(82, 0, 0, 2.5, 7, 82, '#6e6b62', '#7e7b72', 3);
         } else {
           const th = 92;
           addWorldFace(faces, [rp(-3.4, 0, -3.4), rp(3.4, 0, -3.4), rp(1.6, th, -1.6), rp(-1.6, th, -1.6)], '#e2e8ec', camera, fog, 1, 0.16, 5);
@@ -10357,6 +11862,14 @@ function drawWeatherEffects(camera) {
     ctx.fillStyle = `rgba(225,240,255,${(lightningFlash * 0.34).toFixed(2)})`;
     ctx.fillRect(0, 0, width, height);
   }
+  if (player && !player.grounded && (player.gForce ?? 1) > 4.2) {
+    const gIntensity = clamp(((player.gForce ?? 1) - 4.2) / 5.5, 0, 0.55);
+    const vig = ctx.createRadialGradient(width * 0.5, height * 0.5, Math.min(width, height) * 0.30, width * 0.5, height * 0.5, Math.max(width, height) * 0.72);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, `rgba(6,10,16,${gIntensity.toFixed(3)})`);
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, width, height);
+  }
   if (currentWeather.id === 'foggy') {
     // Thick low-visibility fog veil across the cockpit view
     const lowFog = clamp(1 - camera.y / 2800, 0.28, 1);
@@ -10386,11 +11899,33 @@ function drawWeatherEffects(camera) {
     }
     ctx.stroke();
   }
+  // Drifting Cherry Blossom sakura petals on Cherry Blossom map & polar snow flurries in Antarctica!
+  if (currentMap.sakuraPetals) {
+    ctx.fillStyle = 'rgba(255,196,220,0.78)';
+    const t = elapsed * 140;
+    for (let i = 0; i < 42; i++) {
+      const px = ((i * 211 + t * (0.45 + (i % 3) * 0.18) + Math.sin(elapsed * 2.1 + i) * 35) % (width + 60)) - 30;
+      const py = ((i * 157 + t * (0.55 + (i % 4) * 0.14)) % (height + 40)) - 20;
+      ctx.beginPath();
+      ctx.ellipse(px, py, 3.8, 2.0, elapsed * 1.4 + i, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (currentMap.arcticFrost) {
+    ctx.fillStyle = 'rgba(232,246,255,0.72)';
+    const t = elapsed * 240;
+    for (let i = 0; i < 55; i++) {
+      const sx = ((i * 183 - t * 0.42 + Math.sin(elapsed * 1.8 + i) * 28) % (width + 60) + width + 60) % (width + 60) - 30;
+      const sy = ((i * 149 + t * (0.65 + (i % 3) * 0.22)) % (height + 40)) - 20;
+      ctx.fillRect(sx, sy, 2.6, 2.6);
+    }
+  }
 }
 
 function smoothTerrainColor(avgHeight, wx, wz) {
-  // Rocky upper mountain slopes (separate 3D snow caps are layered on top above 210m!)
-  if (avgHeight > 165) return currentMap.id === 'desert' ? '#9e8b74' : '#737b80';
+  if (currentMap.oceanRadius && avgHeight < 2.2) return currentMap.water;
+  if (currentMap.oceanRadius && avgHeight < 14) return currentMap.shore;
+  // Rocky upper mountain slopes (Antarctica gets dramatic dark granite peaks contrasting with bright white snow caps!)
+  if (avgHeight > 165) return currentMap.id === 'desert' ? '#9e8b74' : currentMap.volcanic ? '#2e2a28' : currentMap.arcticFrost ? '#262d36' : '#737b80';
   const blend = (Math.sin(wx * 0.0014 + wz * 0.0009 + mapSeed * 0.1) + Math.cos(wz * 0.0013 - wx * 0.0008)) * 0.25 + 0.5;
   const idx = clamp(Math.floor(blend * currentMap.fields.length), 0, currentMap.fields.length - 1);
   return currentMap.fields[idx];
@@ -10461,6 +11996,28 @@ function terrain(camera) {
       mie.addColorStop(1, 'rgba(255,214,160,0)');
       ctx.fillStyle = mie;
       ctx.fillRect(0, 0, width, height);
+      // Subtle cinematic anamorphic sun lens flare + optical ghost ring when looking toward the sun
+      const sunCenterDist = Math.hypot((sunP.x - width * 0.5) / width, (sunP.y - height * 0.5) / height);
+      const flareStrength = clamp(1 - sunCenterDist * 1.45, 0, 1) * sunnyFactor;
+      if (flareStrength > 0.05) {
+        const streakW = width * 0.55;
+        const anam = ctx.createLinearGradient(sunP.x - streakW, sunP.y, sunP.x + streakW, sunP.y);
+        anam.addColorStop(0, 'rgba(130,200,255,0)');
+        anam.addColorStop(0.45, `rgba(175,220,255,${(0.14 * flareStrength).toFixed(3)})`);
+        anam.addColorStop(0.5, `rgba(255,248,220,${(0.28 * flareStrength).toFixed(3)})`);
+        anam.addColorStop(0.55, `rgba(175,220,255,${(0.14 * flareStrength).toFixed(3)})`);
+        anam.addColorStop(1, 'rgba(130,200,255,0)');
+        ctx.fillStyle = anam;
+        ctx.fillRect(sunP.x - streakW, sunP.y - 3, streakW * 2, 6);
+        // Subtle opposite-axis optical lens ghost ring
+        const gx = width - sunP.x, gy = height - sunP.y;
+        const ghost = ctx.createRadialGradient(gx, gy, 4, gx, gy, 36);
+        ghost.addColorStop(0, `rgba(255,220,165,${(0.08 * flareStrength).toFixed(3)})`);
+        ghost.addColorStop(0.7, `rgba(140,210,255,${(0.05 * flareStrength).toFixed(3)})`);
+        ghost.addColorStop(1, 'rgba(140,210,255,0)');
+        ctx.fillStyle = ghost;
+        ctx.beginPath(); ctx.arc(gx, gy, 36, 0, Math.PI * 2); ctx.fill();
+      }
     }
   }
   drawClouds(camera);
@@ -10468,14 +12025,14 @@ function terrain(camera) {
   const stride = Math.min(24, 2 ** Math.max(0, Math.floor(Math.log2(Math.max(1, camera.y / 780)))));
   const cell = terrainCell * stride, cx = Math.floor(camera.x / cell), cz = Math.floor(camera.z / cell);
   const trees = [], grasses = [], groundFaces = [];
-  const tileRadius = settings.quality === 'low' ? 8 : settings.quality === 'medium' ? 10 : 11;
+  const tileRadius = settings.quality === 'low' ? 9 : settings.quality === 'medium' ? 11 : 13;
   const fogScale = currentWeather.fogMult;
 
-  // Far render-distance mountain & horizon ring (~17 km visibility, zero flat backdrop!)
+  // Far render-distance mountain & horizon ring (~22 km visibility, zero flat backdrop!)
   const farStride = Math.max(stride * 4, 4);
   const farCell = terrainCell * farStride;
   const fcx = Math.floor(camera.x / farCell), fcz = Math.floor(camera.z / farCell);
-  const farRadius = settings.quality === 'low' ? 8 : settings.quality === 'medium' ? 10 : 12;
+  const farRadius = settings.quality === 'low' ? 10 : settings.quality === 'medium' ? 13 : 16;
   const innerWorldRadius = (tileRadius - 1.2) * cell;
   for (let z = fcz - farRadius; z <= fcz + farRadius; z++) {
     for (let x = fcx - farRadius; x <= fcx + farRadius; x++) {
@@ -10495,9 +12052,10 @@ function terrain(camera) {
       const points = clipped.map(project);
       if (points.every(point => point.x < 0) || points.every(point => point.x > width)) continue;
       const avgH = (h00 + h10 + h11 + h01) * 0.25;
+      const isOceanTile = Boolean(currentMap.oceanRadius && avgH < 2.2);
       const color = smoothTerrainColor(avgH, midX, midZ);
       const slope = (h10 - h01) / farCell;
-      const shade = clamp(0.94 + slope * 1.35, 0.68, 1.15);
+      const shade = isOceanTile ? (0.94 + Math.sin(elapsed * 2.1 + midX * 0.0015 + midZ * 0.0015) * 0.06) : clamp(0.94 + slope * 1.35, 0.68, 1.15);
       const alpha = clamp(1 - (distCells / (farRadius + 0.5)) * 0.72 * fogScale, 0.14, 0.92);
       const cornerHeights = [h00, h10, h11, h01];
       const tris = ((x + z) & 1) ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 3], [1, 2, 3]];
@@ -10505,9 +12063,9 @@ function terrain(camera) {
         const triC = face.map(i => corners[i]);
         const clippedFace = clipGround(triC);
         if (clippedFace.length >= 3) {
-          groundFaces.push({ points: clippedFace.map(project), color, mat: 2, alpha, shade,
+          groundFaces.push({ points: clippedFace.map(project), color, mat: isOceanTile ? 7 : 2, alpha, shade,
             depth: face.reduce((sum, i) => sum + corners[i].depth, 0) / 3 });
-          addMountainSnowCap(groundFaces, triC, face.map(i => cornerHeights[i]), alpha, shade);
+          if (!isOceanTile) addMountainSnowCap(groundFaces, triC, face.map(i => cornerHeights[i]), alpha, shade);
         }
       }
     }
@@ -10531,9 +12089,10 @@ function terrain(camera) {
       const river = riverColumn(z * stride) / stride;
       const seed = Math.abs(x * 23 + z * 53 + x * z * 7 + mapSeed);
       const avgH = (h00 + h10 + h11 + h01) * 0.25;
+      const isOceanTile = Boolean(currentMap.oceanRadius && avgH < 2.2);
       const color = smoothTerrainColor(avgH, (x + 0.5) * cell, (z + 0.5) * cell);
       const slope = (h10 - h01) / cell;
-      const shade = clamp(0.94 + slope * 1.2 + 0.03 * Math.sin(seed * 0.13), 0.74, 1.12);
+      const shade = isOceanTile ? (0.94 + Math.sin(elapsed * 2.4 + (x + z) * 0.45) * 0.06) : clamp(0.94 + slope * 1.2 + 0.03 * Math.sin(seed * 0.13), 0.74, 1.12);
       const nearAlpha = clamp(1 - (distance / (tileRadius + 4)) * 0.42 * fogScale, 0.28, 1);
       const cornerHeights = [h00, h10, h11, h01];
       const tris = ((x + z) & 1) ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 3], [1, 2, 3]];
@@ -10541,18 +12100,19 @@ function terrain(camera) {
         const triC = face.map(i => corners[i]);
         const clippedFace = clipGround(triC);
         if (clippedFace.length >= 3) {
-          groundFaces.push({ points: clippedFace.map(project), color, mat: 2,
+          groundFaces.push({ points: clippedFace.map(project), color, mat: isOceanTile ? 7 : 2,
             alpha: nearAlpha, shade, depth: face.reduce((sum, i) => sum + corners[i].depth, 0) / 3 });
-          addMountainSnowCap(groundFaces, triC, face.map(i => cornerHeights[i]), nearAlpha, shade);
+          if (!isOceanTile) addMountainSnowCap(groundFaces, triC, face.map(i => cornerHeights[i]), nearAlpha, shade);
         }
       }
-      if (stride === 1 && distance < (settings.quality === 'low' ? 4.2 : 6.4)) {
+      const treeMaxDist = settings.quality === 'low' ? 5.5 : settings.quality === 'medium' ? 7.5 : 9.5;
+      if (!isOceanTile && avgH > 5 && stride === 1 && distance < treeMaxDist) {
         const list = tileTrees(x, z);
-        const cap = settings.quality === 'low' ? 4 : settings.quality === 'medium' ? 7 : list.length;
+        const cap = distance > 6.2 ? 3 : settings.quality === 'low' ? 4 : settings.quality === 'medium' ? 7 : list.length;
         for (let i = 0; i < Math.min(cap, list.length); i++) trees.push(list[i]);
       }
-      if (stride === 1 && x !== river && settings.quality !== 'low' && distance < 3.6) {
-        const baseGrass = currentMap.id === 'temperate' ? 14 : currentMap.id === 'desert' ? 4 : 6;
+      if (!isOceanTile && avgH > 5 && stride === 1 && x !== river && settings.quality !== 'low' && distance < 3.6) {
+        const baseGrass = (currentMap.id === 'temperate' || currentMap.id === 'cherryblossom' || currentMap.id === 'florida' || currentMap.id === 'taipei') ? 16 : currentMap.id === 'desert' ? 4 : 10;
         const grassCount = settings.quality === 'medium' ? Math.ceil(baseGrass * 0.6) : baseGrass;
         for (let i = 0; i < grassCount; i++) {
           const gx = (x + 0.05 + ((seed * 19 + i * 41) % 90) / 100) * cell;
@@ -10783,7 +12343,7 @@ function drawFlightHud() {
     { text: `SPD  ${speedText}  ·  ${player.gForce.toFixed(1)}G`, color: player.stalled ? '#ff9173' : (player.mach >= 1.0 ? '#9ef2ff' : gColor) },
     { text: altText, color: '#dcebd4' },
     { text: `${thrPart}  ·  ${wepPart}`, color: propDead ? '#ff8e72' : player.wep ? '#ffd27a' : '#dcebd4' },
-    { text: `${flapText}  ·  ${gearText}${selectedJet === 'f14' ? `  ·  WINGS ${wingSweepModes[player.wingSweepIndex ?? 0].name} [I]` : ''}${isHarrier() ? `  ·  VTOL ${player.vtol ? (player.grounded && (player.vtolSpool ?? 0) > 0.05 ? `SPOOL ${Math.round(player.vtolSpool * 100)}%` : agl >= 146 ? 'MAX 150m' : 'ON') : 'OFF'} [H]` : ''}`, color: (player.flapIndex > 0 || player.gearDown || (selectedJet === 'f14' && (player.wingSweepIndex ?? 0) > 0) || (isHarrier() && player.vtol)) ? '#9eeefa' : '#c6d6c4' },
+    { text: `${flapText}  ·  ${gearText}${isSwingWingJet() ? `  ·  WINGS ${wingSweepModes[player.wingSweepIndex ?? 0].name} [I]` : ''}${isHarrier() ? `  ·  VTOL ${player.vtol ? (player.grounded && (player.vtolSpool ?? 0) > 0.05 ? `SPOOL ${Math.round(player.vtolSpool * 100)}%` : agl >= 146 ? 'MAX 150m' : 'ON') : 'OFF'} [H]` : ''}`, color: (player.flapIndex > 0 || player.gearDown || (isSwingWingJet() && (player.wingSweepIndex ?? 0) > 0) || (isHarrier() && player.vtol)) ? '#9eeefa' : '#c6d6c4' },
     { text: `WPN  ${weaponLabel}`, color: player.weapon === 'missile' ? '#9eeefa' : '#dcebd4' },
     { text: player.maxAmmo > 0 ? `GUN  ${player.ammo}/${player.maxAmmo}${gunReloadTag}` : 'GUN  NONE (BOMBER)', color: player.gunReload > 0 ? '#ffd27a' : '#dcebd4' },
   ];
@@ -11624,6 +13184,7 @@ if (ui.setQuality) ui.setQuality.onchange = () => { settings.quality = ui.setQua
 if (ui.setFov) ui.setFov.oninput = () => { settings.fov = Number(ui.setFov.value); applySettings(); saveSettings(); };
 if (ui.setShadows) ui.setShadows.onchange = () => { settings.shadows = ui.setShadows.checked; applySettings(); saveSettings(); };
 if (ui.setWeatherFx) ui.setWeatherFx.onchange = () => { settings.weatherFx = ui.setWeatherFx.checked; applySettings(); saveSettings(); };
+if (ui.setBrightness) ui.setBrightness.oninput = () => { settings.brightness = Number(ui.setBrightness.value); applySettings(); saveSettings(); };
 if (ui.setMobileControls) ui.setMobileControls.onchange = () => { settings.mobileControls = ui.setMobileControls.value; applySettings(); saveSettings(); };
 if (ui.setSens) ui.setSens.oninput = () => { settings.sensitivity = Number(ui.setSens.value); applySettings(); saveSettings(); };
 if (ui.setInvertY) ui.setInvertY.onchange = () => { settings.invertY = ui.setInvertY.checked; applySettings(); saveSettings(); };

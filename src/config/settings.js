@@ -8,6 +8,7 @@
   VS.DEFAULT_SETTINGS = Object.freeze({
     quality: 'high',
     fov: 92,
+    brightness: 100,
     shadows: true,
     weatherFx: true,
     mobileControls: 'auto',
@@ -27,6 +28,7 @@
         if (saved && typeof saved === 'object') {
           if (['low', 'medium', 'high'].includes(saved.quality)) state.quality = saved.quality;
           if (Number.isFinite(saved.fov)) state.fov = clamp(Math.round(saved.fov), 75, 105);
+          if (Number.isFinite(saved.brightness)) state.brightness = clamp(Math.round(saved.brightness), 50, 150);
           if (typeof saved.shadows === 'boolean') state.shadows = saved.shadows;
           if (typeof saved.weatherFx === 'boolean') state.weatherFx = saved.weatherFx;
           if (['auto', 'on', 'off'].includes(saved.mobileControls)) state.mobileControls = saved.mobileControls;

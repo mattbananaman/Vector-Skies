@@ -117,8 +117,27 @@
       <section class="panel" id="difficultyPanel" aria-labelledby="difficultyTitle" hidden>
         <div class="menu-card">
           <div class="menu-eyebrow">Mission Briefing</div>
-          <h2 id="difficultyTitle">Select Difficulty</h2>
+          <h2 id="difficultyTitle">Select Difficulty &amp; Map</h2>
           <div class="menu-divider"></div>
+          <label class="setting-row" style="margin-bottom:10px;">
+            <span>Map</span>
+            <select id="mapChoice">
+              <option value="random">Random Map</option>
+              <option value="battlefield">Battlefield (SAM Missiles)</option>
+              <option value="cherryblossom">Cherry Blossom</option>
+              <option value="volcanic">Volcanic Island</option>
+              <option value="tokyo">Tokyo, Japan (Palace &amp; Skyline)</option>
+              <option value="india">India (Taj Mahal)</option>
+              <option value="manhattan">Manhattan, NYC (Empire State)</option>
+              <option value="taipei">Taipei, Taiwan (Taipei 101)</option>
+              <option value="florida">Florida Coast (Beaches &amp; Ocean)</option>
+              <option value="antarctica">Antarctica (Glaciers &amp; Frost)</option>
+              <option value="temperate">Temperate</option>
+              <option value="desert">Desert</option>
+              <option value="tundra">Tundra</option>
+              <option value="city">City</option>
+            </select>
+          </label>
           <div class="diff-grid">
             <button id="diffEasy" class="diff-btn diff-easy" type="button"><strong>Easy</strong><span>Relaxed enemy pilots, fewer tanks &amp; AA guns.</span></button>
             <button id="diffNormal" class="diff-btn diff-normal" type="button"><strong>Normal</strong><span>Balanced squadrons, decent dogfights &amp; moderate AA.</span></button>
@@ -144,6 +163,7 @@
               <h3>Graphics</h3>
               <label class="setting-row"><span>Graphics Quality</span><select id="setQuality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
               <label class="setting-row"><span>Field of View (FOV)</span><span class="setting-ctrl"><input id="setFov" type="range" min="75" max="105" step="1" value="92"><span id="setFovVal" class="setting-val">92°</span></span></label>
+              <label class="setting-row"><span>Brightness</span><span class="setting-ctrl"><input id="setBrightness" type="range" min="50" max="150" step="5" value="100"><span id="setBrightnessVal" class="setting-val">100%</span></span></label>
               <label class="setting-row"><span>Cast Shadows</span><input id="setShadows" type="checkbox" checked></label>
               <label class="setting-row"><span>Weather Effects (Rain &amp; Lightning)</span><input id="setWeatherFx" type="checkbox" checked></label>
             </div>
@@ -170,7 +190,7 @@
                 <div class="control-item"><span>Free Look</span><span class="control-key">C</span></div>
                 <div class="control-item"><span>Flaps</span><span class="control-key">F</span></div>
                 <div class="control-item"><span>Landing Gear</span><span class="control-key">G</span></div>
-                <div class="control-item"><span>F-14 Wing Sweep</span><span class="control-key">I</span></div>
+                <div class="control-item"><span>Wing Sweep</span><span class="control-key">I</span></div>
                 <div class="control-item"><span>VTOL</span><span class="control-key">H</span></div>
                 <div class="control-item"><span>Missile Cam</span><span class="control-key">N</span></div>
                 <div class="control-item"><span>Eject</span><span class="control-key">E</span></div>
@@ -313,16 +333,16 @@
 
   <!-- SOLID Modular Scripts (works on GitHub Pages, Nginx & local file://) -->
   <script src="src/config/difficulties.js?v=9"></script>
-  <script src="src/config/maps.js?v=8"></script>
-  <script src="src/config/settings.js?v=8"></script>
+  <script src="src/config/maps.js?v=11"></script>
+  <script src="src/config/settings.js?v=9"></script>
   <script src="src/services/scoreService.js?v=8"></script>
-  <script src="src/render/depthRenderer.js?v=32"></script>
-  <script src="src/render/aircraftFinish.js?v=38"></script>
-  <script src="src/render/pbrRenderer.js?v=16"></script>
-  <script src="assets/models/flight.js?v=19"></script>
+  <script src="src/render/depthRenderer.js?v=37"></script>
+  <script src="src/render/aircraftFinish.js?v=66"></script>
+  <script src="src/render/pbrRenderer.js?v=19"></script>
+  <script src="assets/models/flight.js?v=31"></script>
   <script src="src/render/su27Blue.js?v=1"></script>
   <script src="src/audio/soundEngine.js?v=9"></script>
   <script src="src/input/mobileControls.js?v=11"></script>
-  <script src="game.js?v=133"></script>
+  <script src="game.js?v=228"></script>
 </body>
 </html>

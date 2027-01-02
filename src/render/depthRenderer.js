@@ -41,6 +41,7 @@
       precision mediump float;
       uniform float uTime;
       uniform float uGrime;
+      uniform float uBrightness;
       uniform vec2 uFinish;
       uniform sampler2D uPaint;
       varying vec4 vColor;
@@ -108,9 +109,14 @@
           float camoWave = (vMat < -0.5 ? 0.0 : (noise(vUv * vec2(0.026, 0.022) + vec2(3.1, 1.4)) - 0.5) * 0.16);
           col *= 0.91 + panelId * panelContrast + nBroad * 0.075 + nMid * 0.045 + camoWave - 0.055;
           float specWave = sin(vUv.x * 0.045 + vUv.y * 0.032 + nBroad * 1.4) * 0.5 + 0.5;
-          float pbrSpec = pow(specWave, mix(14.0, 4.0, roughness)) * (1.0 - roughness) * 0.18;
-          float fresnel = pow(clamp(1.0 - vAo * 0.65, 0.0, 1.0), 2.6) * (1.0 - roughness * 0.68) * 0.14;
-          col += vec3(0.95, 0.94, 0.90) * pbrSpec + vec3(0.58, 0.74, 0.92) * fresnel;
+          float pbrSpec = pow(specWave, mix(18.0, 5.0, roughness)) * (1.0 - roughness) * 0.20;
+          // Anisotropic brushed-aluminum micro-sheen + clearcoat specular + Fresnel rim lighting
+          float aniso = pow(abs(sin(vUv.x * 0.22 + vUv.y * 0.018 + nFine * 0.9)), 10.0) * (1.0 - roughness) * 0.14;
+          float clearcoat = pow(specWave, 28.0) * 0.16;
+          float fresnel = pow(clamp(1.0 - vAo * 0.62, 0.0, 1.0), 2.4) * (1.0 - roughness * 0.56) * 0.18;
+          vec3 envRefl = mix(vec3(0.42, 0.40, 0.34), vec3(0.68, 0.80, 0.94), clamp(vAo, 0.0, 1.0));
+          col = mix(col, col * 0.92 + envRefl * 0.10, 0.16);
+          col += vec3(0.98, 0.95, 0.88) * (pbrSpec + clearcoat) + vec3(0.88, 0.92, 0.96) * aniso + vec3(0.68, 0.82, 0.98) * fresnel;
           float sheen = sin(cell.x * 3.14159) * sin(cell.y * 3.14159) * 0.022;
           col += vec3(sheen);
           float distX = min(cell.x, 1.0 - cell.x);
@@ -176,7 +182,7 @@
           vec3 neutral = mix(col,vec3(dot(col,vec3(0.3,0.59,0.11))),0.72);
           vec3 glassCol = neutral * 0.64 + skyRefl * (refl * 0.44 + fres * 0.42) + vec3(1.0, 0.99, 0.95) * glints;
           col = mix(glassCol, vec3(0.11, 0.13, 0.15), frame * 0.88);
-          alpha = clamp(0.23 + refl * 0.18 + glints * 0.28 + fres * 0.2 + frame * 0.62, 0.23, 0.94);
+          alpha = clamp(0.58 + refl * 0.14 + glints * 0.20 + fres * 0.14 + frame * 0.40, 0.58, 0.94);
           if (vMat > 1.1 && vMat < 1.33) {
             // Per-pixel canopy sill, dark frame rail, and optional windscreen bow (F-15: 1.25, F-35 frameless: 1.20).
             float sill = vAo;
@@ -195,12 +201,12 @@
             float frame = max(rail, bow * inGlass);
             col = mix(skinCol, glass, inGlass);
             col = mix(col, frameCol, frame);
-            float glassAlpha = mix(0.30 + 0.18 * rim, 0.92, glint);
+            float glassAlpha = mix(0.59 + 0.14 * rim, 0.92, glint);
             alpha = mix(1.0, glassAlpha, inGlass);
             alpha = mix(alpha, 1.0, frame);
           }
-          if (vMat > 1.33) {
-            // Keep each of the Phantom's overlapping panes lightly tinted.
+          if (vMat > 1.39) {
+            // Tint each of the Phantom's overlapping panes, keeping the framing opaque.
             float z = -vUv.y / 8.0;
             float x = vUv.x / 8.0;
             float edge = smoothstep(0.16,0.34,abs(x));
@@ -210,17 +216,20 @@
             col = mix(vec3(0.11,0.14,0.14),vec3(0.53,0.59,0.57),edge+0.2*refl);
             col += vec3(0.95,0.94,0.89)*highlight*0.8;
             col = mix(col,vec3(0.08,0.1,0.115),arch);
-            alpha = mix(0.25 + 0.11*edge,0.9,max(arch,highlight));
+            alpha = mix(0.52 + 0.12*edge,0.94,max(arch,highlight));
           }
         } else if (vMat < 2.5) {
-          // 2: Terrain with hydraulic erosion ridges, carved gullies & rocky strata noise
+          // 2: Normal-mapped micro-bump Terrain with hydraulic erosion ridges, carved gullies & rock strata
           float ero = erosionFbm(vUv * 0.0038);
+          float eroDx = erosionFbm((vUv + vec2(18.0, 0.0)) * 0.0038) - ero;
+          float eroDz = erosionFbm((vUv + vec2(0.0, 18.0)) * 0.0038) - ero;
+          float microRelief = clamp(1.0 + (eroDx * 1.35 - eroDz * 0.95), 0.82, 1.18);
           float gullies = smoothstep(0.22, 0.72, ero);
           float strata = sin(vUv.y * 0.022 + ero * 4.5) * 0.035;
           float n2 = noise(vUv * 0.045);
-          float n3 = noise(vUv * 0.16);
-          vec3 gullyTint = mix(vec3(0.84, 0.83, 0.80), vec3(1.08, 1.06, 1.02), gullies);
-          col = col * gullyTint * (0.91 + n2 * 0.11 + (n3 - 0.5) * 0.05 + strata);
+          float n3 = noise(vUv * 0.18);
+          vec3 gullyTint = mix(vec3(0.84, 0.83, 0.80), vec3(1.06, 1.04, 1.00), gullies);
+          col = col * gullyTint * microRelief * (0.91 + n2 * 0.10 + (n3 - 0.5) * 0.06 + strata);
         } else if (vMat < 3.5) {
           float coarse = noise(vUv * 0.07);
           float fine = noise(vUv * 0.28);
@@ -243,9 +252,10 @@
           float oil = smoothstep(0.58, 0.88, noise(vUv * 0.26)) * 0.18;
           float heatBand = smoothstep(0.25, 0.82, noise(vUv * 0.08 + vec2(1.7, 3.1)));
           vec3 tiTint = mix(vec3(0.90, 0.94, 1.02), vec3(0.96, 0.80, 0.62), heatBand * 0.64);
-          float metalSpec = pow(sin(vUv.x * 0.13 + vUv.y * 0.08) * 0.5 + 0.5, 14.0) * (1.0 - oil * 2.4) * 0.48;
-          float metalFres = pow(clamp(1.0 - vAo * 0.55, 0.0, 1.0), 2.0) * 0.22;
-          col = col * tiTint * (1.0 + petal - band + wear - oil) + vec3(0.96, 0.93, 0.86) * metalSpec + vec3(0.72, 0.82, 0.92) * metalFres;
+          float metalSpec = pow(sin(vUv.x * 0.13 + vUv.y * 0.08) * 0.5 + 0.5, 16.0) * (1.0 - oil * 2.2) * 0.62;
+          float metalFres = pow(clamp(1.0 - vAo * 0.52, 0.0, 1.0), 1.9) * 0.34;
+          vec3 skyEnv = mix(vec3(0.38, 0.36, 0.32), vec3(0.78, 0.89, 1.0), clamp(vAo, 0.0, 1.0));
+          col = col * tiTint * (1.0 + petal - band + wear - oil) + skyEnv * 0.14 + vec3(1.0, 0.96, 0.86) * metalSpec + vec3(0.76, 0.88, 1.0) * metalFres;
         } else if (vMat < 6.5) {
           float leaf = noise(vUv * 0.22);
           float soft = noise(vUv * 0.55);
@@ -260,12 +270,15 @@
           float ripple = (w1 * 0.38 + w2 * 0.28 + (w3 - 0.5) * 0.85 + (w4 - 0.5) * 0.45);
           float slope = abs(w1 - w2) * 0.5 + w4 * 0.5;
           float fres = clamp(0.18 + smoothstep(160.0, 2600.0, vDepth) * 0.48, 0.16, 0.68);
-          vec3 deepWater = col * (0.86 + ripple * 0.11);
-          vec3 skyWater = mix(vec3(0.42, 0.66, 0.84), vec3(0.74, 0.86, 0.94), clamp(w3, 0.0, 1.0));
+          vec3 deepWater = col * (0.84 + ripple * 0.12);
+          // Subsurface scattering: luminous turquoise glow shining through sunlit wave crests
+          float sss = smoothstep(0.25, 0.85, ripple) * (1.0 - fres * 0.6) * 0.28;
+          deepWater += vec3(0.06, 0.44, 0.52) * sss;
+          vec3 skyWater = mix(vec3(0.38, 0.62, 0.82), vec3(0.72, 0.85, 0.94), clamp(w3, 0.0, 1.0));
           col = mix(deepWater, skyWater, fres);
-          float glint = pow(clamp(ripple * 0.5 + 0.52, 0.0, 1.0), 11.0) * smoothstep(0.45, 0.88, w4) * 0.58;
-          float foam = smoothstep(0.74, 0.94, slope) * 0.22;
-          col += vec3(1.0, 0.97, 0.88) * glint + vec3(0.86, 0.93, 0.98) * foam;
+          float glint = pow(clamp(ripple * 0.5 + 0.54, 0.0, 1.0), 12.0) * smoothstep(0.42, 0.88, w4) * 0.74;
+          float foam = smoothstep(0.70, 0.92, slope) * 0.28;
+          col += vec3(1.0, 0.97, 0.86) * glint + vec3(0.88, 0.95, 1.0) * foam;
         } else if (vMat < 8.5) {
           float crack = noise(vUv * 0.28);
           float ember = step(0.955, hash(floor(vUv * 0.45)));
@@ -274,18 +287,14 @@
         } else if (vMat > 11.5) {
           float t = clamp(vUv.y,0.0,1.0);
           float radial = abs(vUv.x);
-          float cell = abs(fract(t*4.2+0.018*sin(uTime*23.0))-0.5)*2.0;
-          float core = 1.0-smoothstep(0.06,0.72,radial+cell*0.48);
-          float fade = 1.0-smoothstep(0.38,1.0,t);
-          float warm = smoothstep(0.05,0.24,t);
-          float redTail = smoothstep(0.28,0.82,t);
-          float outerHeat = smoothstep(0.25,0.88,radial);
-          vec3 flame = mix(vec3(0.30,0.66,1.0),vec3(1.0,0.46,0.07),warm);
-          flame = mix(flame,vec3(0.95,0.16,0.03),clamp(redTail*0.85+outerHeat*warm*0.45,0.0,1.0));
-          vec3 coreCol = mix(vec3(0.82,0.94,1.0),vec3(1.0,0.76,0.32),warm);
-          coreCol = mix(coreCol,vec3(1.0,0.38,0.08),redTail*0.65);
-          col = mix(flame,coreCol,core*(1.0-t*0.55));
-          alpha = (0.44+core*0.44)*fade*(1.0-smoothstep(0.45,1.0,radial));
+          float cell = abs(fract(t * 6.0 + 0.025 * sin(uTime * 23.0)) - 0.5) * 2.0;
+          float core = 1.0 - smoothstep(0.12, 0.78, radial + cell * 0.48);
+          float fade = 1.0 - smoothstep(0.36, 1.0, t);
+          float cool = smoothstep(0.02, 0.23, t);
+          vec3 flame = mix(vec3(1.0, 0.44, 0.18), vec3(0.34, 0.48, 1.0), cool);
+          vec3 coreCol = mix(vec3(1.0, 0.96, 0.80), vec3(0.94, 0.66, 1.0), cool);
+          col = mix(flame, coreCol, core * (1.0 - t * 0.5));
+          alpha = (0.40 + core * 0.55) * fade * (1.0 - smoothstep(0.42, 1.0, radial));
         } else if (vMat > 10.5) {
           // 11: Detailed convergent-divergent jet engine nozzle interior (16 liner petals, turbine rings & amber-gold burner glow)
           float r = length(vUv);
@@ -321,19 +330,26 @@
           alpha *= (0.45 + edge * 0.55);
         }
 
-        // Hardware-interpolated per-vertex Ambient Occlusion (crevices, underside & ground-contact shadows)
+        // Hemisphere Ambient Lighting (sky-blue top + warm earthy ground bounce) & contact AO shadows
         if ((vMat > -0.5 && vMat < 6.5 && !(vMat > 1.1 && vMat < 1.33)) || (vMat > 7.5 && vMat < 8.5)) {
-          float occ = clamp(vAo, 0.36, 1.0);
-          vec3 aoTint = mix(vec3(0.76, 0.81, 0.90), vec3(1.02, 1.01, 1.00), occ);
-          col *= mix(0.56, 1.04, occ) * aoTint;
+          float occ = clamp(vAo, 0.38, 1.0);
+          vec3 hemiBounce = mix(vec3(0.84, 0.82, 0.78), vec3(0.95, 0.97, 1.00), occ);
+          col *= mix(0.58, 0.98, occ) * hemiBounce;
         }
 
-        // Physical Aerial-Perspective Rayleigh Atmospheric Scattering on distant terrain, towers & water
+        // Exponential Aerial-Perspective Rayleigh Distance Haze so horizon blends seamlessly into the sky
         if (vMat > 1.5 && vMat < 8.5) {
-          float rayleigh = 1.0 - exp(-max(0.0, vDepth - 1100.0) * 0.000135);
-          vec3 scatterCol = vec3(0.64, 0.77, 0.90);
-          col = mix(col, scatterCol, clamp(rayleigh * 0.62, 0.0, 0.68));
+          float dHaze = max(0.0, vDepth - 1100.0);
+          float rayleigh = 1.0 - exp(-pow(dHaze * 0.000165, 1.18));
+          vec3 scatterCol = vec3(0.62, 0.74, 0.86);
+          col = mix(col, scatterCol, clamp(rayleigh * 0.65, 0.0, 0.68));
         }
+
+        // Subtle Highlight Bloom lift + user Brightness exposure + ACES Filmic Tone Mapping
+        float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        float bloom = smoothstep(0.78, 1.35, luma) * (vMat > 10.5 ? 0.28 : 0.08);
+        col = (col + col * bloom) * (0.94 * uBrightness);
+        col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
 
         gl_FragColor = vec4(clamp(col, 0.0, 1.0), clamp(alpha, 0.0, 1.0));
       }
@@ -346,6 +362,7 @@
 
     const uTime = gl.getUniformLocation(program, 'uTime');
     const uGrime = gl.getUniformLocation(program, 'uGrime');
+    const uBrightness = gl.getUniformLocation(program, 'uBrightness');
     const uFinish = gl.getUniformLocation(program, 'uFinish');
     const atlasTextures = new WeakMap();
     // The sampler must remain complete even on draws without aircraft paint.
@@ -471,6 +488,7 @@
       }
       gl.bindTexture(gl.TEXTURE_2D, atlasTextures.get(atlas) ?? white);
       gl.uniform1f(uGrime, grime);
+      if (uBrightness !== null) gl.uniform1f(uBrightness, typeof VS.brightness === 'number' ? VS.brightness : 1.0);
       gl.uniform2f(uFinish, dust, wetness);
       if (uTime !== null) gl.uniform1f(uTime, (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
