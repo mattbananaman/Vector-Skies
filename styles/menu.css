@@ -318,6 +318,71 @@
   object-fit: fill;
 }
 
+.hangar-preview-wrap {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.hangar-preview-wrap.dragging {
+  cursor: grabbing;
+}
+
+.hangar-custom-row {
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.hangar-custom-row .custom-label {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #9ec0cc;
+  font-weight: 700;
+}
+
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.chip-btn {
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 6px;
+  border: 1px solid #4c6c7a88;
+  background: #13212bcc;
+  color: #c7d9df;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+
+.chip-btn:hover {
+  border-color: #8ee2f4;
+  color: #eef9fc;
+}
+
+.chip-btn[aria-pressed="true"] {
+  background: #235068;
+  border-color: #8fe8fa;
+  color: #ffffff;
+  box-shadow: 0 0 8px #7fe0f540;
+}
+
+.chip-btn.has-color::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: var(--part-dot, #f5ce38);
+  vertical-align: middle;
+  border: 1px solid #ffffff88;
+}
+
 #panel.menu-home #menuHangarCanvas[hidden],
 #panel.menu-home #menuPbrCanvas[hidden] {
   display: none;

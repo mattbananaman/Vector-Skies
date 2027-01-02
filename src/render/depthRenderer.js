@@ -42,6 +42,7 @@
       uniform float uTime;
       uniform float uGrime;
       uniform vec2 uFinish;
+      uniform sampler2D uPaint;
       varying vec4 vColor;
       varying vec2 vUv;
       varying float vMat;
@@ -81,7 +82,19 @@
         vec3 col = vColor.rgb;
         float alpha = vColor.a;
 
-        if (vMat < 0.5) {
+        if (vMat < -2.5) {
+          gl_FragColor = vColor;
+          return;
+        } else if (vMat < -1.5) {
+          // -2: Alpha-masked transparent side decal (Shark Mouth + eyes ONLY, 100% transparent around it!)
+          vec4 dec = texture2D(uPaint, vUv / 128.0 + 0.5);
+          if (dec.a < 0.08) discard;
+          col = dec.rgb * vColor.rgb;
+          alpha = dec.a;
+        } else if (vMat < 0.5) {
+          if (vMat < -0.5) {
+            col *= texture2D(uPaint, vUv / 128.0 + 0.5).rgb;
+          }
           // 0: PBR Aerospace painted metal/composite finish (Fresnel + GGX-like specular + seams, rivets, weathering)
           vec2 p = vUv * vec2(0.088, 0.088);
           vec2 cell = fract(p);
@@ -89,28 +102,37 @@
           float nBroad = noise(vUv * vec2(0.055, 0.055));
           float nMid = noise(vUv * vec2(0.14, 0.14));
           float nFine = noise(vUv * vec2(0.32, 0.32));
-          float roughness = clamp(0.36 + nMid * 0.28 + nFine * 0.14, 0.22, 0.88);
-          col *= 0.92 + panelId * 0.065 + nBroad * 0.07 + nMid * 0.04 - 0.055;
+          // Matte tactical military paint PBR roughness (0.70 - 0.85) with subtle multi-tone panel contrast
+          float roughness = clamp(0.70 + nMid * 0.11 + nFine * 0.05, 0.70, 0.86);
+          float panelContrast = vMat < -0.5 ? 0.075 : 0.135;
+          float camoWave = (vMat < -0.5 ? 0.0 : (noise(vUv * vec2(0.026, 0.022) + vec2(3.1, 1.4)) - 0.5) * 0.16);
+          col *= 0.91 + panelId * panelContrast + nBroad * 0.075 + nMid * 0.045 + camoWave - 0.055;
           float specWave = sin(vUv.x * 0.045 + vUv.y * 0.032 + nBroad * 1.4) * 0.5 + 0.5;
-          float pbrSpec = pow(specWave, mix(18.0, 5.0, roughness)) * (1.0 - roughness) * 0.22;
-          float fresnel = pow(clamp(1.0 - vAo * 0.65, 0.0, 1.0), 2.4) * (1.0 - roughness * 0.55) * 0.18;
-          col += vec3(0.96, 0.94, 0.88) * pbrSpec + vec3(0.58, 0.74, 0.92) * fresnel;
-          float sheen = sin(cell.x * 3.14159) * sin(cell.y * 3.14159) * 0.032;
+          float pbrSpec = pow(specWave, mix(14.0, 4.0, roughness)) * (1.0 - roughness) * 0.18;
+          float fresnel = pow(clamp(1.0 - vAo * 0.65, 0.0, 1.0), 2.6) * (1.0 - roughness * 0.68) * 0.14;
+          col += vec3(0.95, 0.94, 0.90) * pbrSpec + vec3(0.58, 0.74, 0.92) * fresnel;
+          float sheen = sin(cell.x * 3.14159) * sin(cell.y * 3.14159) * 0.022;
           col += vec3(sheen);
           float distX = min(cell.x, 1.0 - cell.x);
           float distY = min(cell.y, 1.0 - cell.y);
-          float seam = max(1.0 - smoothstep(0.0, 0.028, distX), 1.0 - smoothstep(0.0, 0.028, distY));
-          float seamHalo = max(1.0 - smoothstep(0.0, 0.095, distX), 1.0 - smoothstep(0.0, 0.095, distY));
+          float seam = max(1.0 - smoothstep(0.0, 0.026, distX), 1.0 - smoothstep(0.0, 0.026, distY));
+          float seamHalo = max(1.0 - smoothstep(0.0, 0.088, distX), 1.0 - smoothstep(0.0, 0.088, distY));
+          // Normal-map bevel highlight along sunlit edge of each panel seam (gives crisp 3D bump-mapped panel depth!)
+          float seamBevel = max(1.0 - smoothstep(0.018, 0.052, abs(cell.x - 0.028)), 1.0 - smoothstep(0.018, 0.052, abs(cell.y - 0.028)));
           float rivetLine = max(
-            (1.0 - smoothstep(0.025, 0.055, abs(distX - 0.05))) * smoothstep(0.55, 0.9, sin(cell.y * 44.0) * 0.5 + 0.5),
-            (1.0 - smoothstep(0.025, 0.055, abs(distY - 0.05))) * smoothstep(0.55, 0.9, sin(cell.x * 44.0) * 0.5 + 0.5)
+            (1.0 - smoothstep(0.022, 0.050, abs(distX - 0.05))) * smoothstep(0.58, 0.92, sin(cell.y * 48.0) * 0.5 + 0.5),
+            (1.0 - smoothstep(0.022, 0.050, abs(distY - 0.05))) * smoothstep(0.58, 0.92, sin(cell.x * 48.0) * 0.5 + 0.5)
           );
-          col *= (1.0 - seam * 0.17 - seamHalo * 0.065 - rivetLine * 0.055);
+          // Smooth satin aircraft skin across BOTH imported and built-in aircraft (sharp subtle bump-mapped panel lines & rivets)
+          seam *= 0.24; seamHalo *= 0.16; rivetLine *= 0.22;
+          col *= (1.0 - seam * 0.22 - seamHalo * 0.08 - rivetLine * 0.075);
+          col += vec3(0.045, 0.048, 0.052) * seamBevel * 0.38;
           float airflowStreak = noise(vec2(vUv.x * 0.34, vUv.y * 0.045));
-          float grimeBand = smoothstep(0.52, 0.86, airflowStreak) * (0.45 + 0.55 * nFine);
-          float seamDirt = max(1.0 - smoothstep(0.0, 0.12, distX), 1.0 - smoothstep(0.0, 0.12, distY)) * (0.35 + 0.65 * nMid);
-          vec3 grimeTint = vec3(0.24, 0.22, 0.19);
-          col = mix(col, col * grimeTint + grimeTint * 0.14, clamp(grimeBand * 0.16 + seamDirt * 0.14, 0.0, 0.28));
+          float grimeBand = smoothstep(0.50, 0.85, airflowStreak) * (0.45 + 0.55 * nFine);
+          float seamDirt = max(1.0 - smoothstep(0.0, 0.11, distX), 1.0 - smoothstep(0.0, 0.11, distY)) * (0.35 + 0.65 * nMid);
+          seamDirt *= 0.22;
+          vec3 grimeTint = vec3(0.22, 0.20, 0.18);
+          col = mix(col, col * grimeTint + grimeTint * 0.12, clamp(grimeBand * 0.18 + seamDirt * 0.20, 0.0, 0.32));
           float dustMask = smoothstep(0.54, 0.88, noise(vUv * vec2(0.075, 0.095) + vec2(4.2, 1.7))) * (0.5 + 0.5 * nFine);
           col = mix(col, mix(col, vec3(0.62, 0.58, 0.50), 0.38), dustMask * 0.17);
           if (uGrime > 0.0) {
@@ -150,10 +172,46 @@
           float glints = pow(refl, 2.8) * 0.68;
           float fres = 0.08 + 0.52 * pow(1.0 - clamp(vAo, 0.0, 1.0), 2.0);
           float frame = 1.0 - smoothstep(0.0, 0.042, abs(fract(vUv.y * 0.065) - 0.5));
-          vec3 skyRefl = mix(vec3(0.54, 0.72, 0.88), vec3(0.95, 0.92, 0.82), refl);
-          vec3 glassCol = col * 0.64 + skyRefl * (refl * 0.44 + fres * 0.42) + vec3(1.0, 0.99, 0.95) * glints;
+          vec3 skyRefl = mix(vec3(0.72, 0.77, 0.76), vec3(0.95, 0.92, 0.84), refl);
+          vec3 neutral = mix(col,vec3(dot(col,vec3(0.3,0.59,0.11))),0.72);
+          vec3 glassCol = neutral * 0.64 + skyRefl * (refl * 0.44 + fres * 0.42) + vec3(1.0, 0.99, 0.95) * glints;
           col = mix(glassCol, vec3(0.11, 0.13, 0.15), frame * 0.88);
-          alpha = clamp(0.44 + refl * 0.26 + glints * 0.24 + fres * 0.18 + frame * 0.48, 0.40, 0.95);
+          alpha = clamp(0.23 + refl * 0.18 + glints * 0.28 + fres * 0.2 + frame * 0.62, 0.23, 0.94);
+          if (vMat > 1.1 && vMat < 1.33) {
+            // Per-pixel canopy sill, dark frame rail, and optional windscreen bow (F-15: 1.25, F-35 frameless: 1.20).
+            float sill = vAo;
+            float bow = vMat > 1.23 ? (1.0 - smoothstep(0.11, 0.28, abs(vUv.y + 31.7))) : 0.0;
+            float rail = 1.0 - smoothstep(0.012, 0.028, abs(sill));
+            float inGlass = smoothstep(-0.008, 0.012, sill);
+            float rim = smoothstep(1.75, 2.6, abs(vUv.x));
+            float glint = exp(-pow(abs(vUv.x + 0.85 + 0.065 * (vUv.y + 27.0)), 2.0) * 4.0);
+            // Subtle warm gold-amber stealth ITO radar tint on F-35 (vMat < 1.23), clear polycarbonate on F-15 (vMat > 1.23)
+            vec3 glassDark = vMat < 1.23 ? vec3(0.14, 0.11, 0.07) : vec3(0.09, 0.12, 0.13);
+            vec3 glassLit  = vMat < 1.23 ? vec3(0.74, 0.64, 0.44) : vec3(0.62, 0.68, 0.67);
+            vec3 glass = mix(glassDark, glassLit, 0.16 + 0.58 * rim + 0.22 * refl);
+            glass += vec3(0.96,0.95,0.90) * glint * 0.72;
+            vec3 skinCol = vColor.rgb * texture2D(uPaint, vUv / 128.0 + 0.5).rgb;
+            vec3 frameCol = vec3(0.09,0.11,0.13);
+            float frame = max(rail, bow * inGlass);
+            col = mix(skinCol, glass, inGlass);
+            col = mix(col, frameCol, frame);
+            float glassAlpha = mix(0.30 + 0.18 * rim, 0.92, glint);
+            alpha = mix(1.0, glassAlpha, inGlass);
+            alpha = mix(alpha, 1.0, frame);
+          }
+          if (vMat > 1.33) {
+            // Keep each of the Phantom's overlapping panes lightly tinted.
+            float z = -vUv.y / 8.0;
+            float x = vUv.x / 8.0;
+            float edge = smoothstep(0.16,0.34,abs(x));
+            float bowDist = min(abs(z-3.13)-0.085, abs(z-4.16)-0.045);
+            float arch = 1.0-smoothstep(0.0,0.025,bowDist);
+            float highlight = exp(-pow(abs((x+0.115+0.045*(z-3.4))*18.0),2.0));
+            col = mix(vec3(0.11,0.14,0.14),vec3(0.53,0.59,0.57),edge+0.2*refl);
+            col += vec3(0.95,0.94,0.89)*highlight*0.8;
+            col = mix(col,vec3(0.08,0.1,0.115),arch);
+            alpha = mix(0.25 + 0.11*edge,0.9,max(arch,highlight));
+          }
         } else if (vMat < 2.5) {
           // 2: Terrain with hydraulic erosion ridges, carved gullies & rocky strata noise
           float ero = erosionFbm(vUv * 0.0038);
@@ -178,12 +236,16 @@
           float masonry = (noise(vUv * 0.32) - 0.5) * 0.06;
           col = mix(col + vec3(masonry), winCol, isWindow * 0.78) * (1.0 - clamp(winRecess, 0.0, 1.0) * 0.12);
         } else if (vMat < 5.5) {
-          // 5: PBR Brushed bare metal / titanium nozzles & steel hangars (anisotropic specular + roughness wear)
-          float rib = sin(vUv.x * 0.95) * 0.045;
+          // 5: Metallic Glossy PBR (roughness 0.20 - 0.35): heat-tempered titanium nozzles, landing gear & bare metal
+          float petal = sin(vUv.x * 1.85) * 0.095 + sin(vUv.x * 3.70) * 0.035;
+          float band = smoothstep(0.35, 0.75, fract(vUv.y * 0.14)) * 0.065;
           float wear = (noise(vUv * 0.14) - 0.5) * 0.07;
-          float oil = smoothstep(0.62, 0.90, noise(vUv * 0.26)) * 0.12;
-          float metalSpec = pow(sin(vUv.x * 0.11 + vUv.y * 0.07) * 0.5 + 0.5, 10.0) * (1.0 - oil * 3.0) * 0.26;
-          col = col * (1.0 + rib + wear - oil) + vec3(0.86, 0.90, 0.95) * metalSpec;
+          float oil = smoothstep(0.58, 0.88, noise(vUv * 0.26)) * 0.18;
+          float heatBand = smoothstep(0.25, 0.82, noise(vUv * 0.08 + vec2(1.7, 3.1)));
+          vec3 tiTint = mix(vec3(0.90, 0.94, 1.02), vec3(0.96, 0.80, 0.62), heatBand * 0.64);
+          float metalSpec = pow(sin(vUv.x * 0.13 + vUv.y * 0.08) * 0.5 + 0.5, 14.0) * (1.0 - oil * 2.4) * 0.48;
+          float metalFres = pow(clamp(1.0 - vAo * 0.55, 0.0, 1.0), 2.0) * 0.22;
+          col = col * tiTint * (1.0 + petal - band + wear - oil) + vec3(0.96, 0.93, 0.86) * metalSpec + vec3(0.72, 0.82, 0.92) * metalFres;
         } else if (vMat < 6.5) {
           float leaf = noise(vUv * 0.22);
           float soft = noise(vUv * 0.55);
@@ -209,6 +271,45 @@
           float ember = step(0.955, hash(floor(vUv * 0.45)));
           col *= 0.68 + crack * 0.45;
           col = mix(col, vec3(0.95, 0.36, 0.10), ember * 0.85);
+        } else if (vMat > 11.5) {
+          float t = clamp(vUv.y,0.0,1.0);
+          float radial = abs(vUv.x);
+          float cell = abs(fract(t*4.2+0.018*sin(uTime*23.0))-0.5)*2.0;
+          float core = 1.0-smoothstep(0.06,0.72,radial+cell*0.48);
+          float fade = 1.0-smoothstep(0.38,1.0,t);
+          float warm = smoothstep(0.05,0.24,t);
+          float redTail = smoothstep(0.28,0.82,t);
+          float outerHeat = smoothstep(0.25,0.88,radial);
+          vec3 flame = mix(vec3(0.30,0.66,1.0),vec3(1.0,0.46,0.07),warm);
+          flame = mix(flame,vec3(0.95,0.16,0.03),clamp(redTail*0.85+outerHeat*warm*0.45,0.0,1.0));
+          vec3 coreCol = mix(vec3(0.82,0.94,1.0),vec3(1.0,0.76,0.32),warm);
+          coreCol = mix(coreCol,vec3(1.0,0.38,0.08),redTail*0.65);
+          col = mix(flame,coreCol,core*(1.0-t*0.55));
+          alpha = (0.44+core*0.44)*fade*(1.0-smoothstep(0.45,1.0,radial));
+        } else if (vMat > 10.5) {
+          // 11: Detailed convergent-divergent jet engine nozzle interior (16 liner petals, turbine rings & amber-gold burner glow)
+          float r = length(vUv);
+          float ang = atan(vUv.y, vUv.x);
+          float petals = 0.5 + 0.5 * cos(ang * 16.0);
+          float seams = smoothstep(0.82, 0.98, abs(sin(ang * 8.0)));
+          float rings = 0.5 + 0.5 * cos(r * 24.0);
+          float ringStep = smoothstep(0.72, 0.96, abs(sin(r * 12.0)));
+          float heat = clamp(alpha, 0.0, 1.0);
+          float flicker = 0.95 + 0.05 * sin(uTime * 37.0 + r * 8.0);
+          // Dark charred gunmetal & ceramic liner base (always visible even at low throttle)
+          vec3 liner = vec3(0.11, 0.12, 0.14) + vec3(0.09, 0.08, 0.07) * petals * (1.0 - r * 0.4);
+          liner *= 1.0 - seams * 0.45 - ringStep * 0.25;
+          // Incandescent amber-gold -> white-hot burner core illuminating the inner petals
+          float coreGlow = (1.0 - smoothstep(0.08, 0.62, r)) * heat * flicker;
+          float wallGlow = (1.0 - smoothstep(0.45, 0.94, r)) * (0.45 + 0.55 * petals) * (0.75 + 0.25 * rings) * heat * flicker;
+          vec3 amberWall = vec3(0.96, 0.48, 0.06) * (1.0 - seams * 0.55) * (1.0 - ringStep * 0.28);
+          vec3 hotCore = mix(vec3(1.0, 0.72, 0.18), vec3(1.0, 0.97, 0.84), 1.0 - smoothstep(0.0, 0.36, r));
+          col = mix(liner, amberWall, clamp(wallGlow * 1.15, 0.0, 0.96));
+          col = mix(col, hotCore, clamp(coreGlow * 1.25, 0.0, 0.98));
+          // Crisp dark metallic scalloped outer lip
+          float outerLip = smoothstep(0.84, 0.95, r);
+          col = mix(col, vec3(0.13, 0.14, 0.16) * (0.85 + 0.3 * petals), outerLip);
+          alpha = (1.0 - smoothstep(0.92, 1.0, r)) * mix(0.92, 1.0, heat);
         } else if (vMat > 9.5) {
           float across = abs(vUv.x) + 0.12 * (noise(vUv * 4.0) - 0.5);
           float ridge = smoothstep(0.48, 0.78, across);
@@ -221,7 +322,7 @@
         }
 
         // Hardware-interpolated per-vertex Ambient Occlusion (crevices, underside & ground-contact shadows)
-        if (vMat < 6.5 || (vMat > 7.5 && vMat < 8.5)) {
+        if ((vMat > -0.5 && vMat < 6.5 && !(vMat > 1.1 && vMat < 1.33)) || (vMat > 7.5 && vMat < 8.5)) {
           float occ = clamp(vAo, 0.36, 1.0);
           vec3 aoTint = mix(vec3(0.76, 0.81, 0.90), vec3(1.02, 1.01, 1.00), occ);
           col *= mix(0.56, 1.04, occ) * aoTint;
@@ -246,6 +347,12 @@
     const uTime = gl.getUniformLocation(program, 'uTime');
     const uGrime = gl.getUniformLocation(program, 'uGrime');
     const uFinish = gl.getUniformLocation(program, 'uFinish');
+    const atlasTextures = new WeakMap();
+    // The sampler must remain complete even on draws without aircraft paint.
+    const white = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, white);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     const aPos = gl.getAttribLocation(program, 'pos');
     const aRgba = gl.getAttribLocation(program, 'rgba');
     const aUv = gl.getAttribLocation(program, 'uv');
@@ -275,34 +382,50 @@
       return palette.get(tint);
     };
 
-    return (faces, target, grime = 0, dust = 0, wetness = 0) => {
+    return (faces, target, grime = 0, dust = 0, wetness = 0, atlas = null, depthMode = null) => {
       if (gl.isContextLost() || !target.canvas) return false;
-      if (!faces.length) return true;
       const { width, height } = target.canvas;
+      const resetWorldDepth = () => {
+        if (depthMode !== 'world') return;
+        if (canvas.width !== width) canvas.width = width;
+        if (canvas.height !== height) canvas.height = height;
+        gl.viewport(0, 0, width, height);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      };
+      if (!faces.length) { resetWorldDepth(); return true; }
       let left = width, right = 0, top = height, bottom = 0;
       for (const { points } of faces) for (const p of points) {
+        if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
         left = Math.min(left, p.x); right = Math.max(right, p.x);
         top = Math.min(top, p.y); bottom = Math.max(bottom, p.y);
       }
       left = Math.max(0, Math.floor(left - 4)); right = Math.min(width, Math.ceil(right + 4));
       top = Math.max(0, Math.floor(top - 4)); bottom = Math.min(height, Math.ceil(bottom + 4));
-      const w = right - left, h = bottom - top;
-      if (w <= 0 || h <= 0) return true;
+      const bw = right - left, bh = bottom - top;
+      if (bw <= 0 || bh <= 0) { resetWorldDepth(); return true; }
+
+      const sharedDepth = depthMode === 'world' || (depthMode === 'overlay' && canvas.width === width && canvas.height === height);
+      const vpLeft = sharedDepth ? 0 : left;
+      const vpTop = sharedDepth ? 0 : top;
+      const w = sharedDepth ? width : bw;
+      const h = sharedDepth ? height : bh;
 
       let oLen = 0, tLen = 0;
       for (const face of faces) {
         const rgb = channels(face.color);
         const isShadow = Boolean(face.shadow);
         const mat = isShadow ? 9 : (face.mat ?? 2);
-        const isCanopy = !isShadow && mat === 1;
+        const isCanopy = !isShadow && mat >= 1 && mat < 1.5;
         const shade = face.shade ?? 1;
         const isTrack = mat === 10;
-        const fog = isShadow || isTrack ? 0 : 1 - (face.alpha ?? 1);
-        const alpha = isShadow || isTrack ? (face.alpha ?? 0.42) : isCanopy ? 0.44 : 1;
+        const blended = isShadow || isTrack || mat === -2 || mat === 9 || mat === 11 || mat === 12;
+        const fog = blended ? 0 : 1 - (face.alpha ?? 1);
+        const alpha = blended ? (face.alpha ?? 0.42) : isCanopy ? 0.44 : 1;
         const r = isShadow ? rgb[0] : rgb[0] * shade * (1 - fog) + 0.65 * fog;
         const g = isShadow ? rgb[1] : rgb[1] * shade * (1 - fog) + 0.71 * fog;
         const b = isShadow ? rgb[2] : rgb[2] * shade * (1 - fog) + 0.71 * fog;
-        const isTrans = isShadow || isCanopy || isTrack;
+        const isTrans = blended || isCanopy;
         const pts = face.points;
         const tris = pts.length - 2;
         if (tris <= 0) continue;
@@ -315,8 +438,8 @@
         const faceAo = face.ao ?? 1;
         const writeVertex = (p, idx) => {
           const depth = Math.max(22.02, p.depth - bias);
-          dest[offset++] = ((p.x - left) / w * 2 - 1) * depth;
-          dest[offset++] = (1 - (p.y - top) / h * 2) * depth;
+          dest[offset++] = ((p.x - vpLeft) / w * 2 - 1) * depth;
+          dest[offset++] = (1 - (p.y - vpTop) / h * 2) * depth;
           dest[offset++] = depth;
           dest[offset++] = r;
           dest[offset++] = g;
@@ -337,6 +460,15 @@
       if (canvas.height !== h) canvas.height = h;
       gl.viewport(0, 0, w, h);
       gl.useProgram(program);
+      if (atlas && !atlasTextures.has(atlas)) {
+        const texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        atlasTextures.set(atlas, texture);
+      }
+      gl.bindTexture(gl.TEXTURE_2D, atlasTextures.get(atlas) ?? white);
       gl.uniform1f(uGrime, grime);
       gl.uniform2f(uFinish, dust, wetness);
       if (uTime !== null) gl.uniform1f(uTime, (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001);
@@ -344,7 +476,11 @@
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      if (sharedDepth && depthMode === 'overlay') {
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      } else {
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      }
 
       const bindLayout = () => {
         gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 44, 0);
@@ -373,7 +509,11 @@
         gl.disable(gl.BLEND);
       }
 
-      target.drawImage(canvas, left, top);
+      if (sharedDepth) {
+        target.drawImage(canvas, left, top, bw, bh, left, top, bw, bh);
+      } else {
+        target.drawImage(canvas, left, top);
+      }
       return true;
     };
   })();

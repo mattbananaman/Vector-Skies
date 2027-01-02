@@ -551,7 +551,17 @@
           loader.load(
             glbUrl,
             gltf => {
-              const glbModel = gltf.scene;
+              const glbModel = new THREE.Group();
+              glbModel.add(gltf.scene);
+              if (VS.importedIds?.has(jetId) || VS.flightMeshes?.[jetId]) {
+                // Normalized imports face -Z. The game's nose and menu camera face +Z.
+                glbModel.rotation.y = Math.PI;
+                const box = new THREE.Box3().setFromObject(glbModel, true);
+                const size = box.getSize(new THREE.Vector3());
+                const scale = 104 / Math.max(size.x, size.y, size.z);
+                glbModel.scale.setScalar(scale);
+                if (isMainMenu) glbModel.position.y = -18 - box.min.y * scale;
+              }
               glbModel.traverse(obj => {
                 if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; }
               });
@@ -568,7 +578,7 @@
       }
     };
 
-    const render = (dt, jetId, model, paint, zoom = 1) => {
+    const render = (dt, jetId, model, paint, zoom = 1, orbitYaw = null, orbitPitch = null) => {
       if (!ready || !renderer || !scene || !camera) return false;
       // Keep the same procedural preview and camera for every Su-57 paint.
       if (jetId === 'su57') return false;
@@ -583,7 +593,9 @@
           camera.position.set(-76 * zScale, 22 * zScale, 126 * zScale);
           camera.lookAt(2, 2, -2);
         } else {
-          camera.position.set(0, 42 * zScale, 165 * zScale);
+          const dist = 170 * zScale;
+          const pitch = orbitPitch ?? 0.25;
+          camera.position.set(0, Math.sin(pitch) * dist + 4, Math.cos(pitch) * dist);
           camera.lookAt(0, 4, 0);
         }
         const rect = canvas.parentElement?.getBoundingClientRect?.() || canvas.getBoundingClientRect?.();
@@ -598,6 +610,8 @@
 
         if (isMainMenu) {
           aircraftRoot.rotation.y = Math.sin(animTime * 0.35) * 0.14;
+        } else if (orbitYaw !== null) {
+          aircraftRoot.rotation.y = orbitYaw;
         } else {
           aircraftRoot.rotation.y += dt * 0.65;
         }

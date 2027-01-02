@@ -1,6 +1,6 @@
 'use strict';
 
-const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'specialModeBtn', 'specialModePanel', 'gafPlaneGrid', 'gafLoadoutBar', 'gafLoadoutTitle', 'gafLoadoutOpts', 'gafLaunch', 'gafBack', 'mainMenuBtn', 'map', 'score', 'best', 'wave', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'menuHangarCanvas', 'menuPbrCanvas', 'menuPlaneName', 'menuPlaneSub', 'difficultyPanel', 'diffEasy', 'diffNormal', 'diffHard', 'diffInsane', 'diffFlight', 'diffBack', 'hangar', 'hangarPanel', 'airframe', 'preview', 'hangarPbrCanvas', 'equip', 'back', 'nation', 'nationTabs', 'techTree', 'livery', 'accent', 'stickerPreset', 'stickerColor', 'savePaint', 'resetPaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'settingsTabGeneral', 'settingsTabControls', 'settingsGeneralPane', 'settingsControlsPane', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setMobileControls', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack', 'mobileHud', 'mobThrottle', 'mobThrottleFill', 'mobThrottleKnob', 'mobThrottleVal', 'mobStick', 'mobStickKnob', 'mobZoom', 'mobRocket', 'mobBomb', 'mobGear', 'mobFlaps', 'mobFlares', 'mobEject', 'mobPause', 'mobMissile', 'mobAttack'].map(id => [id, document.getElementById(id)]));
+const ui = Object.fromEntries(['main', 'flight', 'panel', 'heading', 'message', 'action', 'specialModeBtn', 'specialModePanel', 'gafPlaneGrid', 'gafLoadoutBar', 'gafLoadoutTitle', 'gafLoadoutOpts', 'gafLaunch', 'gafBack', 'mainMenuBtn', 'map', 'score', 'best', 'wave', 'throttle', 'altitude', 'airspeed', 'flaps', 'gear', 'damage', 'pause', 'fullscreenBtn', 'menuFullscreen', 'menuHangarCanvas', 'menuPbrCanvas', 'menuPlaneName', 'menuPlaneSub', 'difficultyPanel', 'diffEasy', 'diffNormal', 'diffHard', 'diffInsane', 'diffFlight', 'diffBack', 'hangar', 'hangarPanel', 'hangarPreviewWrap', 'airframe', 'preview', 'hangarPbrCanvas', 'equip', 'back', 'nation', 'nationTabs', 'techTree', 'livery', 'accent', 'stickerChips', 'stickerColor', 'partChips', 'partColor', 'clearPartColor', 'savePaint', 'resetPaint', 'saveStatus', 'settingsBtn', 'settingsPanel', 'settingsTabGeneral', 'settingsTabControls', 'settingsGeneralPane', 'settingsControlsPane', 'setQuality', 'setFov', 'setFovVal', 'setShadows', 'setWeatherFx', 'setMobileControls', 'setSens', 'setSensVal', 'setInvertY', 'setSfx', 'setMusic', 'settingsReset', 'settingsBack', 'mobileHud', 'mobThrottle', 'mobThrottleFill', 'mobThrottleKnob', 'mobThrottleVal', 'mobStick', 'mobStickKnob', 'mobZoom', 'mobRocket', 'mobBomb', 'mobGear', 'mobFlaps', 'mobFlares', 'mobEject', 'mobPause', 'mobMissile', 'mobAttack'].map(id => [id, document.getElementById(id)]));
 const ctx = ui.flight.getContext('2d');
 const preview = ui.preview.getContext('2d');
 const menuHangarCtx = ui.menuHangarCanvas?.getContext('2d');
@@ -90,7 +90,7 @@ const gafLoadouts = {
   ],
 };
 let lastStandardJet = 'f16';
-const isHarrier = (id = selectedJet) => id === 'harrier' || id === 'baeharrier';
+const isHarrier = (id = selectedJet) => id === 'harrier' || id === 'baeharrier' || id === 'f35b';
 let hillCache = new Map();
 let siteSectorCache = new Map();
 let structureCache = new Map();
@@ -221,7 +221,7 @@ function reset(changeMap = false) {
   const stats = statsFor(selectedJet);
   const spawnGround = terrainHeight(spawnX, spawnZ);
   const maxHits = Math.max(6, Math.round(stats.hull * 1.25));
-  player = { x: spawnX, y: spawnGround + 1000, z: spawnZ, yaw: spawnYaw, pitch: 0, hp: maxHits, maxHp: maxHits, hitsTaken: 0, maxHits, stats, throttle: 0.65, bank: 0,
+  player = { x: spawnX, y: spawnGround + 1000, z: spawnZ, yaw: spawnYaw, pitch: 0, velYaw: spawnYaw, velPitch: 0, camYaw: spawnYaw, camPitch: 0, noseLeadYaw: 0, noseLeadPitch: 0, noseTurn: 0, noseClimb: 0, bodyTurn: 0, justFlipped: false, hp: maxHits, maxHp: maxHits, hitsTaken: 0, maxHits, stats, throttle: 0.65, bank: 0,
     speed: (airframes[selectedJet]?.prop ? 72 : 135) + (stats.speed - (airframes[selectedJet]?.prop ? 72 : 135)) * 0.65, stalled: false,
     ammo: stats.ammo, maxAmmo: stats.ammo, gunReload: 0, gunHeat: 0, gunOverheated: false,
     missiles: stats.missiles, maxMissiles: stats.missiles, missileReload: 0, weapon: 'gun', missileSide: 1,
@@ -319,7 +319,7 @@ function toggleWingSweep() {
 function toggleVtol() {
   if (mode !== 'playing') return;
   if (!isHarrier()) {
-    showNotice('VTOL JUMP JET: HARRIER ONLY [H]', 1.8, '#ffd27a');
+    showNotice('VTOL: HARRIER & F-35B ONLY [H]', 1.8, '#ffd27a');
     return;
   }
   player.vtol = !player.vtol;
@@ -441,7 +441,8 @@ function changeMode(next) {
   if (ui.settingsPanel) ui.settingsPanel.hidden = next !== 'settings';
   if (ui.difficultyPanel) ui.difficultyPanel.hidden = next !== 'difficulty';
   if (ui.specialModePanel) ui.specialModePanel.hidden = next !== 'special';
-  ui.hangar.hidden = next === 'paused' || next === 'crashing' || next === 'ejecting';
+  const inSpecialMode = selectedDifficulty === 'groundAttack' && next !== 'menu';
+  ui.hangar.hidden = next === 'paused' || next === 'crashing' || next === 'ejecting' || inSpecialMode;
   if (ui.mainMenuBtn) ui.mainMenuBtn.hidden = next === 'menu' || next === 'playing' || next === 'hangar' || next === 'settings' || next === 'difficulty' || next === 'crashing' || next === 'ejecting';
   if (ui.settingsBtn) ui.settingsBtn.hidden = next === 'crashing' || next === 'ejecting';
   ui.pause.disabled = next === 'hangar' || next === 'settings' || next === 'difficulty' || next === 'crashing' || next === 'ejecting';
@@ -484,7 +485,9 @@ function offset(origin, direction, distance) {
 }
 
 function fly(actor, speed, dt) {
-  Object.assign(actor, offset(actor, heading(actor.yaw, actor.pitch), speed * dt));
+  const moveYaw = actor === player ? (actor.velYaw ?? actor.yaw) : actor.yaw;
+  const movePitch = actor === player ? (actor.velPitch ?? actor.pitch) : actor.pitch;
+  Object.assign(actor, offset(actor, heading(moveYaw, movePitch), speed * dt));
   if (actor !== player) actor.y = Math.max(actor.y, terrainHeight(actor.x, actor.z) + (actor.maneuver === 'takeoff' ? 3 : 85));
 }
 
@@ -906,7 +909,7 @@ function hitPlayer(part, damage = 1, bulletZone = null) {
   }
   player.hitsTaken = (player.hitsTaken ?? 0) + Math.max(1, Math.round(damage));
   player.hp = Math.max(0, (player.maxHits ?? player.maxHp) - player.hitsTaken);
-  if (bulletZone) markBulletHit(airframes[selectedJet], bulletZone);
+  if (bulletZone) markBulletHit(displayModel(airframes[selectedJet]), bulletZone);
   if (!player.grounded) player.grime = clamp((player.hitsTaken / player.maxHits - 0.2) * 1.6, 0, 1);
   burst(player, '#e0c5a2', 10);
   playHit(true);
@@ -933,6 +936,19 @@ function steer(dt) {
   player.ctrlYaw = (player.ctrlYaw ?? 0) + (clamp(turn, -1, 1) - (player.ctrlYaw ?? 0)) * smoothCtrl;
   player.ctrlPitch = (player.ctrlPitch ?? 0) + (clamp(climb, -1, 1) - (player.ctrlPitch ?? 0)) * smoothCtrl;
   player.ctrlRoll = (player.ctrlRoll ?? 0) + (clamp(roll || turn * 0.75, -1, 1) - (player.ctrlRoll ?? 0)) * smoothCtrl;
+  const syncGroundOrVtolFollow = () => {
+    player.velYaw = player.yaw;
+    player.velPitch = player.pitch;
+    player.noseLeadYaw = (player.noseLeadYaw ?? 0) * Math.exp(-10 * dt);
+    player.noseLeadPitch = (player.noseLeadPitch ?? 0) * Math.exp(-10 * dt);
+    player.noseTurn = (player.noseTurn ?? 0) * Math.exp(-8 * dt);
+    player.noseClimb = (player.noseClimb ?? 0) * Math.exp(-8 * dt);
+    player.bodyTurn = (player.bodyTurn ?? 0) * Math.exp(-8 * dt);
+    player.justFlipped = false;
+    const camFollow = 1 - Math.exp(-10 * dt);
+    player.camYaw = wrapAngle((player.camYaw ?? player.yaw) + wrapAngle(player.yaw - (player.camYaw ?? player.yaw)) * camFollow);
+    player.camPitch = wrapAngle((player.camPitch ?? player.pitch) + wrapAngle(player.pitch - (player.camPitch ?? player.pitch)) * camFollow);
+  };
   if (player.grounded) {
     const steerInput = roll || turn;
     if (player.vtol && isHarrier()) {
@@ -968,28 +984,34 @@ function steer(dt) {
         playUiBeep(720, 0.08, 0.07, 'sine');
         showNotice('VTOL LIFTOFF · MAX HOVER ALTITUDE 150m', 2.4, '#9eeefa');
       }
+      syncGroundOrVtolFollow();
       return;
     }
     if (player.speed > 2) player.yaw = wrapAngle(player.yaw + steerInput * clamp(player.speed / 60, 0.2, 1) * 0.65 * dt);
     player.bank *= Math.exp(-5.5 * dt);
     const takeoffSpeed = 450 / 3.6;
+    const minRotateSpeed = 320 / 3.6;
     const canTakeoff = !player.bellyLanded && !broken(player, 'propeller');
     const braking = keys.has('s') || player.throttle <= 0.05;
-    const autoLiftoff = canTakeoff && !braking && player.speed >= takeoffSpeed;
-    const noseAuthority = clamp((player.speed - takeoffSpeed * 0.72) / (takeoffSpeed * 0.28), 0, 1);
-    const manualPitch = climb > 0.04 ? clamp(climb * 0.20 * noseAuthority, 0, 0.18) : 0;
-    const targetPitch = autoLiftoff ? Math.max(0.12, manualPitch) : manualPitch;
-    const pitchRate = autoLiftoff ? 5.5 : 3.2;
+    const mustTakeoff = canTakeoff && !braking && player.speed >= takeoffSpeed;
+    const noseAuthority = clamp((player.speed - minRotateSpeed * 0.75) / (minRotateSpeed * 0.35), 0, 1);
+    const manualPitch = climb > 0.04 ? clamp(climb * 0.22 * noseAuthority, 0, 0.20) : 0;
+    const targetPitch = mustTakeoff ? Math.max(0.14, manualPitch) : manualPitch;
+    const pitchRate = mustTakeoff ? 8.0 : 3.6;
     player.pitch += (targetPitch - player.pitch) * (1 - Math.exp(-pitchRate * dt));
-    if (canTakeoff && player.speed >= takeoffSpeed && (player.pitch >= 0.055 || (autoLiftoff && player.pitch >= 0.045))) {
+    const manualLiftoff = canTakeoff && !braking && player.speed >= minRotateSpeed && climb > 0.08 && player.pitch >= 0.06;
+    if (mustTakeoff || manualLiftoff) {
       player.grounded = false;
       player.landed = false;
-      player.gearCompression *= 0.4;
+      player.gearCompression = 0;
       player.gearVel = 0;
-      player.pitch = Math.max(player.pitch, 0.09);
-      player.y += 0.6;
+      player.pitch = Math.max(player.pitch, 0.14);
+      const minAirY = terrainHeight(player.x, player.z) + planeGearClearance() + 3.2;
+      player.y = Math.max(player.y + 1.8, minAirY);
+      player.takeoffGrace = 0.75;
       showNotice('AIRBORNE', 1.8, '#c8f0ff');
     }
+    syncGroundOrVtolFollow();
     return;
   }
   if (player.vtol && isHarrier()) {
@@ -1002,6 +1024,7 @@ function steer(dt) {
       const targetBank = clamp(yawIn * 0.28, -0.32, 0.32);
       player.bank += (targetBank - player.bank) * (1 - Math.exp(-6.0 * dt));
     }
+    syncGroundOrVtolFollow();
     return;
   }
   const dmg = damageEffects(player);
@@ -1012,13 +1035,18 @@ function steer(dt) {
   const gControl = player.gStrain > 0.72 ? clamp(1 - (player.gStrain - 0.72) * 2.2, 0.28, 1) : 1;
   // F-14 variable wing sweep strongly trades turn rate vs top speed (1.28x straight -> 1.05x slight -> 0.76x full sweep)
   const sweepTurn = selectedJet === 'f14' ? (1.28 - player.wingSweep * 0.52) : 1;
+  const inverted = Math.cos(player.pitch) < 0 ? -1 : 1;
+  // Nose directly and smoothly follows the mouse with zero drift when you stop moving it
+  player.noseLeadYaw = 0;
+  player.noseLeadPitch = 0;
   if (!looking) {
-    const inverted = Math.cos(player.pitch) < 0 ? -1 : 1;
-    player.yaw = wrapAngle(player.yaw + turn * player.stats.agility * 1.2 * gControl * dmg.turnMult * sweepTurn * inverted * dt);
-    player.pitch = wrapAngle(player.pitch + climb * player.stats.agility * 1.2 * gControl * 0.85 * flapPitchBoost * dmg.pitchMult * sweepTurn * dt);
+    player.yaw = wrapAngle(player.yaw + turn * player.stats.agility * 0.82 * gControl * dmg.turnMult * sweepTurn * inverted * dt);
+    player.pitch = wrapAngle(player.pitch + climb * player.stats.agility * 0.82 * gControl * 0.85 * flapPitchBoost * dmg.pitchMult * sweepTurn * dt);
   }
+  // Body roll follows smoothly behind the nose so the jet points its nose first, then banks into the turn
+  player.bodyTurn = (player.bodyTurn ?? 0) + ((looking ? 0 : turn) - (player.bodyTurn ?? 0)) * (1 - Math.exp(-3.4 * dt));
   if (roll || !looking) player.bank = wrapAngle(player.bank + (roll ? roll * 3.15 * rollPower * dt :
-    wrapAngle(turn * 0.85 * rollPower + wingTilt - player.bank) * (1 - Math.exp(-6.2 * dt))));
+    wrapAngle(player.bodyTurn * 0.85 * rollPower + wingTilt - player.bank) * (1 - Math.exp(-4.0 * dt))));
   if (player.upset) {
     const { direction, kind } = player.upset;
     const counterRoll = roll === -direction;
@@ -1029,6 +1057,43 @@ function steer(dt) {
     const fallAngle = kind === 'dive' ? -0.79 : -0.28;
     player.pitch = wrapAngle(player.pitch + wrapAngle(fallAngle - player.pitch) * (1 - Math.exp(-6 * force * dt)));
     if (player.upset.time <= 0) { player.upset = null; hud(); }
+  }
+  // Aerodynamic flight-path inertia: whole body trajectory smoothly follows the nose
+  const velRate = clamp(2.6 + (player.speed / 360) * 0.9, 2.5, 3.6);
+  const velFollow = 1 - Math.exp(-velRate * dt);
+  player.velYaw = wrapAngle((player.velYaw ?? player.yaw) + wrapAngle(player.yaw - (player.velYaw ?? player.yaw)) * velFollow);
+  player.velPitch = wrapAngle((player.velPitch ?? player.pitch) + wrapAngle(player.pitch - (player.velPitch ?? player.pitch)) * velFollow);
+  const maxSlip = 0.17;
+  const maxAoa = 0.24;
+  const remYaw = wrapAngle(player.yaw - player.velYaw);
+  if (Math.abs(remYaw) > maxSlip) player.velYaw = wrapAngle(player.yaw - Math.sign(remYaw) * maxSlip);
+  const remPitch = wrapAngle(player.pitch - player.velPitch);
+  if (Math.abs(remPitch) > maxAoa) player.velPitch = wrapAngle(player.pitch - Math.sign(remPitch) * maxAoa);
+  // Chase camera tracks the body/flight path smoothly so you see the nose move first, then the whole fuselage sweep into the turn
+  const camFollow = 1 - Math.exp(-5.0 * dt);
+  player.camYaw = wrapAngle((player.camYaw ?? player.velYaw) + wrapAngle(player.velYaw - (player.camYaw ?? player.velYaw)) * camFollow);
+  player.camPitch = wrapAngle((player.camPitch ?? player.velPitch) + wrapAngle(player.velPitch - (player.camPitch ?? player.velPitch)) * camFollow);
+  const zoomLagScale = 1 / (1 + zoomLevel * 1.15);
+  const maxCamYawLag = 0.22 * zoomLagScale;
+  const maxCamPitchLag = 0.20 * zoomLagScale;
+  const camRemYaw = wrapAngle(player.yaw - player.camYaw);
+  if (Math.abs(camRemYaw) > maxCamYawLag) player.camYaw = wrapAngle(player.yaw - Math.sign(camRemYaw) * maxCamYawLag);
+  const camRemPitch = wrapAngle(player.pitch - player.camPitch);
+  if (Math.abs(camRemPitch) > maxCamPitchLag) player.camPitch = wrapAngle(player.pitch - Math.sign(camRemPitch) * maxCamPitchLag);
+  // Auto-upright recovery: when inverted (top of jet facing ground) and pitched level/down so you see the ground,
+  // flip the camera upright and let the jet smoothly roll 180 deg back onto its belly with zero jump.
+  player.justFlipped = false;
+  if (!player.upset && Math.cos(player.pitch) < -0.35 && Math.sin(player.pitch) < 0.28) {
+    player.yaw = wrapAngle(player.yaw + Math.PI);
+    player.pitch = wrapAngle(Math.PI - player.pitch);
+    player.bank = wrapAngle(player.bank + Math.PI);
+    player.velYaw = wrapAngle(player.velYaw + Math.PI);
+    player.velPitch = wrapAngle(Math.PI - player.velPitch);
+    player.camYaw = wrapAngle(player.camYaw + Math.PI);
+    player.camPitch = wrapAngle(Math.PI - player.camPitch);
+    player.noseLeadYaw = -(player.noseLeadYaw ?? 0);
+    player.noseLeadPitch = -(player.noseLeadPitch ?? 0);
+    player.justFlipped = true;
   }
 }
 
@@ -1098,9 +1163,9 @@ function updateAirspeed(before, dt) {
         const thrust = (player.throttle * (player.stats.speed * 0.78) + (player.wep ? (player.stats.wepBoost ?? 80) : 0)) * engineMult;
         thrustAccel = thrust * (0.38 + accelRate * 0.38);
       } else {
-        // Ground-roll jet acceleration: realistic runway spool-up so jets lift off cleanly right around 450 km/h
-        const jetBase = 24 + Math.max(0, tier - 2) * 2.5 + accelRate * 11;
-        const wepMul = player.wep ? 1.32 : 1;
+        // Ground-roll jet acceleration: realistic runway spool-up
+        const jetBase = 14 + Math.max(0, tier - 2) * 1.5 + accelRate * 6.5;
+        const wepMul = player.wep ? 1.28 : 1;
         thrustAccel = player.throttle * jetBase * wepMul * engineMult;
       }
     }
@@ -1141,10 +1206,11 @@ function updateAirspeed(before, dt) {
     player.stalled = false;
     return;
   }
-  const current = heading(player.yaw, player.pitch), previous = heading(before.yaw, before.pitch);
+  const current = heading(player.velYaw ?? player.yaw, player.velPitch ?? player.pitch);
+  const previous = heading(before.velYaw ?? before.yaw, before.velPitch ?? before.pitch);
   const turn = Math.acos(clamp(current.x * previous.x + current.y * previous.y + current.z * previous.z, -1, 1)) / dt;
   const dmg = damageEffects(player);
-  const turnDrag = Math.min(88, turn * turn * (player.speed / 240) * 25);
+  const turnDrag = Math.min(38, turn * turn * (player.speed / 280) * 10.5);
   if (propDead) {
     // Unpowered gliding physics: zero thrust, gravity accelerates in a dive, gentle drag bleeds speed in level/climb
     const glideDrag = 4.2 + (player.speed / 125) ** 2 * 6.5;
@@ -1166,18 +1232,18 @@ function updateAirspeed(before, dt) {
   const baseMin = Math.max(36, (isProp ? 56 : 88) - flapMode.stallDrop - player.gearDeploy * 10);
   const wepAdd = player.wep ? (player.stats.wepBoost ?? 100) : 0;
   const power = (baseMin + player.throttle * (player.stats.speed * sweepSpeed - baseMin) + wepAdd) * dmg.speedMult;
-  // Era-accurate acceleration: WWII props & early 1950s turbojets build speed noticeably slower than modern high-TWR jets
-  const eraAccelMult = isProp ? 0.78 : tier === 2 ? 0.72 : tier === 3 ? 0.96 : tier === 4 ? 1.16 : 1.34;
+  // Era-accurate acceleration: weighty, realistic jet spool-up (props unchanged)
+  const eraAccelMult = isProp ? 0.78 : tier === 2 ? 0.38 : tier === 3 ? 0.48 : tier === 4 ? 0.58 : 0.66;
   const effectiveAccel = power > player.speed
     ? accelRate * eraAccelMult
-    : Math.max(0.26, accelRate * 0.78);
-  const maxEngineAccel = isProp ? 45 : tier === 2 ? 42 : tier === 3 ? 58 : tier === 4 ? 72 : 82;
+    : Math.max(0.24, accelRate * 0.72);
+  const maxEngineAccel = isProp ? 45 : tier === 2 ? 22 : tier === 3 ? 29 : tier === 4 ? 36 : 42;
   const engineAcceleration = Math.min(maxEngineAccel, (power - player.speed) * effectiveAccel);
   // Progressive aerodynamic drag near the aircraft's max structural/top speed (so dives can't break Mach 1 on props/subsonic jets)
   const speedRatio = player.speed / player.stats.maxSpeed;
   const capDrag = speedRatio > 0.82 ? Math.pow((speedRatio - 0.82) / 0.18, 2) * 115 : 0;
-  const climbGrav = isProp ? 26 : tier === 2 ? 50 : 78;
-  const scaledTurnDrag = isProp ? turnDrag * 0.34 : tier === 2 ? turnDrag * 0.62 : turnDrag * 0.85;
+  const climbGrav = isProp ? 24 : tier === 2 ? 26 : 32;
+  const scaledTurnDrag = isProp ? turnDrag * 0.32 : tier === 2 ? turnDrag * 0.45 : turnDrag * 0.55;
   const acceleration = engineAcceleration - current.y * climbGrav - scaledTurnDrag - capDrag - flapMode.drag * 0.55 - gearDrag * 0.5;
   player.speed = clamp(player.speed + acceleration * dt, isProp ? 34 : 42, player.stats.maxSpeed);
   const stallSpeed = Math.max(34, (isProp ? 38 : 74) - flapMode.stallDrop + dmg.stallAdd);
@@ -1245,8 +1311,9 @@ function updateGForce(before, dt) {
     player.gStrain *= Math.exp(-1.5 * dt);
     return;
   }
-  const dp = wrapAngle(player.pitch - before.pitch) / dt;
-  const dy = wrapAngle(player.yaw - before.yaw) / dt;
+  if (player.justFlipped) return;
+  const dp = wrapAngle((player.velPitch ?? player.pitch) - (before.velPitch ?? before.pitch)) / dt;
+  const dy = wrapAngle((player.velYaw ?? player.yaw) - (before.velYaw ?? before.yaw)) / dt;
   const pitchSign = dp < -0.22 ? -1 : 1;
   const turnMag = Math.hypot(dp, dy * 0.85);
   const rawG = Math.cos(player.pitch) * Math.cos(player.bank) + pitchSign * turnMag * (player.speed / 58);
@@ -1412,13 +1479,15 @@ function fire(actor, friendly) {
   const direction = heading(actor.yaw, actor.pitch);
   const jetId = actor === player ? selectedJet : actor.jetId;
   const model = airframes[jetId];
-  const ports = model?.gunPorts?.length ? model.gunPorts : [[0, 2, 30]];
+  const skin = importedSkins.get(model);
+  const skinPorts = skin?.muzzles?.length ? skin.muzzles : skin?.muzzle ? [skin.muzzle] : null;
+  const ports = skinPorts ?? (model?.gunPorts?.length ? model.gunPorts : [[0, 2, 30]]);
   const pose = aircraftPose(actor);
   const salvo = Math.min(ports.length, gun.salvo ?? 1);
   actor.portIndex = ((actor.portIndex ?? 0) + salvo) % ports.length;
   for (let s = 0; s < salvo; s++) {
     const port = ports[(actor.portIndex + s) % ports.length];
-    const muzzle = pose([port[0], port[1], port[2] + 3]);
+    const muzzle = pose(skinPorts ? port : [port[0], port[1], port[2] + 3]);
     // Slight per-plane ballistic spread for authentic multi-gun patterns
     const sp = gun.spread ?? 0.004;
     const dir = heading(actor.yaw + (Math.random() - 0.5) * sp, actor.pitch + (Math.random() - 0.5) * sp);
@@ -1699,6 +1768,10 @@ function trailDamage(actor) {
 }
 
 function checkLanding(before, dt) {
+  if ((player.takeoffGrace ?? 0) > 0) {
+    player.takeoffGrace = Math.max(0, player.takeoffGrace - dt);
+    return false;
+  }
   if (isOverRiver(player.x, player.z)) return false;
   const ground = terrainHeight(player.x, player.z);
   const base = airbaseAt(player);
@@ -2258,88 +2331,150 @@ function updateNukeClouds(dt) {
   nukeClouds = nukeClouds.filter(c => c.age < c.duration);
 }
 
-function drawNukeClouds(camera) {
-  for (const c of nukeClouds) {
-    const t = c.age;
-    const rise = clamp(t / 5.5, 0, 1);
-    const ease = 1 - Math.pow(1 - rise, 2.6);
-    const fade = t > c.duration - 4 ? clamp((c.duration - t) / 4, 0, 1) : 1;
-    const stemH = 55 + ease * 540;
-    const capR = 45 + ease * 215;
+function drawNukeCloud(c, camera) {
+  const t = c.age;
+  const rise = clamp(t / 5.5, 0, 1);
+  const ease = 1 - Math.pow(1 - rise, 2.5);
+  const fade = t > c.duration - 4 ? clamp((c.duration - t) / 4, 0, 1) : 1;
+  const stemH = 65 + ease * 520;
+  const capR = 52 + ease * 225;
+  const hot = clamp(1 - t / 11.0, 0.22, 1);
 
-    ctx.save();
-    ctx.globalAlpha = fade;
+  ctx.save();
+  ctx.globalAlpha = fade;
 
-    // 1. Expanding ground shockwave ring across terrain!
-    const shockR = 35 + t * 155;
-    if (t < 6.5) {
-      const sPts = [];
-      for (let i = 0; i < 24; i++) {
-        const a = (i / 24) * Math.PI * 2;
-        const rx = c.x + Math.cos(a) * shockR, rz = c.z + Math.sin(a) * shockR;
-        const rp = cameraPoint({ x: rx, y: terrainHeight(rx, rz) + 6, z: rz }, camera);
-        if (rp.depth > nearPlane) sPts.push(project(rp));
-      }
-      if (sPts.length >= 6) {
-        ctx.beginPath();
-        sPts.forEach((pt, idx) => idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
-        ctx.closePath();
-        ctx.strokeStyle = `rgba(255, 232, 188, ${(clamp(1 - t / 6.5, 0, 1) * 0.85).toFixed(2)})`;
-        ctx.lineWidth = 4;
-        ctx.stroke();
-      }
+  // 1. Expanding ground shockwave ring across terrain
+  const shockR = 38 + t * 155;
+  if (t < 6.5) {
+    const sPts = [];
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const rx = c.x + Math.cos(a) * shockR, rz = c.z + Math.sin(a) * shockR;
+      const rp = cameraPoint({ x: rx, y: terrainHeight(rx, rz) + 6, z: rz }, camera);
+      if (rp.depth > nearPlane) sPts.push(project(rp));
     }
-
-    // 2. Towering glowing mushroom stem (layered rising puffs)
-    const stemSteps = 9;
-    for (let i = 0; i <= stemSteps; i++) {
-      const f = i / stemSteps;
-      const py = c.y + f * stemH;
-      const sp = cameraPoint({ x: c.x, y: py, z: c.z }, camera);
-      if (sp.depth <= nearPlane) continue;
-      const sc = project(sp);
-      const radW = (34 + (1 - f) * 28 + Math.sin(f * Math.PI) * 14) * focal / sp.depth;
-      const radH = Math.max(8, radW * 0.72);
-      const hot = clamp(1 - t / 7.5, 0, 1);
-      const g = ctx.createRadialGradient(sc.x, sc.y, radW * 0.1, sc.x, sc.y, radW);
-      g.addColorStop(0, hot > 0.25 ? `rgba(255, 210, 110, ${(0.88 * fade).toFixed(2)})` : `rgba(115, 102, 92, ${(0.82 * fade).toFixed(2)})`);
-      g.addColorStop(0.55, hot > 0.25 ? `rgba(210, 92, 36, ${(0.78 * fade).toFixed(2)})` : `rgba(74, 68, 64, ${(0.76 * fade).toFixed(2)})`);
-      g.addColorStop(1, 'rgba(40, 36, 34, 0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.ellipse(sc.x, sc.y, radW, radH, 0, 0, Math.PI * 2); ctx.fill();
+    if (sPts.length >= 6) {
+      ctx.beginPath();
+      sPts.forEach((pt, idx) => idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+      ctx.closePath();
+      ctx.strokeStyle = `rgba(255, 232, 188, ${(clamp(1 - t / 6.5, 0, 1) * 0.80).toFixed(2)})`;
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
     }
-
-    // 3. Wilson condensation collar ring midway up the stem
-    const colPt = cameraPoint({ x: c.x, y: c.y + stemH * 0.68, z: c.z }, camera);
-    if (colPt.depth > nearPlane) {
-      const cs = project(colPt);
-      const cw = capR * 0.85 * focal / colPt.depth;
-      const ch = Math.max(4, cw * 0.24);
-      ctx.fillStyle = `rgba(235, 238, 242, ${(0.52 * fade).toFixed(2)})`;
-      ctx.beginPath(); ctx.ellipse(cs.x, cs.y, cw, ch, 0, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // 4. Giant billowy mushroom cap dome!
-    const capPt = cameraPoint({ x: c.x, y: c.y + stemH, z: c.z }, camera);
-    if (capPt.depth > nearPlane) {
-      const cs = project(capPt);
-      const rw = capR * focal / capPt.depth;
-      const rh = rw * 0.56;
-      const hot = clamp(1 - t / 8.5, 0, 1);
-      // Outer billowing mushroom cap
-      const gCap = ctx.createRadialGradient(cs.x, cs.y - rh * 0.15, rw * 0.08, cs.x, cs.y, rw);
-      gCap.addColorStop(0, hot > 0.2 ? '#fff6d1' : '#dcd6ce');
-      gCap.addColorStop(0.35, hot > 0.2 ? '#ff9d3b' : '#a89f96');
-      gCap.addColorStop(0.72, hot > 0.2 ? '#a83e1e' : '#5e5854');
-      gCap.addColorStop(1, 'rgba(42, 38, 36, 0)');
-      ctx.fillStyle = gCap;
-      ctx.beginPath(); ctx.ellipse(cs.x, cs.y, rw, rh, 0, 0, Math.PI * 2); ctx.fill();
-      // Rounded dome top lobes
-      ctx.beginPath(); ctx.ellipse(cs.x, cs.y - rh * 0.32, rw * 0.72, rh * 0.65, 0, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
   }
-  // Blinding nuclear flash screen overlay
+
+  // Helper to draw a sculpted 3D cauliflower puff with directional top-left warm sunlight & deep crevice shadow
+  const drawPuff = (wx, wy, wz, radius, kind) => {
+    const sp = cameraPoint({ x: wx, y: wy, z: wz }, camera);
+    if (sp.depth <= nearPlane) return null;
+    const sc = project(sp);
+    const r = radius * focal / sp.depth;
+    if (r < 1.2) return null;
+    return { x: sc.x, y: sc.y, r, depth: sp.depth, kind };
+  };
+
+  // Collect all 3D puffs and sort back-to-front so cauliflower lobes overlap cleanly!
+  const puffs = [];
+  const baseR = 42 + ease * 118;
+
+  // 2. Fiery boiling base surge / skirt along the ground (yellow-white -> bright orange -> charred amber)
+  for (let i = 0; i < 14; i++) {
+    const ang = (i / 14) * Math.PI * 2 + 0.3;
+    const dist = baseR * (0.42 + 0.48 * ((i * 37) % 10) / 10);
+    const bh = 16 + 38 * ((i * 53) % 10) / 10;
+    const pr = 36 + ease * 42 * (0.75 + 0.4 * ((i * 19) % 7) / 7);
+    const p = drawPuff(c.x + Math.cos(ang) * dist, c.y + bh, c.z + Math.sin(ang) * dist, pr, i % 3 === 0 ? 'fireHot' : 'fireSkirt');
+    if (p) puffs.push(p);
+  }
+  const coreBase = drawPuff(c.x, c.y + 34, c.z, 48 + ease * 46, 'fireHot');
+  if (coreBase) puffs.push(coreBase);
+
+  // 3. Narrow churning cauliflower smoke stem + blazing incandescent lower core
+  const stemSteps = 14;
+  for (let i = 0; i <= stemSteps; i++) {
+    const f = i / stemSteps;
+    const py = c.y + 22 + f * (stemH - 22);
+    const swirl = f * 5.2 + t * 0.25;
+    const offR = (10 + 14 * Math.sin(f * Math.PI)) * (0.4 + 0.6 * ease);
+    const rad = (24 + (1 - f) * 14 + Math.sin(f * Math.PI) * 12) * (0.55 + 0.55 * ease);
+    const isHotCore = f < 0.44;
+    const pOuter = drawPuff(c.x + Math.cos(swirl) * offR, py, c.z + Math.sin(swirl) * offR, rad * 1.12, isHotCore ? 'stemHot' : 'stemSmoke');
+    if (pOuter) puffs.push(pOuter);
+    if (isHotCore) {
+      const pCore = drawPuff(c.x, py, c.z, rad * 0.78, 'fireHot');
+      if (pCore) puffs.push(pCore);
+    }
+  }
+
+  // 4. Fiery orange under-cap glow where hot stem feeds into the concave underside
+  const underCap = drawPuff(c.x, c.y + stemH - capR * 0.18, c.z, capR * 0.68, 'underGlow');
+  if (underCap) puffs.push(underCap);
+
+  // 5. Massive multi-lobed cauliflower mushroom cap (28 sculpted 3D lobes: cream-tan sunlit tops, dusty brown midtones, deep umber crevices)
+  for (let ring = 0; ring < 3; ring++) {
+    const count = ring === 0 ? 12 : ring === 1 ? 10 : 6;
+    const ringR = ring === 0 ? capR * 0.74 : ring === 1 ? capR * 0.46 : capR * 0.18;
+    const ringY = ring === 0 ? -capR * 0.06 : ring === 1 ? capR * 0.22 : capR * 0.44;
+    const lobeR = ring === 0 ? capR * 0.40 : ring === 1 ? capR * 0.44 : capR * 0.42;
+    for (let j = 0; j < count; j++) {
+      const a = (j / count) * Math.PI * 2 + ring * 0.55 + t * 0.03;
+      const jitter = 0.88 + 0.24 * Math.sin(j * 3.7 + ring * 2.1);
+      const lx = c.x + Math.cos(a) * ringR * jitter;
+      const lz = c.z + Math.sin(a) * ringR * jitter;
+      const ly = c.y + stemH + ringY + Math.cos(j * 2.3 + ring) * capR * 0.07;
+      const p = drawPuff(lx, ly, lz, lobeR * (0.86 + 0.22 * Math.sin(j * 1.9 + ring)), ring === 0 ? 'capLower' : 'capTop');
+      if (p) puffs.push(p);
+    }
+  }
+
+  puffs.sort((a, b) => b.depth - a.depth);
+  for (const p of puffs) {
+    const g = ctx.createRadialGradient(p.x - p.r * 0.24, p.y - p.r * 0.26, p.r * 0.06, p.x, p.y, p.r);
+    if (p.kind === 'fireHot') {
+      g.addColorStop(0, `rgba(255, 252, 224, ${(0.96 * hot).toFixed(2)})`);
+      g.addColorStop(0.38, `rgba(255, 204, 68, ${(0.90 * hot).toFixed(2)})`);
+      g.addColorStop(0.74, `rgba(232, 98, 22, ${(0.74 * hot).toFixed(2)})`);
+      g.addColorStop(1, 'rgba(90, 34, 14, 0)');
+    } else if (p.kind === 'fireSkirt') {
+      g.addColorStop(0, `rgba(255, 192, 66, ${(0.90 * hot).toFixed(2)})`);
+      g.addColorStop(0.45, `rgba(210, 84, 24, ${(0.86 * hot).toFixed(2)})`);
+      g.addColorStop(0.78, 'rgba(104, 52, 28, 0.72)');
+      g.addColorStop(1, 'rgba(54, 30, 18, 0)');
+    } else if (p.kind === 'underGlow') {
+      g.addColorStop(0, `rgba(245, 128, 42, ${(0.82 * hot).toFixed(2)})`);
+      g.addColorStop(0.55, 'rgba(148, 72, 34, 0.65)');
+      g.addColorStop(1, 'rgba(64, 38, 24, 0)');
+    } else if (p.kind === 'stemHot') {
+      g.addColorStop(0, `rgba(248, 178, 96, ${(0.85 * hot + 0.12).toFixed(2)})`);
+      g.addColorStop(0.48, 'rgba(162, 106, 68, 0.84)');
+      g.addColorStop(0.82, 'rgba(92, 58, 38, 0.70)');
+      g.addColorStop(1, 'rgba(56, 36, 24, 0)');
+    } else if (p.kind === 'stemSmoke') {
+      g.addColorStop(0, 'rgba(216, 184, 152, 0.90)');
+      g.addColorStop(0.46, 'rgba(146, 104, 74, 0.86)');
+      g.addColorStop(0.80, 'rgba(78, 50, 34, 0.72)');
+      g.addColorStop(1, 'rgba(48, 30, 20, 0)');
+    } else if (p.kind === 'capLower') {
+      g.addColorStop(0, 'rgba(222, 186, 150, 0.92)');
+      g.addColorStop(0.45, 'rgba(154, 106, 72, 0.90)');
+      g.addColorStop(0.78, 'rgba(84, 52, 34, 0.80)');
+      g.addColorStop(1, 'rgba(50, 30, 20, 0)');
+    } else {
+      // Sunlit cauliflower dome top (cream-tan highlights -> warm brown -> deep umber crevices)
+      g.addColorStop(0, 'rgba(240, 214, 186, 0.95)');
+      g.addColorStop(0.42, 'rgba(182, 138, 102, 0.92)');
+      g.addColorStop(0.76, 'rgba(104, 68, 46, 0.82)');
+      g.addColorStop(1, 'rgba(58, 36, 24, 0)');
+    }
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawNukeFlash() {
   if (nukeFlash > 0.01) {
     ctx.fillStyle = `rgba(255, 248, 224, ${(nukeFlash * 0.85).toFixed(3)})`;
     ctx.fillRect(0, 0, width, height);
@@ -2854,14 +2989,19 @@ function fireMissile() {
   player.missileSide *= -1;
   const forward = heading(player.yaw, player.pitch);
   const right = { x: Math.cos(player.yaw), y: 0, z: -Math.sin(player.yaw) };
-  const origin = offset(offset(player, forward, 16), right, side * 14);
-  origin.y -= 3;
+  const skin = importedSkins.get(airframes[selectedJet]);
+  const rail = skin?.rails?.[player.missiles];
+  const origin = rail ? aircraftPose(player)(rail) : offset(offset(player, forward, 16), right, side * 14);
+  if (!rail) origin.y -= 3;
   const target = (lockedTarget && lockProgress >= 1) ? lockedTarget : null;
   if (target) lockProgress = 0;
   const launchDist = target ? range(origin, { x: target.ref.x, y: target.ref.y, z: target.ref.z }) : Infinity;
   const tooClose = Boolean(target && launchDist < 520);
   missiles.push({
     ...origin,
+    // The F-15 anchor is the visible missile tip, not its center.
+    railLength: rail ? skin.railLengths[player.missiles] : 0,
+    railRadius: rail ? skin.railRadius : 0,
     yaw: player.yaw,
     pitch: player.pitch,
     speed: Math.max(player.speed + 120, 420),
@@ -3607,9 +3747,10 @@ function chaseCamera() {
     const dist = (62 + Math.min(34, ejection.time * 8)) * camZoom;
     const position = {
       x: ejection.x - Math.sin(camYaw) * dist,
-      y: Math.max(terrainHeight(ejection.x, ejection.z) + 12, ejection.y + 16 * camZoom),
+      y: ejection.y + 16 * camZoom,
       z: ejection.z - Math.cos(camYaw) * dist,
     };
+    position.y = Math.max(terrainHeight(position.x, position.z) + 12, terrainHeight(ejection.x, ejection.z) + 12, position.y);
     const lookYaw = Math.atan2(ejection.x - position.x, ejection.z - position.z);
     const lookPitch = Math.atan2(ejection.y + 6 - position.y, Math.max(12, Math.hypot(ejection.x - position.x, ejection.z - position.z)));
     return { ...position, yaw: lookYaw, pitch: lookPitch };
@@ -3635,8 +3776,10 @@ function chaseCamera() {
     }
     missileCam = false;
   }
-  const yaw = player.yaw + (lookTarget?.x ?? 0) * Math.PI;
-  const pitch = wrapAngle(player.pitch + (lookTarget?.y ?? 0) * 0.9);
+  const baseYaw = player.camYaw ?? player.yaw;
+  const basePitch = player.camPitch ?? player.pitch;
+  const yaw = wrapAngle(baseYaw + (lookTarget?.x ?? 0) * Math.PI);
+  const pitch = wrapAngle(basePitch + (lookTarget?.y ?? 0) * 0.9);
   const position = offset(player, heading(yaw, pitch), -94 * camZoom);
   Object.assign(position, offset(position, heading(yaw + Math.PI, Math.PI / 2 - pitch), 20 * (0.45 + 0.55 * camZoom)));
   // Subtle supersonic shockwave camera shake right at the Mach 1 boom
@@ -3645,8 +3788,22 @@ function chaseCamera() {
     position.x += Math.sin(elapsed * 95) * shake;
     position.y += Math.cos(elapsed * 112) * shake;
   }
+  // Prevent camera from clipping through terrain (slides/stops on the ground like War Thunder).
+  const groundFloor = Math.max(
+    terrainHeight(position.x, position.z),
+    terrainHeight(position.x + 6, position.z),
+    terrainHeight(position.x - 6, position.z),
+    terrainHeight(position.x, position.z + 6),
+    terrainHeight(position.x, position.z - 6),
+  ) + 4.5;
+  let camPitch = pitch - 0.015;
+  if (position.y < groundFloor) {
+    position.y = groundFloor;
+    const horizDist = Math.max(20, Math.hypot(player.x - position.x, player.z - position.z));
+    camPitch = Math.min(camPitch, Math.atan2(player.y + 22 - position.y, horizDist));
+  }
   // Look farther along the flight path so the jet sits below the aiming point.
-  return { ...position, yaw, pitch: pitch - 0.015 };
+  return { ...position, yaw, pitch: camPitch };
 }
 
 function cameraPoint(point, camera) {
@@ -3959,14 +4116,14 @@ function makeAirframe(name, detail, colors, profile) {
 
   // WWII Propeller Nose Spinner Cone (sleekly tailored to nose width; Fw 190 gets iconic black & white spiral swirl!)
   if (profile.prop && !profile.twinBoom) {
-    const spR = Math.min(3.4, Math.max(1.85, noseR * 0.88));
+    const spR = Math.min(3.8, Math.max(2.0, noseR * 0.96));
     const spLen = profile.propShape === 'barrelProp' || profile.propShape === 'corsair' ? 4.2 : 6.2;
     if (profile.spiralSpinner) {
       const rings = 6, sides = 16;
       const start = model.mesh.length;
       for (let r = 0; r <= rings; r++) {
         const t = r / rings;
-        const z = nose + spLen * (1 - t) - 0.6 * t;
+        const z = nose + spLen * (1 - t) - 2.2 * t;
         const rad = 0.22 + (spR - 0.22) * Math.pow(t, 0.72);
         for (let i = 0; i < sides; i++) {
           const ang = (i + 0.5) * Math.PI * 2 / sides;
@@ -3987,7 +4144,7 @@ function makeAirframe(name, detail, colors, profile) {
       addBody(model, smoothSections([
         [0, noseY, nose + spLen, 0.22, 0.22],
         [0, noseY, nose + spLen * 0.52, spR * 0.68, spR * 0.68],
-        [0, noseY, nose - 0.6, spR, spR],
+        [0, noseY, nose - 2.2, spR, spR],
       ]), [7, 7, 1, 1, 2, 2, 2, 7], null, 'trim', 16);
     }
     if (profile.hubCannon) {
@@ -4049,33 +4206,37 @@ function makeAirframe(name, detail, colors, profile) {
       [0, 6.1, 38.2, 0.75, 0.55],
     ], [2, 2, 2, 2, 2, 2, 2, 2], null, 'detail', 6);
   }
-  // Messerschmitt Me 163B Komet: tiny black nose generator spinner + 2-blade mini prop,
-  // curved forward landing skid, deep rear ventral keel, dorsal radio mast, and wing pitot boom.
+  // Messerschmitt Me 163B Komet: tiny white-tipped nose generator prop, plump teardrop fuselage,
+  // compact forward landing skid, pale RLM 76 rear ventral keel with small tailwheel, dorsal mast & wing pitot.
   if (profile.me163Details) {
-    // Tiny black nose generator spinner & 2-blade mini prop
+    // Tiny black nose generator spinner & white-tipped 2-blade mini RAT propeller
     addBody(model, [
-      [0, 3.8, nose + 3.4, 0.25, 0.25],
-      [0, 3.8, nose + 0.1, 1.15, 1.15],
+      [0, 3.8, nose + 2.8, 0.22, 0.22],
+      [0, 3.8, nose + 0.1, 1.05, 1.05],
     ], [4, 4, 4, 4, 4, 4, 4, 4], null, 'detail', 8);
-    addBox(model, 0, 3.8, nose + 2.1, 0.3, 4.4, 0.35, 6, null, 'detail');
-    // Prominent curved forward ventral landing skid fairing (pale RLM 76 underside)
+    addBox(model, 0, 3.8, nose + 1.8, 0.26, 3.8, 0.30, 5, null, 'detail');
+    // Compact curved forward ventral landing skid fairing (pale RLM 76 underside)
     addBody(model, smoothSections([
-      [0, -1.6, 20, 1.2, 0.8],
-      [0, -4.6, 14, 2.2, 1.9],
-      [0, -4.8, 3, 2.1, 1.8],
-      [0, -2.0, -4, 1.4, 0.9],
+      [0, -1.8, 19.5, 1.1, 0.7],
+      [0, -4.4, 14.5, 2.0, 1.7],
+      [0, -4.5, 4.5, 1.9, 1.6],
+      [0, -2.0, -3.5, 1.2, 0.8],
     ]), [2, 2, 2, 2, 2, 2, 2, 2], null, 'skin', 8);
-    // Deep flat-sided light-blue rear ventral keel running back to the tailwheel
-    addBox(model, 0, -1.1, -18.5, 1.5, 3.2, 12.2, 2, null, 'skin');
-    // Angled dorsal radio mast right behind the cockpit
+    // Flat-sided pale RLM 76 rear ventral keel + small black tailwheel at the aft tip
+    addBox(model, 0, -0.8, -18.0, 1.3, 2.8, 12.6, 2, null, 'skin');
     addBody(model, [
-      [0, 12.0, 4.0, 0.32, 0.45],
-      [0, 17.5, 2.2, 0.16, 0.24],
+      [-0.55, -2.6, -24.2, 0.32, 1.35],
+      [ 0.55, -2.6, -24.2, 0.32, 1.35],
+    ], [4, 4, 4, 4, 4, 4, 4, 4], null, 'detail', 8);
+    // Angled dorsal radio mast right behind the flush canopy
+    addBody(model, [
+      [0, 11.4, 4.2, 0.26, 0.38],
+      [0, 16.2, 2.6, 0.13, 0.20],
     ], [4, 4, 4, 4, 4, 4, 4, 4], null, 'detail', 6);
     // Left-wing leading-edge pitot boom
     addBody(model, [
-      [-18, 3.6, 8.0, 0.22, 0.22],
-      [-18, 3.6, 21.5, 0.14, 0.14],
+      [-18, 3.8, 7.2, 0.20, 0.20],
+      [-18, 3.8, 19.5, 0.13, 0.13],
     ], [6, 6, 6, 6, 6, 6, 6, 6], null, 'detail', 6);
   }
   // A-10 Warthog: twin high-mounted rear TF34 turbofan pods + flush-mounted 30mm GAU-8 Avenger rotary cannon
@@ -5193,6 +5354,11 @@ const hunterSections = [
   [0, 4.2, 20, 6.6, 5.6], [0, 4.2, 2, 6.9, 5.8], [0, 4.0, -16, 6.1, 5.2],
   [0, 3.7, -31, 4.5, 4.1], [0, 3.5, -43, 3.05, 3.05],
 ];
+const sabreSections = [
+  [0, 2.9, 49, 4.6, 3.6], [0, 3.4, 44, 5.6, 4.8], [0, 4.0, 34, 6.6, 5.8],
+  [0, 4.3, 20, 7.1, 6.2], [0, 4.3, 2, 7.2, 6.2], [0, 4.1, -15, 6.2, 5.4],
+  [0, 3.9, -29, 4.8, 4.4], [0, 3.7, -40, 3.3, 3.3],
+];
 const rafaleSections = [
   [0, 3.5, 59, 0.22, 0.22], [0, 3.6, 53, 1.8, 1.7], [0, 3.9, 44, 3.8, 3.4], [0, 4.2, 30, 5.9, 4.9],
   [0, 4.3, 14, 7.6, 5.6], [0, 4.2, -6, 8.6, 5.8], [0, 4.0, -26, 8.4, 5.5],
@@ -5204,8 +5370,8 @@ const mig31Sections = [
   [0, 4.3, -40, 11.1, 5.7], [0, 4.0, -50, 10.6, 5.2],
 ];
 const me163Sections = [
-  [0, 3.8, 33, 0.75, 0.8], [0, 4.0, 30, 3.3, 3.5], [0, 4.3, 23, 6.2, 6.8], [0, 4.8, 12, 8.2, 8.9],
-  [0, 4.8, -1, 8.0, 8.6], [0, 4.4, -14, 6.2, 6.9], [0, 4.0, -24, 4.2, 4.8], [0, 3.8, -30.5, 3.0, 3.4],
+  [0, 3.8, 31, 0.95, 1.0], [0, 4.0, 27.5, 3.8, 4.0], [0, 4.3, 20, 6.9, 7.4], [0, 4.6, 10, 8.5, 9.0],
+  [0, 4.6, -2, 8.2, 8.7], [0, 4.3, -13, 6.4, 7.0], [0, 3.9, -22, 4.5, 5.1], [0, 3.7, -28.5, 3.1, 3.5],
 ];
 
 const airframes = {
@@ -5463,11 +5629,12 @@ const airframes = {
     vTail: { twin: false, x: 0, baseY: 4.0, topY: 22.5, leadZ: -25, tipLeadZ: -34, tipTrailZ: -41, trailZ: -41 },
   }),
   // Tier 2 · Early Gun-Only Jets (accurate silhouettes, open nose intakes, pod engines, solid T-tails!)
-  f86: makeAirframe('F-86F Sabre', 'Open oval nose intake · 35° swept low wings · No afterburner', ['#b8bfc4', '#dde3e8', '#7c858c', '#344d59'], {
-    body: [49, -39, 8.6], intake: 38, engines: [0], openNoseIntake: true, canopyZ: 21,
-    wing: { rootX: 5.0, rootY: 2.0, rootLeadZ: 13, rootTrailZ: -10, tipX: 46, tipY: 2.8, tipLeadZ: -12, tipTrailZ: -23 },
-    hTail: [0, 22, 4.2, 4.8, -28, -37, -42, -39],
-    vTail: { twin: false, x: 0, baseY: 4.4, topY: 26, leadZ: -16, tipLeadZ: -33, tipTrailZ: -41, trailZ: -40 },
+  f86: makeAirframe('F-86F Sabre', 'Open oval nose intake · 35° swept low wings · No afterburner', ['#c0c7cc', '#e4eaee', '#7d878f', '#344d59'], {
+    body: [49, -40, 7.2], intake: 38, engines: [0], openNoseIntake: true,
+    plainExhaust: { y: 3.7, r: 2.95 }, sections: sabreSections, canopyZ: 17, canopyY: 0.25, canopyScale: 0.90,
+    wing: { rootX: 5.4, rootY: 1.8, rootLeadZ: 14, rootTrailZ: -9, tipX: 46, tipY: 4.0, tipLeadZ: -11, tipTrailZ: -22 },
+    hTail: [0, 21.5, 4.8, 6.2, -28, -37, -43, -40],
+    vTail: { twin: false, x: 0, baseY: 4.6, topY: 27.5, leadZ: -14, tipLeadZ: -33, tipTrailZ: -41.5, trailZ: -40 },
   }),
   f9f5: makeAirframe('F9F-5 Panther', 'Smooth cigar nose · Wing-root intakes · Cruciform tail · Small tailpipe', ['#24364e', '#3a5373', '#162333', '#334d5c'], {
     body: [50, -39, 8.2], intake: 14, engines: [0], intakeStyle: 'wingRootJet', tipTanks: true, roundedFin: true,
@@ -5488,11 +5655,12 @@ const airframes = {
     hTail: [0, 19, 20.0, 20.0, -31, -38, -42, -39],
     vTail: { twin: false, x: 0, baseY: 4.4, topY: 27, leadZ: -15, tipLeadZ: -32, tipTrailZ: -41, trailZ: -39 },
   }),
-  f86jp: makeAirframe('F-86F-40 Sabre', 'JASDF Sabre · Extended 35° swept wings · No afterburner', ['#b0b7bc', '#d4dbe0', '#747d85', '#344d59'], {
-    body: [49, -39, 8.6], intake: 38, engines: [0], openNoseIntake: true, canopyZ: 21,
-    wing: { rootX: 5.0, rootY: 2.0, rootLeadZ: 13, rootTrailZ: -10, tipX: 48, tipY: 2.8, tipLeadZ: -12, tipTrailZ: -23 },
-    hTail: [0, 22, 4.2, 4.8, -28, -37, -42, -39],
-    vTail: { twin: false, x: 0, baseY: 4.4, topY: 26, leadZ: -16, tipLeadZ: -33, tipTrailZ: -41, trailZ: -40 },
+  f86jp: makeAirframe('F-86F-40 Sabre', 'JASDF Sabre · Extended 35° swept wings · No afterburner', ['#b4bcc2', '#dae0e6', '#727c85', '#344d59'], {
+    body: [49, -40, 7.2], intake: 38, engines: [0], openNoseIntake: true,
+    plainExhaust: { y: 3.7, r: 2.95 }, sections: sabreSections, canopyZ: 17, canopyY: 0.25, canopyScale: 0.90,
+    wing: { rootX: 5.4, rootY: 1.8, rootLeadZ: 14, rootTrailZ: -9, tipX: 49, tipY: 4.2, tipLeadZ: -12, tipTrailZ: -23 },
+    hTail: [0, 21.5, 4.8, 6.2, -28, -37, -43, -40],
+    vTail: { twin: false, x: 0, baseY: 4.6, topY: 27.5, leadZ: -14, tipLeadZ: -33, tipTrailZ: -41.5, trailZ: -40 },
   }),
   j29: makeAirframe('Saab 29B Tunnan', 'Flying Barrel fuselage · Open nose · High swept tail', ['#98a09c', '#c2cac6', '#646d69', '#344c57'], {
     body: [44, -36, 10.6], intake: 34, engines: [0], openNoseIntake: true, barrel: true, canopyZ: 22,
@@ -5506,12 +5674,12 @@ const airframes = {
     hTail: [0, 20, 6.2, 6.2, -31, -36, -41, -39],
     vTail: { twin: false, x: 0, baseY: 4.2, topY: 24, leadZ: -21, tipLeadZ: -33, tipTrailZ: -41, trailZ: -40 },
   }),
-  me163: makeAirframe('Me 163B Komet', 'WWII rocket interceptor · Tailless swept wing · Walter HWK rocket · 2× 30mm MK 108', ['#444e3b', '#5d6b52', '#b2c1c9', '#2b3f4a'], {
-    body: [33, -30.5, 8.2], intake: 0, engines: [0], roundedFin: true, flushCanopy: true, me163Details: true,
-    plainExhaust: { y: 3.8, r: 2.45 }, sections: me163Sections, canopyZ: 13.5, canopyY: 1.0, canopyScale: 0.84,
-    spine: [4, -18, 12.2, 4.6],
-    wing: { rootX: 6.6, rootY: 3.8, rootLeadZ: 14, rootTrailZ: -11, tipX: 46, tipY: 4.0, tipLeadZ: -6, tipTrailZ: -19 },
-    vTail: { twin: false, x: 0, baseY: 5.8, topY: 28.5, leadZ: -12, tipLeadZ: -20, tipTrailZ: -30.5, trailZ: -30.5 },
+  me163: makeAirframe('Me 163B Komet', 'WWII rocket interceptor · Tailless swept wing · Walter HWK rocket · 2× 30mm MK 108', ['#47523c', '#5e6b4f', '#b4c4cc', '#273a44'], {
+    body: [31, -28.5, 8.5], intake: 0, engines: [0], roundedFin: true, flushCanopy: true, me163Details: true,
+    plainExhaust: { y: 3.7, r: 2.35 }, sections: me163Sections, canopyZ: 12.5, canopyY: 0.7, canopyScale: 0.82,
+    spine: [3, -16, 11.4, 4.8],
+    wing: { rootX: 6.8, rootY: 3.8, rootLeadZ: 14, rootTrailZ: -11, tipX: 46, tipY: 4.1, tipLeadZ: -6, tipTrailZ: -19 },
+    vTail: { twin: false, x: 0, baseY: 5.5, topY: 27.5, leadZ: -11, tipLeadZ: -17.5, tipTrailZ: -28.5, trailZ: -28.5 },
   }),
   // Germany Tier 3–4 jets (F-104G T-tail embedded at x=0 directly into vertical fin!)
   f104: makeAirframe('F-104G Starfighter', 'Needle pencil fuselage · Stubby anhedral wings · Solid T-tail', ['#7c8480', '#aab2ad', '#525a57', '#334c59'], {
@@ -5622,7 +5790,7 @@ const airframes = {
     wing: { rootX: 10.5, rootY: 2.6, rootLeadZ: 12, rootTrailZ: -34, tipX: 47, tipY: 2.5, tipLeadZ: -22, tipTrailZ: -35 },
     vTail: { twin: false, x: 0, baseY: 6.2, topY: 32, leadZ: -15, tipLeadZ: -33, tipTrailZ: -42, trailZ: -42 },
   }),
-  f35b: makeAirframe('F-35B Lightning', 'Royal Navy Have Glass stealth · Wide DSI side intakes · Dorsal STOVL lift-fan hump', ['#5e6972', '#828e98', '#3e464e', '#584e38'], {
+  f35b: makeAirframe('F-35B Lightning', 'Royal Navy STOVL stealth · VTOL [H] · Wide DSI side intakes · Dorsal lift-fan hump', ['#5e6972', '#828e98', '#3e464e', '#584e38'], {
     body: [54, -41, 10.6], intake: 19, engines: [0], intakeStyle: 'sideBox', intakeX: 9.1, intakeScale: 0.79, flatBody: true, canopyZ: 31, noAntiGlare: true,
     spine: [16, -35, 11.4, 5.4],
     lerx: [24, 16, 12],
@@ -5678,7 +5846,7 @@ const airframeDimensions = {
   yak3: [8.49, 9.20, 3.0], yak9: [8.66, 9.74, 3.0], p40: [9.66, 11.38, 3.36],
   a6m5: [9.12, 11, 3.05], j22: [7.80, 10, 3.0], bf109: [8.95, 9.92, 3.0],
   fw190: [10.19, 10.51, 3.5], d520: [8.6, 10.2, 3.0], spitfire: [9.46, 11.23, 3.27],
-  me262: [10.60, 12.60], me163: [8.20, 11.40], f86: [11.4, 11.31], f86jp: [11.4, 11.92],
+  me262: [10.60, 12.60], me163: [13.20, 13.20], f86: [11.4, 11.31], f86jp: [11.4, 11.92],
   f9f5: [11.84, 11.58], mig15: [10.11, 10.08], j5: [11.36, 9.63], j29: [10.23, 11],
   ouragan: [10.74, 13.16], hunter: [13.98, 10.26], lightning: [16.84, 10.62],
   f104: [16.66, 6.68], f4: [19.2, 11.71], f4ej: [19.2, 11.71], f4f: [19.2, 11.71],
@@ -5906,7 +6074,7 @@ const gearSpecs = {
       return tinted;
     }
     if (preset === 'checkered') return { noseChecker: [c, '#f4f6f8'], bodyBand: [c, '#1c1f24'], tailBand: c, wingStripe: c };
-    if (preset === 'shark') return { sharkMouth: true, noseBand: [c, '#f4f6f8'], sideStripe: c, tailBand: c, wingStripe: c };
+    if (preset === 'shark') return { sharkMouth: true };
     if (preset === 'lightning') return { noseBand: [c, '#f2f4f7'], sideStripe: c, lightningBolt: true, tailBand: c, wingStripe: c };
     if (preset === 'invasion') return { invasionStripes: true, invasionColor: customCol ? c : null, tailBand: c, wingStripe: c };
     if (preset === 'ace') return { noseBand: [c, darkC], sideStripe: c, lightningBolt: true, tailBand: c, wingStripe: c };
@@ -6111,64 +6279,60 @@ const gearSpecs = {
         addRingBand(nose - 9.8, nose - 13.5, st.noseBand[1], st.noseBand[1], false);
       }
     }
-    // 3. Conformal Flying Tigers / Phantom Shark Mouth nose art (curves flush along the rounded nose!)
+    // 3. Unified F9F-5 / F/A-18 Side-Cheek Shark Mouth (crimson outer lips, jet-black mouth, upper & lower white teeth, slanted red/white eye!)
     if (st.sharkMouth) {
-      const zFront = nose - 2.2, zBack = nose - 17.5;
+      const zFront = nose - 2.4, zBack = nose - 18.2;
       const surfPt = (z, ang, pad = 1.032) => {
         const r = sampleBody(z);
         return [Math.cos(ang) * r[3] * pad, r[1] + Math.sin(ang) * r[4] * pad, z];
       };
-      const zSlices = 5;
-      const aBands = 3;
       for (const side of [-1, 1]) {
-        const angOf = (frac) => {
-          // Sweep from just below mid-cheek (-0.12 rad) down around the lower jaw (-1.08 rad)
-          const raw = -0.10 - frac * 0.92;
-          return side > 0 ? raw : Math.PI - raw;
-        };
-        // Conformal red mouth panels wrapping tightly around the rounded fuselage nose
-        for (let zi = 0; zi < zSlices; zi++) {
-          const z0 = zFront + (zBack - zFront) * (zi / zSlices);
-          const z1 = zFront + (zBack - zFront) * ((zi + 1) / zSlices);
-          // Taper mouth narrower toward the rear corner of the smile
-          const fMax0 = 1 - (zi / zSlices) * 0.42;
-          const fMax1 = 1 - ((zi + 1) / zSlices) * 0.42;
-          for (let ai = 0; ai < aBands; ai++) {
-            const a00 = angOf((ai / aBands) * fMax0), a01 = angOf(((ai + 1) / aBands) * fMax0);
-            const a10 = angOf((ai / aBands) * fMax1), a11 = angOf(((ai + 1) / aBands) * fMax1);
+        const toAng = raw => (side > 0 ? raw : Math.PI - raw);
+        const zSegs = 7;
+        for (let zi = 0; zi < zSegs; zi++) {
+          const u0 = zi / zSegs, u1 = (zi + 1) / zSegs;
+          const z0 = zFront + (zBack - zFront) * u0, z1 = zFront + (zBack - zFront) * u1;
+          const arch0 = Math.sin(u0 * Math.PI), arch1 = Math.sin(u1 * Math.PI);
+          // Arched upper & lower lip angles on each cheek (identical silhouette to the F9F-5 side decal!)
+          const top0 = -0.18 + arch0 * 0.28, top1 = -0.18 + arch1 * 0.28;
+          const bot0 = -0.34 - arch0 * 0.42, bot1 = -0.34 - arch1 * 0.42;
+          const lip = 0.085;
+          // Crimson outer upper & lower lips + jet-black open mouth interior
+          pushStickerQuad([
+            surfPt(z0, toAng(top0 + lip), 1.030), surfPt(z1, toAng(top1 + lip), 1.030),
+            surfPt(z1, toAng(bot1 - lip), 1.030), surfPt(z0, toAng(bot0 - lip), 1.030),
+          ], '#c81e1c');
+          pushStickerQuad([
+            surfPt(z0, toAng(top0), 1.035), surfPt(z1, toAng(top1), 1.035),
+            surfPt(z1, toAng(bot1), 1.035), surfPt(z0, toAng(bot0), 1.035),
+          ], '#111518');
+          // Sharp white upper tooth + lower interlocking tooth
+          const zm = (z0 + z1) * 0.5;
+          const topM = (top0 + top1) * 0.5, botM = (bot0 + bot1) * 0.5;
+          const midA = topM + (botM - topM) * 0.50;
+          pushStickerQuad([
+            surfPt(z0, toAng(top0), 1.042), surfPt(z1, toAng(top1), 1.042),
+            surfPt(zm, toAng(midA), 1.042), surfPt(z0, toAng(top0 + (bot0 - top0) * 0.10), 1.042),
+          ], '#fafaf6');
+          if (zi >= 1 && zi <= zSegs - 2) {
+            const lowTip = botM + (topM - botM) * 0.42;
             pushStickerQuad([
-              surfPt(z0, a00, 1.032), surfPt(z1, a10, 1.032),
-              surfPt(z1, a11, 1.032), surfPt(z0, a01, 1.032),
-            ], '#c92626');
+              surfPt(z0, toAng(bot0), 1.042), surfPt(z1, toAng(bot1), 1.042),
+              surfPt(zm, toAng(lowTip), 1.042), surfPt(z0, toAng(bot0 + (top0 - bot0) * 0.10), 1.042),
+            ], '#fafaf6');
           }
         }
-        // Conformal white shark teeth hugging the upper & lower lip of the curved mouth
-        for (let t = 0; t < 4; t++) {
-          const u0 = (t + 0.08) / 4.2, u1 = (t + 0.84) / 4.2, uMid = (u0 + u1) * 0.5;
-          const z0 = zFront + (zBack - zFront) * u0;
-          const z1 = zFront + (zBack - zFront) * u1;
-          const zm = zFront + (zBack - zFront) * uMid;
-          const topA0 = angOf(0.06), topA1 = angOf(0.06), tipA = angOf(0.50 * (1 - uMid * 0.35));
-          pushStickerQuad([
-            surfPt(z0, topA0, 1.042), surfPt(z1, topA1, 1.042),
-            surfPt(zm, tipA, 1.042), surfPt(z0, angOf(0.18), 1.042),
-          ], '#f7f8f5');
-        }
-        // Painted white & black shark eye sitting flush above the mouth
-        const zEye0 = zFront + (zBack - zFront) * 0.32, zEye1 = zFront + (zBack - zFront) * 0.56;
-        const eyeTop = side > 0 ? 0.38 : Math.PI - 0.38;
-        const eyeBot = side > 0 ? 0.14 : Math.PI - 0.14;
+        // Narrow slanted fierce white-and-red shark eye above the upper lip
+        const ze0 = zFront + (zBack - zFront) * 0.30, ze1 = zFront + (zBack - zFront) * 0.56;
         pushStickerQuad([
-          surfPt(zEye0, eyeTop, 1.038), surfPt(zEye1, eyeTop, 1.038),
-          surfPt(zEye1, eyeBot, 1.038), surfPt(zEye0, eyeBot, 1.038),
-        ], '#f7f8f5');
-        const zPup0 = zFront + (zBack - zFront) * 0.38, zPup1 = zFront + (zBack - zFront) * 0.50;
-        const pupTop = side > 0 ? 0.31 : Math.PI - 0.31;
-        const pupBot = side > 0 ? 0.19 : Math.PI - 0.19;
+          surfPt(ze0, toAng(0.32), 1.038), surfPt(ze1, toAng(0.46), 1.038),
+          surfPt(ze1, toAng(0.36), 1.038), surfPt(ze0, toAng(0.24), 1.038),
+        ], '#fafaf6');
+        const zp0 = zFront + (zBack - zFront) * 0.36, zp1 = zFront + (zBack - zFront) * 0.46;
         pushStickerQuad([
-          surfPt(zPup0, pupTop, 1.046), surfPt(zPup1, pupTop, 1.046),
-          surfPt(zPup1, pupBot, 1.046), surfPt(zPup0, pupBot, 1.046),
-        ], '#181b1e');
+          surfPt(zp0, toAng(0.35), 1.045), surfPt(zp1, toAng(0.40), 1.045),
+          surfPt(zp1, toAng(0.33), 1.045), surfPt(zp0, toAng(0.29), 1.045),
+        ], '#c81e1c');
       }
     }
     // 4. Rear fuselage ID / racing bands or authentic 5-band WWII D-Day Invasion Stripes
@@ -6287,13 +6451,26 @@ const gearSpecs = {
   }
 
   function applyCustomStickers(id, paint = liveries[id] ?? defaultLivery) {
+    if (typeof resolveImportedId === 'function' && resolveImportedId(id)) return;
     const model = airframes[id];
     if (!model || model.baseMeshLen === undefined) return;
     model.mesh.length = model.baseMeshLen;
     model.faces.length = model.baseFaceLen;
     model.faceColors.length = model.baseFaceLen;
     model.panelPaint = [];
-    const spec = customStickerSpec(id, paint?.sticker ?? 'none', paint?.stickerColor ?? '#f5ce38');
+    const list = Array.isArray(paint?.stickers)
+      ? paint.stickers.filter(s => s && s !== 'none')
+      : (paint?.sticker && paint.sticker !== 'none' ? [paint.sticker] : []);
+    let spec = null;
+    if (list.length) {
+      spec = {};
+      for (const s of list) {
+        const one = customStickerSpec(id, s, paint?.stickerColor ?? '#f5ce38');
+        if (one) Object.assign(spec, one);
+      }
+    } else {
+      spec = customStickerSpec(id, 'none', paint?.stickerColor ?? '#f5ce38');
+    }
     addPlaneStickers(model, id, spec, model.spanScale ?? 1);
     model.hasWingStars = id === 'su57' && Boolean(spec?.pixelCamo) && model.faces.length > model.baseFaceLen;
     rebuildSwingSets(model);
@@ -6756,8 +6933,26 @@ const liveryPalettes = {
   arctic: ['#b7c6cb','#e3ece7','#788f9d'], night: ['#363a49','#646b80','#242932'],
 };
 const validStickers = ['none', 'default', 'checkered', 'shark', 'lightning', 'invasion', 'ace', 'tigers'];
-const defaultLivery = { preset: 'stock', accent: '#b8c4c3', sticker: 'none', stickerColor: '#f5ce38' };
+const validParts = ['body', 'nose', 'wings', 'flaps', 'tailFin', 'rudder'];
+const defaultLivery = { preset: 'stock', accent: '#b8c4c3', sticker: 'none', stickers: [], stickerColor: '#f5ce38', partColors: {} };
 const storageKey = 'vector-skies.hangar.v1';
+
+function normalizePaint(id, paint) {
+  const preset = paint && Object.hasOwn(liveryPalettes, paint.preset) ? paint.preset : defaultLivery.preset;
+  const accent = paint && /^#[0-9a-f]{6}$/i.test(paint.accent) ? paint.accent : defaultLivery.accent;
+  const stickerColor = paint && /^#[0-9a-f]{6}$/i.test(paint.stickerColor) ? paint.stickerColor : defaultLivery.stickerColor;
+  const isOk = s => s && s !== 'none' && (validStickers.includes(s) || (factoryPatterns[id] && s === factoryPatterns[id].custom));
+  let stickers = Array.isArray(paint?.stickers)
+    ? [...new Set(paint.stickers.filter(isOk))]
+    : (isOk(paint?.sticker) ? [paint.sticker] : []);
+  const partColors = {};
+  if (paint?.partColors && typeof paint.partColors === 'object') {
+    for (const k of validParts) {
+      if (/^#[0-9a-f]{6}$/i.test(paint.partColors[k])) partColors[k] = paint.partColors[k];
+    }
+  }
+  return { preset, accent, sticker: stickers[0] ?? 'none', stickers, stickerColor, partColors };
+}
 
 function loadHangar() {
   try {
@@ -6766,10 +6961,7 @@ function loadHangar() {
     for (const id of Object.keys(aircraftInfo)) {
       const paint = saved?.liveries?.[id];
       if (paint && Object.hasOwn(liveryPalettes, paint.preset) && /^#[0-9a-f]{6}$/i.test(paint.accent)) {
-        const sticker = validStickers.includes(paint.sticker) || (factoryPatterns[id] && paint.sticker === factoryPatterns[id].custom)
-          ? paint.sticker : 'none';
-        const stickerColor = /^#[0-9a-f]{6}$/i.test(paint.stickerColor) ? paint.stickerColor : '#f5ce38';
-        liveries[id] = { preset: paint.preset, accent: paint.accent, sticker, stickerColor };
+        liveries[id] = normalizePaint(id, paint);
         applyCustomStickers(id, liveries[id]);
       }
     }
@@ -6781,13 +6973,30 @@ function saveHangar() {
   catch { return false; }
 }
 
-function drawFaces(faces, surface = ctx, finish = null) {
+const atlasPixels = new WeakMap();
+function drawFaces(faces, surface = ctx, finish = null, atlas = null, depthMode = null) {
   const { grime = 0, dust = 0, wetness = 0 } = finish ?? {};
-  if (typeof renderDepth === 'function' && renderDepth(faces, surface, grime, dust, wetness)) return;
+  const modeArg = depthMode ?? (surface === ctx ? 'overlay' : null);
+  if (typeof renderDepth === 'function' && renderDepth(faces, surface, grime, dust, wetness, atlas, modeArg)) return;
+  if (atlas && !atlasPixels.has(atlas)) {
+    atlasPixels.set(atlas, atlas.getContext('2d').getImageData(0, 0, atlas.width, atlas.height).data);
+  }
   for (const face of faces.sort((a, b) => b.depth - a.depth || (a.bias ?? 0) - (b.bias ?? 0))) {
-    surface.globalAlpha = face.alpha ?? 1;
-    polygon(face.points, face.color, surface);
-    if (face.mat === 0 && !face.bias) {
+    surface.globalAlpha = face.alpha ?? (face.mat >= 1 && face.mat < 1.5 ? .46 : 1);
+    let color = face.color;
+    if ((face.mat === -1 || face.mat === -2) && atlas) {
+      const [a,b,c] = face.points;
+      const pixel = value => clamp(Math.floor((value / 384 + .5) * atlas.width), 0, atlas.width - 1);
+      const i = 4 * (pixel(a.u+b.u+c.u) + atlas.width * pixel(a.v+b.v+c.v));
+      const data = atlasPixels.get(atlas);
+      if (face.mat === -2) {
+        if (data[i+3] < 20) continue;
+        surface.globalAlpha *= data[i+3]/255;
+      }
+      color = `rgb(${data[i]*face.shade},${data[i+1]*face.shade},${data[i+2]*face.shade})`;
+    }
+    polygon(face.points, color, surface);
+    if (face.mat >= -1 && face.mat <= 0 && !face.bias) {
       const patch = Math.abs(Math.sin(face.index * 71));
       if (grime || dust) {
         surface.globalAlpha = Math.max(grime, dust) * (0.12 + 0.24 * patch);
@@ -6802,13 +7011,629 @@ function drawFaces(faces, surface = ctx, finish = null) {
   surface.globalAlpha = 1;
 }
 
-function drawMesh(model, vertices, surface = ctx, actor = null, paint = null, cameraSpace = false, nation = null, topView = true) {
+// Find the eight separate missile shells by their nose positions, then follow
+// shared vertices to include fins without hiding the adjacent rails or pylons.
+function eagleStations(vertices, triangles, local) {
+  const parent = vertices.map((_, i) => i);
+  function root(i) {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+    return i;
+  }
+  for (const [a,b,c] of triangles) {
+    parent[root(a)] = root(b);
+    parent[root(c)] = root(b);
+  }
+  const stations = new Map(), rails = [];
+  for (const [x,y,z] of [[1.125,-1.561,-1.187],[1.227,-1.563,1.859],[1.931,-1.017,.882],[2.543,-1.004,.585]]) {
+    for (const sign of [-1,1]) {
+      const tip = vertices.findIndex(([a,b,c]) => Math.hypot(a-sign*x,b-y,c-z) < .008);
+      if (tip < 0 || stations.has(root(tip))) return {};
+      stations.set(root(tip), rails.length);
+      rails.push(local(vertices[tip]));
+    }
+  }
+  return { rails, station: vertices.map((_,i) => stations.get(root(i)) ?? -1) };
+}
+
+// Unit missile pointing forward, with the seeker at z=0 and the motor at -1.
+// Cache the geometry so firing a missile only changes its pose and scale.
+function missileShape(segments) {
+  const vertices = [], panels = [];
+  const point = (x,y,z) => vertices.push([x,y,z])-1;
+  const ring = (z,r) => Array.from({length:segments}, (_,i) => {
+    const a=i*2*Math.PI/segments;
+    return point(r*Math.cos(a),r*Math.sin(a),z);
+  });
+  let last = ring(-1,.74);
+  panels.push([last,'#272d30']);
+  for (const [z,r,color] of [
+    [-.975,1,'#515962'],[-.72,1,null],[-.699,1,'#895937'],
+    [-.28,1,null],[-.258,1,'#dca733'],[-.125,1,null],
+    [-.074,.93,'#59666c'],[-.031,.72,'#343f44'],[-.009,.41,'#263338'],[0,.08,'#78959a']
+  ]) {
+    const next=ring(z,r);
+    for(let i=0;i<segments;i++) {
+      const j=(i+1)%segments;
+      const body=['#c4ced1','#e9edec','#a0adb2','#89979d'][Math.floor((i+.5)*4/segments)];
+      panels.push([[last[i],last[j],next[j],next[i]],color ?? body]);
+    }
+    last=next;
+  }
+  panels.push([last,'#bbcacc']);
+  for(let i=0;i<4;i++) {
+    const a=(i+.5)*Math.PI/2;
+    const fin=(r,z)=>point(r*Math.cos(a),r*Math.sin(a),z);
+    panels.push([[fin(.9,-.98),fin(3.55,-.995),fin(3.55,-.937),fin(.9,-.79)],'#879498']);
+    panels.push([[fin(.9,-.226),fin(2.24,-.239),fin(2.24,-.205),fin(.9,-.142)],'#566369']);
+  }
+  return {vertices,panels};
+}
+const detailedMissile = missileShape(12);
+const standardMissile = missileShape(6);
+
+// Build stores in aircraft coordinates so the airframe and missiles share
+// one depth buffer and the projectile starts at the visible seeker tip.
+function wingStores(skin, local) {
+  const mig = skin.assetId === 'mig29';
+  // [span, underside at center, longitudinal center, underside slope]
+  const stations = mig
+    ? [[2.7763,-.8593,-2.33,.0747],[3.3742,-.9086,-2.905,.0628]]
+    : [[1.32,-1.35,0,0],[1.76,-1.35,0,0]];
+  skin.rails = [];
+  for (const side of [-1, 1]) {
+    const wing = side < 0 ? 'leftWing' : 'rightWing';
+    const vertex = (x,y,z) => {
+      skin.uv.push([x*8,-z*8]);
+      return skin.mesh.push(local([side*x,y,z])) - 1;
+    };
+    const panel = (ids, color, slot = -1) => {
+      for (let i=2; i<ids.length; i++) {
+        skin.faces.push([[ids[0],ids[i-1],ids[i]], 132, wing, slot<0 ? 'rack' : 'missile', false, null, slot]);
+        skin.faceColors.push(color);
+      }
+    };
+    const box = (x0,x1,y0,y1,z0,z1,slope=0) => {
+      const corners = [z0,z1].flatMap(z => {
+        const top = y1 + slope*(z-(z0+z1)/2);
+        return [vertex(x0,y0,z),vertex(x1,y0,z),vertex(x1,top,z),vertex(x0,top,z)];
+      });
+      for (const face of [[0,1,2,3],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]])
+        panel(face.map(i=>corners[i]), '#656962');
+    };
+    if (!mig) {
+      // The Phantom has external tanks outboard and a twin inboard rack.
+      box(1.49,1.59,-1.36,-1.01,-.77,.52);
+      box(1.26,1.82,-1.35,-1.28,-.54,.38);
+    }
+    for (const [pair,[x,underside,center,slope]] of stations.entries()) {
+      const slot = pair*2 + (side>0 ? 1 : 0);
+      const y = underside - (mig ? .115 : .045);
+      // The MiG GLB includes its pylons. Fit a short shoe to the sloping
+      // underside without tilting the missile away from the launch vector.
+      if (mig) box(x-.037,x+.037,y+.045,underside+.012,center-.57,center+.57,slope);
+      const length = mig ? 2.55 : 2.28;
+      const tip = center + length * (1.12/2.28);
+      skin.rails[slot] = local([side*x,y,tip]);
+      const ids = detailedMissile.vertices.map(([dx,dy,dz]) => vertex(x+.052*dx,y+.052*dy,tip+length*dz));
+      for (const [face,color] of detailedMissile.panels) panel(face.map(i=>ids[i]),color,slot);
+    }
+  }
+}
+
+// Seal the F-15's hollow canopy shell with a smooth dark matte cockpit tub so
+// transparent glass never reveals background or gear behind it.
+function eagleCockpit(skin, local) {
+  const vertex = (x, y, z) => {
+    skin.uv.push([x * 8, -z * 8]);
+    if (skin.vertexAO) skin.vertexAO.push(1);
+    return skin.mesh.push(local([x, y, z])) - 1;
+  };
+  const panel = (ids, color, shade = 95) => {
+    for (let i = 2; i < ids.length; i++) {
+      skin.faces.push([[ids[0], ids[i - 1], ids[i]], shade, null, 'cockpit', true, null, -1]);
+      skin.faceColors.push(color);
+    }
+  };
+  // Tapered opaque floor deck & side skirts tucked below the canopy sill.
+  const sections = [
+    [2.02, 0.24, -0.14], [2.55, 0.30, -0.16], [3.15, 0.33, -0.18],
+    [3.85, 0.34, -0.19], [4.26, 0.26, -0.22], [4.60, 0.12, -0.28],
+  ];
+  const rings = sections.map(([z, w, y]) => [
+    vertex(-w, y - 0.18, z), vertex(-w, y, z), vertex(w, y, z), vertex(w, y - 0.18, z),
+  ]);
+  for (let i = 0; i < rings.length - 1; i++) {
+    const a = rings[i], b = rings[i + 1];
+    panel([a[1], b[1], b[2], a[2]], '#0e1217', 92);
+    panel([a[0], b[0], b[1], a[1]], '#0b0f14', 85);
+    panel([a[2], b[2], b[3], a[3]], '#0b0f14', 85);
+  }
+  const f = rings[0], l = rings[rings.length - 1];
+  panel([f[0], f[1], f[2], f[3]], '#0b0f14', 85);
+  panel([l[0], l[3], l[2], l[1]], '#0b0f14', 85);
+  // Subtle dark sloped ejection seat silhouette (no blocky light-gray steps).
+  const seat = [
+    [2.86, 0.10, -0.18, -0.02], [2.98, 0.08, -0.18, 0.055],
+    [3.12, 0.09, -0.18, -0.06], [3.42, 0.11, -0.18, -0.12],
+  ].map(([z, w, y0, y1]) => [
+    vertex(-w, y0, z), vertex(-w, y1, z), vertex(w, y1, z), vertex(w, y0, z),
+  ]);
+  for (let i = 0; i < seat.length - 1; i++) {
+    const a = seat[i], b = seat[i + 1];
+    panel([a[1], b[1], b[2], a[2]], '#14191f', 98);
+    panel([a[0], b[0], b[1], a[1]], '#10151b', 90);
+    panel([a[2], b[2], b[3], a[3]], '#10151b', 90);
+  }
+  // Yellow/black ejection-seat pull handle & glowing emerald-green HUD combiner glass on forward glareshield
+  const pull = [vertex(-0.04, 0.065, 2.95), vertex(0.04, 0.065, 2.95), vertex(0.04, 0.085, 3.01), vertex(-0.04, 0.085, 3.01)];
+  panel(pull, '#e8c42a', 140);
+  const hud = [vertex(-0.08, -0.02, 3.88), vertex(0.08, -0.02, 3.88), vertex(0.07, 0.12, 3.74), vertex(-0.07, 0.12, 3.74)];
+  for (let i = 2; i < hud.length; i++) {
+    skin.faces.push([[hud[0], hud[i - 1], hud[i]], 160, null, 'glass', false, null, -1]);
+    skin.faceColors.push('#38e882');
+  }
+}
+
+// Seal the F-35's canopy with a smooth dark matte cockpit tub tucked below its frameless sill.
+function f35Cockpit(skin, local) {
+  const vertex = (x, y, z) => {
+    skin.uv.push([x * 8, -z * 8]);
+    if (skin.vertexAO) skin.vertexAO.push(1);
+    return skin.mesh.push(local([x, y, z])) - 1;
+  };
+  const panel = (ids, color, shade = 95) => {
+    for (let i = 2; i < ids.length; i++) {
+      skin.faces.push([[ids[0], ids[i - 1], ids[i]], shade, null, 'cockpit', true, null, -1]);
+      skin.faceColors.push(color);
+    }
+  };
+  const sections = [
+    [2.35, 0.16, 0.30], [2.85, 0.24, 0.29], [3.45, 0.26, 0.28],
+    [4.05, 0.24, 0.26], [4.48, 0.16, 0.22], [4.75, 0.08, 0.16],
+  ];
+  const rings = sections.map(([z, w, y]) => [
+    vertex(-w, y - 0.16, z), vertex(-w, y, z), vertex(w, y, z), vertex(w, y - 0.16, z),
+  ]);
+  for (let i = 0; i < rings.length - 1; i++) {
+    const a = rings[i], b = rings[i + 1];
+    panel([a[1], b[1], b[2], a[2]], '#0e1217', 92);
+    panel([a[0], b[0], b[1], a[1]], '#0b0f14', 85);
+    panel([a[2], b[2], b[3], a[3]], '#0b0f14', 85);
+  }
+  const f = rings[0], l = rings[rings.length - 1];
+  panel([f[0], f[1], f[2], f[3]], '#0b0f14', 85);
+  panel([l[0], l[3], l[2], l[1]], '#0b0f14', 85);
+  const seat = [
+    [3.05, 0.11, 0.33, 0.50], [3.18, 0.09, 0.33, 0.56],
+    [3.34, 0.10, 0.33, 0.44], [3.65, 0.12, 0.33, 0.38],
+  ].map(([z, w, y0, y1]) => [
+    vertex(-w, y0, z), vertex(-w, y1, z), vertex(w, y1, z), vertex(w, y0, z),
+  ]);
+  for (let i = 0; i < seat.length - 1; i++) {
+    const a = seat[i], b = seat[i + 1];
+    panel([a[1], b[1], b[2], a[2]], '#14191f', 98);
+    panel([a[0], b[0], b[1], a[1]], '#10151b', 90);
+    panel([a[2], b[2], b[3], a[3]], '#10151b', 90);
+  }
+  // Ejection-seat pull handle & glowing emerald-green HUD combiner glass
+  const pull = [vertex(-0.04, 0.565, 3.16), vertex(0.04, 0.565, 3.16), vertex(0.04, 0.585, 3.22), vertex(-0.04, 0.585, 3.22)];
+  panel(pull, '#e8c42a', 140);
+  const hud = [vertex(-0.08, 0.36, 4.18), vertex(0.08, 0.36, 4.18), vertex(0.07, 0.50, 4.04), vertex(-0.07, 0.50, 4.04)];
+  for (let i = 2; i < hud.length; i++) {
+    skin.faces.push([[hud[0], hud[i - 1], hud[i]], 160, null, 'glass', false, null, -1]);
+    skin.faceColors.push('#38e882');
+  }
+}
+
+// Mount sleek detailed missiles directly onto measured under-wing stations
+// for imported jets so missiles sit flush under the real wings in one depth pass.
+function autoWingStores(skin, local, pylons) {
+  skin.rails = [];
+  const length = 2.25;
+  for (const side of [-1, 1]) {
+    const wing = side < 0 ? 'leftWing' : 'rightWing';
+    const vertex = (x, y, z) => {
+      skin.uv.push([x * 8, -z * 8]);
+      return skin.mesh.push(local([side * x, y, z])) - 1;
+    };
+    const panel = (ids, color, slot = -1) => {
+      for (let i = 2; i < ids.length; i++) {
+        skin.faces.push([[ids[0], ids[i - 1], ids[i]], 132, wing, slot < 0 ? 'rack' : 'missile', false, null, slot]);
+        skin.faceColors.push(color);
+      }
+    };
+    for (const [pair, [x, underside, center]] of pylons.entries()) {
+      const slot = pair * 2 + (side > 0 ? 1 : 0);
+      const y = underside - 0.14;
+      // Short pylon strut connecting wing underside to missile body
+      const c = [center - 0.55, center + 0.55].flatMap(z => [
+        vertex(x - 0.032, y + 0.04, z), vertex(x + 0.032, y + 0.04, z),
+        vertex(x + 0.032, underside + 0.03, z), vertex(x - 0.032, underside + 0.03, z),
+      ]);
+      for (const f of [[0,1,2,3],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]])
+        panel(f.map(i => c[i]), '#5c6368');
+      const tip = center + length * 0.5;
+      skin.rails[slot] = local([side * x, y, tip]);
+      const ids = detailedMissile.vertices.map(([dx, dy, dz]) => vertex(x + 0.052 * dx, y + 0.052 * dy, tip + length * dz));
+      for (const [face, color] of detailedMissile.panels) panel(face.map(i => ids[i]), color, slot);
+    }
+  }
+}
+
+const importedSkins = new Map();
+const flightMeshCache = new Map();
+const loadingFlightMeshes = new Set();
+const importedAliases = {
+  f15j: 'f15', f4ej: 'f4', f4f: 'f4', mig29g: 'mig29', gripenE: 'gripen',
+  j15: 'su27', f2a: 'f16', f35g: 'f35j', f35b: 'f35j', typhoonuk: 'typhoon', mig21: 'j7',
+};
+const baseToId = new Map();
+for (const [id, model] of Object.entries(airframes)) {
+  if (!guestAircraft[id] && !baseToId.has(model)) baseToId.set(model, id);
+}
+
+function resolveImportedId(id) {
+  if (!id) return null;
+  if (id === 'su27' && VS.flightMeshes?.su27Blue) return 'su27Blue';
+  if (VS.importedIds?.has(id) || flightMeshCache.has(id) || VS.flightMeshes?.[id]) return id;
+  const alias = importedAliases[id];
+  if (alias && (VS.importedIds?.has(alias) || flightMeshCache.has(alias) || VS.flightMeshes?.[alias])) return alias;
+  return null;
+}
+
+function buildImportedSkin(id, assetId, vertices, triangles, bakedPalette = null, meta = null) {
+  const base = airframes[id];
+  if (!base) return null;
+  // Register effects at the mesh lips, including the MiG-15's low tailpipe.
+  const foxhound = assetId === 'mig31';
+  const mig15 = assetId === 'mig15';
+  const spirit = assetId === 'b2';
+  if (foxhound) meta = {...meta, nozzles:[[-.478,-.714,-7.48,.407],[.48,-.714,-7.48,.407]]};
+  if (mig15) meta = {...meta, nozzles:[[0,-1.238,-4.68,.38]]};
+  const scale = 2.16 * (airframeDimensions[id]?.[0] ?? 17) / (15 * base.flightScale);
+  const eagle = assetId === 'f15';
+  const f35 = assetId === 'f35j';
+  const phantom = assetId === 'f4';
+  const mig29 = assetId === 'mig29';
+  const hasBakedColors = Boolean(bakedPalette && bakedPalette.length > 1 && (assetId === 'f86' || assetId === 'f86jp'));
+  const yOff = eagle ? .85 : phantom ? 1.05 : assetId === 'f16' ? 1.25 : assetId === 'mig15' ? 1.15 : (meta?.yOff ?? 0);
+  const local = ([x,y,z]) => [x*scale, (y + yOff)*scale + 3, z*scale];
+  const mesh = vertices.map(local);
+  const {rails, station} = eagle ? eagleStations(vertices, triangles, local) : {};
+  const uv = vertices.map(([x,y,z], index) => {
+    if (meta?.finUV?.[index]) return meta.finUV[index];
+    if (spirit) return [x * 4.2, -z * 8];
+    if (eagle && Math.abs(x) > 1 && Math.abs(x) < 1.6 && z < -4 && y > -.3)
+      return [(6.7 - (z + 6)) * 8, (6 - y) * 8];
+    if (phantom && Math.abs(x) < .16 && z < -4 && y > .18)
+      return [(6.7 - (z + 6)) * 8, (6 - y) * 8];
+    return [x*8,-z*8];
+  });
+  const tintHex = (hex, rM, gM, bM) => {
+    const r = Math.min(255, Math.round(parseInt(hex.slice(1, 3), 16) * rM));
+    const g = Math.min(255, Math.round(parseInt(hex.slice(3, 5), 16) * gM));
+    const b = Math.min(255, Math.round(parseInt(hex.slice(5, 7), 16) * bM));
+    return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+  };
+  const variantPalette = hasBakedColors && id === 'gripenE'
+    ? bakedPalette.map(h => tintHex(h, 0.72, 0.78, 0.88))
+    : hasBakedColors && id === 'j15'
+    ? bakedPalette.map(h => tintHex(h, 0.86, 0.90, 0.96))
+    : bakedPalette;
+  const eagleSill = z => -0.10 - 0.025 * Math.max(0, z - 2.1) - 0.11 * Math.max(0, z - 3.95) + 0.45 * Math.max(0, 2.30 - z);
+  const f35Sill = (x, z) => 0.43 - 0.015 * Math.max(0, z - 2.45) - 0.16 * Math.max(0, z - 4.25) + 0.55 * Math.max(0, 2.55 - z) + 0.70 * Math.max(0, z - 5.20) + 0.90 * Math.max(0, Math.abs(x) - 0.35);
+  const vertexAO = eagle ? vertices.map(([x, y, z]) => (Math.abs(x) < .55 && z > 1.8 && z < 5.0) ? (y - eagleSill(z)) : 1)
+    : f35 ? vertices.map(([x, y, z]) => (Math.abs(x) < .95 && z > 1.4 && z < 5.8) ? (y - f35Sill(x, z)) : -1) : null;
+  const nozzleSpecs = meta?.nozzles ?? (eagle ? [[-.538,-.988,-6.43,.268],[.538,-.988,-6.43,.268]]
+    : phantom ? [[-.538,-.761,-5.24,.307],[.538,-.761,-5.23,.307]]
+    : mig29 ? [[-.756,-.773,-6.12,.335],[.756,-.773,-6.12,.335]] : null);
+  // Crease-angle smooth shading (38 deg split): smooths curved fuselages while keeping crisp sharp edges on wings & intakes!
+  const vNormX = new Float32Array(vertices.length);
+  const vNormY = new Float32Array(vertices.length);
+  const vNormZ = new Float32Array(vertices.length);
+  const fNorm = new Float32Array(triangles.length * 3);
+  for (let ti = 0; ti < triangles.length; ti++) {
+    const [a, b, c] = triangles[ti];
+    const p0 = vertices[a], p1 = vertices[b], p2 = vertices[c];
+    const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
+    const wx = p2[0] - p0[0], wy = p2[1] - p0[1], wz = p2[2] - p0[2];
+    let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    nx /= len; ny /= len; nz /= len;
+    fNorm[ti * 3] = nx; fNorm[ti * 3 + 1] = ny; fNorm[ti * 3 + 2] = nz;
+    vNormX[a] += nx; vNormY[a] += ny; vNormZ[a] += nz;
+    vNormX[b] += nx; vNormY[b] += ny; vNormZ[b] += nz;
+    vNormX[c] += nx; vNormY[c] += ny; vNormZ[c] += nz;
+  }
+  // Find true fuselage nose tip (ignoring thin pitot tubes like MiG-21) so Shark Mouth fits identically on EVERY plane!
+  let noseMaxZ = -Infinity;
+  for (const [, , z] of vertices) if (z > noseMaxZ) noseMaxZ = z;
+  let fuseMaxZ = noseMaxZ;
+  for (let zProbe = noseMaxZ; zProbe > noseMaxZ * 0.4; zProbe -= 0.25) {
+    let wideCnt = 0;
+    for (const [x, , z] of vertices) {
+      if (z >= zProbe - 0.35 && z <= zProbe + 0.15 && Math.abs(x) > 0.16 && Math.abs(x) < 0.95) wideCnt++;
+    }
+    if (wideCnt >= 6) { fuseMaxZ = zProbe; break; }
+  }
+  const noseZ1 = mig15 ? 6.97 : fuseMaxZ * (assetId === 'a10' ? 0.92 : assetId === 'j7' ? 0.95 : 0.88);
+  const noseZ0 = mig15 ? 4.6 : fuseMaxZ * (assetId === 'a10' ? 0.50 : assetId === 'j7' ? 0.50 : 0.48);
+  // First pass: mark ONLY outward-facing outer nose cheek triangles (fnx * x > 0 excludes hollow intakes like MiG-21/MiG-15!)
+  const noseCheek = new Uint8Array(triangles.length);
+  let noseMinY = Infinity, noseMaxY = -Infinity;
+  for (let ti = 0; ti < triangles.length; ti++) {
+    const [a, b, c] = triangles[ti];
+    const cx = (vertices[a][0] + vertices[b][0] + vertices[c][0]) / 3;
+    const cy = (vertices[a][1] + vertices[b][1] + vertices[c][1]) / 3;
+    const cz = (vertices[a][2] + vertices[b][2] + vertices[c][2]) / 3;
+    const fnx = fNorm[ti * 3];
+    if (mig15) {
+      // Keep the cheek projection off the intake duct, gun barrels and canopy.
+      noseCheek[ti] = Math.abs(cx) > .48 && Math.abs(cx) < 1.15 && fnx*cx > .1
+        && cz > 4.1 && cz < 7.25 && cy > -2.05 && cy < -.28;
+      continue;
+    }
+    if (Math.abs(fnx) > 0.28 && fnx * cx > 0 && cz > noseZ0 && cz < noseZ1 && Math.abs(cx) > 0.06 && Math.abs(cx) < 0.96) {
+      noseCheek[ti] = 1;
+      if (cy < noseMinY) noseMinY = cy;
+      if (cy > noseMaxY) noseMaxY = cy;
+    }
+  }
+  if (!Number.isFinite(noseMinY)) { noseMinY = -0.8; noseMaxY = 0.2; }
+  if (mig15) { noseMinY = -1.82; noseMaxY = -.28; }
+  if (assetId === 'p51') noseMinY += (noseMaxY - noseMinY) * 0.22;
+  const noseH = Math.max(0.42, (noseMaxY - noseMinY) * 0.82);
+  const sharkUv = vertices.map(([x, y, z]) => [
+    (-7.8 + clamp((z - noseZ0) / Math.max(0.5, noseZ1 - noseZ0), 0, 1) * 2.6) * 8,
+    (-6.2 - clamp((y - noseMinY) / noseH, 0, 1) * 1.6) * 8,
+  ]);
+  const faceColors = [];
+  const faces = triangles.map(([a, b, c, shade, colorIdx], ti) => {
+    const [x,y,z] = vertices[a].map((v,i) => (v+vertices[b][i]+vertices[c][i])/3);
+    // Blend face normal with vertex-averaged smooth normal whenever crease angle < 38 deg (cos > 0.788)
+    let fnx = fNorm[ti * 3], fny = fNorm[ti * 3 + 1], fnz = fNorm[ti * 3 + 2];
+    if (noseCheek[ti] && (y < noseMinY - 0.05 || y > noseMinY + noseH + 0.06)) noseCheek[ti] = 0;
+    let sx = vNormX[a] + vNormX[b] + vNormX[c], sy = vNormY[a] + vNormY[b] + vNormY[c], sz = vNormZ[a] + vNormZ[b] + vNormZ[c];
+    const slen = Math.hypot(sx, sy, sz) || 1;
+    sx /= slen; sy /= slen; sz /= slen;
+    const useSmooth = (fnx * sx + fny * sy + fnz * sz) > 0.788;
+    const lx = useSmooth ? sx : fnx, ly = useSmooth ? sy : fny, lz = useSmooth ? sz : fnz;
+    const smoothShade = Math.max(66, Math.min(168, Math.round(112 + 48 * (lx * 0.32 + ly * 0.86 + lz * 0.40))));
+    const finalShade = shade < 0 ? -smoothShade : smoothShade;
+    const wingRootX = (base.prop || assetId === 'me163' || assetId === 'f9f5') ? 1.15 : 1.55;
+    const wing = (Math.abs(x) > wingRootX && z > -4.5 && z < 3.2) ? (x < 0 ? 'leftWing' : 'rightWing') : null;
+    // The Phantom has overlapping interior, window and outer shell surfaces.
+    // Follow the sloping sill across all three so the nearest face is glass.
+    const sill = .025 - .094*(z-2.1) - .19*Math.max(0,z-4.1);
+    const eagleGlass = eagle && Math.min(Math.abs(vertices[a][0]), Math.abs(vertices[b][0]), Math.abs(vertices[c][0])) < .39
+      && z > 2.02 && z < 4.78 && Math.max(vertexAO[a], vertexAO[b], vertexAO[c]) > -.03;
+    const f35Glass = f35 && Math.min(Math.abs(vertices[a][0]), Math.abs(vertices[b][0]), Math.abs(vertices[c][0])) < .45
+      && z > 2.05 && z < 5.45 && Math.max(vertexAO[a], vertexAO[b], vertexAO[c]) > -.03;
+    const glass = phantom ? z>2.09 && z<5.05 && Math.abs(x)<.345 && y>sill
+      : eagle ? eagleGlass : f35 ? f35Glass : shade<0;
+    let nozzleZone = 0; // 0 = skin, 1 = titanium shroud collar, 2 = dark gunmetal nozzle petals
+    if (!base.prop && nozzleSpecs) {
+      for (const [nx, ny, nz, nr] of nozzleSpecs) {
+        if (z < nz + 0.95 && Math.hypot(x - nx, y - ny) < Math.min(0.62, Math.max(0.32, nr * 1.18))) {
+          nozzleZone = z < nz + 0.48 ? 2 : 1;
+          break;
+        }
+      }
+    }
+    if (phantom && z < -3.7 && Math.abs(x) < .96 && y < -.58) nozzleZone = z < -4.55 ? 2 : 1;
+    const intake = assetId === 'su27Blue' && Math.abs(z-.55)<.001 && y<0;
+    const foxhoundEngine = foxhound && z < -6.19 && Math.hypot(Math.abs(x)-.48,y+.714)<.59;
+    const blackPipe = mig15 && z < -4.23 && Math.hypot(x,y+1.238)<.405;
+    const spiritCavity = spirit && shade >= 0 && shade <= 24;
+    if (foxhound || mig15 || spirit) nozzleZone = 0;
+    const nozzle = nozzleZone > 0 || intake;
+    const store = station?.[a] ?? -1;
+    const f35Weapon = (assetId === 'f35j' && Math.abs(x) > 1.05 && y < -0.62 && z > -3.4 && z < 1.2)
+      || (assetId === 'mig31' && Math.abs(x) > 1.35 && y < -0.65 && z > -2.5 && z < 1.8);
+    const detail = blackPipe || foxhoundEngine || spiritCavity ? 'exhaust' :
+      (store >= 0 || f35Weapon) ? 'missile' : glass ? 'glass' : nozzle ? 'metal' : 'skin';
+    let missileHex = '#e6eae9';
+    if (store >= 0) {
+      const mLen = store < 4 ? 2.93 : 2.4;
+      const frac = (rails[store][2] / scale - z) / mLen;
+      missileHex = frac < 0.08 ? '#2c383d' : frac < 0.13 ? '#59666c'
+        : (frac > 0.23 && frac < 0.29) ? '#dca733'
+        : (frac > 0.67 && frac < 0.73) ? '#895937'
+        : frac > 0.94 ? '#4c545d' : '#e6eae9';
+    } else if (f35Weapon) {
+      missileHex = z > 0.55 ? '#2c383d' : (z > -0.1 && z < 0.12) ? '#dca733'
+        : (z > -1.35 && z < -1.12) ? '#895937' : z < -2.35 ? '#4c545d' : '#e6eae9';
+    }
+    const bow = phantom && (Math.abs(z-3.13)<.09 || Math.abs(z-4.16)<.055);
+    const windowColor = spirit ? '#161e26' : bow ? '#252a2a' : Math.abs(x+.11)<.07 ? '#c7cec9' : '#65716e';
+    const bakedHex = hasBakedColors && colorIdx != null ? variantPalette[colorIdx] : '#ffffff';
+    const nozzleHex = intake ? '#111b23' : nozzleZone === 2 ? '#363b42' : '#6d6963';
+    const engineColor = blackPipe ? '#000000' : spirit ? (shade <= 16 ? '#0a0d11' : '#3a352e') : z < -6.86 ? '#191b1e' : '#43464a';
+    faceColors.push(detail === 'exhaust' ? engineColor : glass ? ((eagle || f35) ? '#ffffff' : windowColor) : nozzle ? nozzleHex : (store >= 0 || f35Weapon) ? missileHex : bakedHex);
+    return [[a,b,c], finalShade, wing, detail, true, null, store];
+  });
+  const skin = {
+    id, assetId, mesh, uv, sharkUv, noseCheek, vertexAO, faces, faceColors, rails,
+    hasBakedColors,
+    stockPalette: base.colors?.slice(0, 3) ?? null,
+    imported: true, bodyFaceCount: faces.length,
+  };
+  if (eagle) {
+    eagleCockpit(skin, local);
+    skin.muzzle = local([1.164,-.504,1.735]);
+    skin.nozzles = [-1,1].map(sign => ({point:local([sign*.538,-.988,-6.43]), radius:.268*scale}));
+  } else if (phantom) {
+    wingStores(skin, local);
+    skin.muzzle = local([0, -1.15, 5.40]);
+    // Inner lip centers measured on the two slightly staggered GLB outlets.
+    skin.nozzles = [-1,1].map(side => ({
+      point: local([side*.537562,-.760798,side<0 ? -5.240026 : -5.232035]), radius:.307*scale
+    }));
+  } else if (mig29) {
+    wingStores(skin, local);
+    skin.muzzle = local([-0.95, -0.45, 2.10]);
+    // The outlet ring is canted: its outer edge sits 0.0221 units forward.
+    skin.nozzles = [-1,1].map(side => ({
+      point: local([side*.755746,-.773091,-6.120397]), radius:.335*scale, cant:side*.03114
+    }));
+  } else {
+    if (f35) f35Cockpit(skin, local);
+    if (meta?.nozzles?.length && !base.prop) {
+      skin.nozzles = meta.nozzles.map(([nx, ny, nz, nr]) => ({
+        point: local([nx, ny, nz]),
+        radius: nr * scale,
+      }));
+    } else if (!base.prop && base.nozzles?.length) {
+      let minZ = Infinity;
+      for (const [, , z] of vertices) if (z < minZ) minZ = z;
+      const aftZ = isFinite(minZ) ? minZ * scale : base.nozzles[0].point[2];
+      skin.nozzles = base.nozzles.map(n => ({
+        point: [n.point[0], n.point[1], Math.max(aftZ, n.point[2])],
+        radius: n.radius,
+      }));
+    }
+    const importedPylonMap = {
+      su57: [[2.12, -0.07, -1.52], [2.93, -0.04, -2.35], [3.74, 0.00, -2.90]],
+      su27: [[2.15, -0.80, -1.65], [3.00, -0.81, -2.15], [3.80, -0.82, -2.65]],
+      j16:  [[2.15, -0.82, -1.60], [3.00, -0.83, -2.10], [3.80, -0.83, -2.60]],
+      f16:  [[2.13, -0.93, -1.66], [3.30, -0.94, -2.18]],
+    };
+    const pylons = meta?.pylons?.length ? meta.pylons : importedPylonMap[assetId];
+    if (pylons?.length && !base.prop) {
+      autoWingStores(skin, local, pylons);
+    }
+    const importedGunMap = {
+      mig15:   [[-0.22, -1.72, 6.25], [0.22, -1.72, 6.25], [0.0, -1.80, 6.35]],
+      f86:     [[-0.88, 0.08, 5.85], [0.88, 0.08, 5.85], [-0.88, -0.12, 5.30], [0.88, -0.12, 5.30], [-0.88, -0.30, 4.75], [0.88, -0.30, 4.75]],
+      f86jp:   [[-0.88, 0.08, 5.85], [0.88, 0.08, 5.85], [-0.88, -0.12, 5.30], [0.88, -0.12, 5.30], [-0.88, -0.30, 4.75], [0.88, -0.30, 4.75]],
+      p51:     [[-2.6, -0.35, 1.35], [2.6, -0.35, 1.35], [-3.0, -0.32, 1.25], [3.0, -0.32, 1.25], [-3.4, -0.28, 1.15], [3.4, -0.28, 1.15]],
+      f16:     [[-0.58, 0.05, 1.85]],
+      su27:    [[1.05, -0.35, 2.20]],
+      su27Blue: [[.91, .07, 1.99]],
+      j16:     [[1.05, -0.35, 2.20]],
+      su57:    [[0.85, 0.15, 2.40]],
+      gripen:  [[-0.45, -1.05, 1.80]],
+      a10:     [[0.0, -0.65, 6.90]],
+      me262:   [[-0.22, -0.20, 6.20], [0.22, -0.20, 6.20], [-0.14, -0.42, 6.10], [0.14, -0.42, 6.10]],
+      f35j:    [[-0.65, -0.10, 2.20]],
+      mig31:   [[0.70, -0.60, 2.00]],
+      rafale:  [[0.55, -0.65, 1.90]],
+      typhoon: [[0.65, -0.70, 1.80]],
+      j7:      [[0.35, -0.45, 2.40]],
+    };
+    if (importedGunMap[assetId]) {
+      skin.muzzles = importedGunMap[assetId].map(local);
+    }
+    if (meta?.propPoint && base.prop) {
+      skin.prop = true;
+      skin.propPoint = local(meta.propPoint);
+      skin.propPoints = [skin.propPoint];
+      skin.propRadius = (meta.propRadius ?? 1.8) * scale;
+      skin.propBlades = meta.propBlades ?? base.propBlades ?? 4;
+    }
+  }
+  if (mig15) {
+    // Recess a black disk just behind the open tailpipe lip.
+    const start = skin.mesh.length;
+    for (let i=0; i<40; i++) {
+      const angle = i*Math.PI/20;
+      skin.mesh.push(local([.383*Math.cos(angle),-1.238+.383*Math.sin(angle),-4.665]));
+      skin.uv.push([0,0]);
+      if (i>=2) {
+        skin.faces.push([[start,start+i,start+i-1],100,null,'exhaust',true]);
+        skin.faceColors.push('#000000');
+      }
+    }
+  }
+  if (skin.rails) skin.railRadius = .052 * scale * base.flightScale;
+  if (skin.rails) skin.railLengths = skin.rails.map((_,i) =>
+    (phantom ? 2.28 : mig29 ? 2.55 : eagle ? (i<4 ? 2.93 : 2.4) : 2.25) * scale * base.flightScale);
+  return skin;
+}
+
+VS.registerFlightMesh = (assetId, data) => {
+  flightMeshCache.set(assetId, data);
+  loadingFlightMeshes.delete(assetId);
+  for (const [id, base] of Object.entries(airframes)) {
+    if (guestAircraft[id]) continue;
+    if (resolveImportedId(id) === assetId) {
+      const skin = buildImportedSkin(id, assetId, data[0], data[1], data[2], data[3]);
+      if (skin) importedSkins.set(base, skin);
+    }
+  }
+};
+
+for (const [id, data] of Object.entries(VS.flightMeshes ?? {})) {
+  VS.registerFlightMesh(id, data);
+}
+
+function displayModel(base) {
+  const cached = importedSkins.get(base);
+  if (cached) return cached;
+  const id = baseToId.get(base);
+  const assetId = resolveImportedId(id);
+  if (!assetId) return base;
+  const data = flightMeshCache.get(assetId);
+  if (data) {
+    const skin = buildImportedSkin(id, assetId, data[0], data[1], data[2], data[3]);
+    if (skin) { importedSkins.set(base, skin); return skin; }
+  } else if (typeof document !== 'undefined' && !loadingFlightMeshes.has(assetId)) {
+    loadingFlightMeshes.add(assetId);
+    const script = document.createElement('script');
+    script.src = `assets/models/flight/${assetId}.js?v=34`;
+    script.async = true;
+    document.head.appendChild(script);
+  }
+  return base;
+}
+
+function drawMesh(model, vertices, surface = ctx, actor = null, paint = null, cameraSpace = false, nation = null, topView = true, effects = []) {
   const faces = [];
-  model.faces.forEach(([indices, tint, wing, detailType, closed, customHex], index) => {
+  // Imported meshes share thousands of vertices. Project each one just once.
+  const projected = model.imported && vertices.map((pt, i) => {
+    [pt.u, pt.v] = model.uv[i];
+    if (model.vertexAO) pt.ao = model.vertexAO[i];
+    return cameraSpace ? (pt.depth >= nearPlane ? project(pt) : null) : pt;
+  });
+  const palette = liveryPalettes[paint?.preset];
+  const customAccent = Boolean(paint?.accent && paint.accent.toLowerCase() !== defaultLivery.accent);
+  const hasStickers = Boolean(paint?.stickers?.length || (paint?.sticker && paint.sticker !== 'none'));
+  const hasPartColors = Boolean(paint?.partColors && Object.keys(paint.partColors).length);
+  const useBaked = Boolean(projected && model.hasBakedColors && !palette && !customAccent && !hasStickers && !hasPartColors);
+  const atlas = projected && !useBaked ? VS.aircraftFinish(model.id, paint, palette, defaultLivery.accent, model.stockPalette) : null;
+  model.faces.forEach(([indices, tint, wing, detailType, closed, customHex, store], index) => {
     // The digital panels cover these entire surfaces. Avoid drawing competing
     // plain panels over them, especially in the canvas fallback.
     if (model.hasWingStars && (model.faces[index].wingTop || model.faces[index].finSide)) return;
     if (actor && wing && (broken(actor, wing) || (!detailType && broken(actor, 'flaps')))) return;
+    if (projected) {
+      if (detailType === 'missile' && store >= (actor?.missiles ?? 8)) return;
+      const a = projected[indices[0]], b = projected[indices[1]], c = projected[indices[2]];
+      if (!a && !b && !c) return;
+      let points = a && b && c ? [a, b, c] : clipGround(indices.map(i => vertices[i])).map(project);
+      if (points.length < 3) return;
+      const [p, q, r] = points;
+      if (closed && (q.x - p.x) * (r.y - p.y) <= (q.y - p.y) * (r.x - p.x)) return;
+      const useSharkSide = detailType === 'skin' && !useBaked && model.noseCheek?.[index]
+        && (model.assetId === 'a10' || paint?.stickers?.includes('shark') || paint?.sticker === 'shark');
+      const mat = detailType === 'exhaust' ? -3 : detailType === 'glass' ? (model.assetId === 'f4' ? 1.4 : model.assetId === 'f15' ? 1.25 : model.assetId === 'f35j' ? 1.20 : 1)
+        : detailType === 'metal' ? 5 : (detailType === 'skin' && !useBaked) ? -1 : 0;
+      const faceColor = (detailType === 'skin' && !useBaked) ? '#ffffff' : model.faceColors[index];
+      const faceShade = (detailType === 'missile' || (detailType === 'glass' && model.assetId !== 'f15' && model.assetId !== 'f35j')) ? 1 : .53 + Math.abs(tint)/300;
+      const depth = (p.depth + q.depth + r.depth) / 3;
+      faces.push({ points, color: faceColor, mat, shade: faceShade, depth, index });
+      // Overlay the 100% transparent Shark Mouth + eyes decal cleanly on top of the intact nose skin!
+      if (useSharkSide && a && b && c) {
+        const decPts = indices.map((vi, k) => {
+          const pt = points[k];
+          const [su, sv] = model.sharkUv[vi];
+          return { x: pt.x, y: pt.y, depth: pt.depth, u: su, v: sv, ao: pt.ao };
+        });
+        const decalBias = model.assetId === 'mig15' ? .025 : .45;
+        faces.push({ points: decPts, color: '#ffffff', mat: -2, shade: faceShade, alpha: 1, bias: decalBias, depth, index });
+      }
+      return;
+    }
     const raw = indices.map(idx => {
       const pt = vertices[idx];
       const m = model.mesh[idx];
@@ -6828,14 +7653,28 @@ function drawMesh(model, vertices, surface = ctx, actor = null, paint = null, ca
     const isSticker = (detailType === 'sticker' || detailType === 'gunport') && customHex;
     const useTrim = detailType === 'trim' && paint?.accent && paint.accent.toLowerCase() !== defaultLivery.accent;
     const metal = detailType === 'nozzle';
-    const color = metal ? model.faceColors[index] : model.panelPaint?.[index] ?? (isSticker ? customHex : useTrim ? paint.accent : (liveryPalettes[paint?.preset]?.[tint] ?? model.faceColors[index]));
+    let partHex = null;
+    const pc = paint?.partColors;
+    if (pc && !isSticker && !metal && tint !== 3 && tint !== 5 && tint !== 4) {
+      let cx = 0, cy = 0, cz = 0;
+      for (const idx of indices) { cx += model.mesh[idx][0]; cy += model.mesh[idx][1]; cz += model.mesh[idx][2]; }
+      cx /= indices.length; cy /= indices.length; cz /= indices.length;
+      const bodyNose = model.profile?.body?.[0] ?? 50, bodyTail = model.profile?.body?.[1] ?? -42;
+      if (pc.rudder && cy > 8 && cz < bodyTail + 11 && Math.abs(cx) < 16) partHex = pc.rudder;
+      else if (pc.tailFin && cy > 8 && cz < bodyTail + 24 && Math.abs(cx) < 18) partHex = pc.tailFin;
+      else if (pc.flaps && wing && cz < (model.profile?.wing?.rootTrailZ ?? -15) + 9) partHex = pc.flaps;
+      else if (pc.wings && wing) partHex = pc.wings;
+      else if (pc.nose && !wing && cz > bodyNose - 20) partHex = pc.nose;
+      else if (pc.body) partHex = pc.body;
+    }
+    const color = metal ? model.faceColors[index] : partHex ?? model.panelPaint?.[index] ?? (isSticker ? customHex : useTrim ? paint.accent : (liveryPalettes[paint?.preset]?.[tint] ?? model.faceColors[index]));
     const mat = isSticker ? 0 : metal || tint === 4 ? 5 : (tint === 3 || tint === 5) ? 1 : 0;
-    faces.push({ points, raw, color, mat, bias: detailType === 'gunport' ? 0.14 : isSticker ? 0.06 : 0, depth: raw.reduce((sum, point) => sum + point.depth, 0) / raw.length, index });
+    faces.push({ points, raw, color, mat, bias: detailType === 'gunport' ? 0.28 : isSticker ? 0.22 : 0, depth: raw.reduce((sum, point) => sum + point.depth, 0) / raw.length, index });
   });
   const markings = [];
-  const decal = (points, color, _surface, layer = 0) => markings.push({ points, color, mat: 0, bias: 0.085 + layer * 0.02,
+  const decal = (points, color, _surface, layer = 0) => markings.push({ points, color, mat: 0, bias: 0.85 + layer * 0.18,
     depth: points.reduce((sum, point) => sum + point.depth, 0) / points.length });
-  if (nation && topView && model.wingDecals) {
+  if (nation && model.wingDecals) {
     for (const { wing, rootLead, tip, rootTrail } of model.wingDecals) {
       if (actor && broken(actor, wing)) continue;
       const rootA = vertices[rootLead], tipV = vertices[tip], rootB = vertices[rootTrail];
@@ -6880,7 +7719,7 @@ function drawMesh(model, vertices, surface = ctx, actor = null, paint = null, ca
       decal(hole.core.map(place), '#100f0e', surface, 6);
     }
   }
-  drawFaces(faces.concat(markings), surface, actor);
+  drawFaces(faces.concat(markings, effects), surface, actor, atlas);
 }
 
 // Anchor each puncture to a skin triangle so it moves with the animated mesh.
@@ -6889,10 +7728,13 @@ function markBulletHit(model, zone) {
   const candidates = [];
   for (const [index, face] of model.faces.entries()) {
     const [ids, , wing, detail] = face;
-    if ((wing ?? null) !== (zone.wing ?? null) || ids.length !== 4) continue;
-    if (wing && !face.wingTop) continue;
-    if (!wing && (zone.part === 'rudder' ? detail !== 'trim' : index >= model.bodyFaceCount)) continue;
-    for (const indices of [[ids[0], ids[1], ids[2]], [ids[0], ids[2], ids[3]]]) {
+    if (detail === 'missile' || detail === 'rack') continue;
+    if ((wing ?? null) !== (zone.wing ?? null)) continue;
+    if (!model.imported) {
+      if (ids.length !== 4 || (wing && !face.wingTop)) continue;
+      if (!wing && (zone.part === 'rudder' ? detail !== 'trim' : index >= model.bodyFaceCount)) continue;
+    }
+    for (const indices of model.imported ? [ids] : [[ids[0], ids[1], ids[2]], [ids[0], ids[2], ids[3]]]) {
       const [a, b, c] = indices.map(i => model.mesh[i]);
       const ab = b.map((x, i) => x - a[i]), ac = c.map((x, i) => x - a[i]);
       const len = Math.hypot(...ab);
@@ -7173,34 +8015,64 @@ function drawInsignia(nation, place, surface = ctx, paint = polygon) {
   drawStar(0.86, 0.35, star, 1);
 }
 
-function exhaustPlume(modelPoint, model) {
-  const segments = 10;
-  const pulse = 1 + Math.sin(elapsed * 28) * 0.065;
-  const layers = [
-    { rings: [[0,1],[7,1.12],[16,0.92],[29,0.66],[46,0.31],[58,0.04]],
-      colors: ['#ffc691ad','#e6acdc92','#fc985263','#ea643932','#ee582011'] },
-    { rings: [[0,0.52],[8,0.65],[16,0.42],[24,0.27],[34,0.03]],
-      colors: ['#fff6d9d9','#eee2ffd0','#ffcc8a99','#ff8a4744'] },
-  ];
-  for (const { point: [x, y, z], radius } of model.nozzles) {
-    for (const layer of layers) {
-      const rings = layer.rings.map(([distance, width]) => Array.from({ length: segments }, (_, i) => {
-        const angle = i * Math.PI * 2 / segments;
-        return modelPoint([x + Math.cos(angle) * radius * width, y + Math.sin(angle) * radius * width, z - distance * pulse]);
-      }));
-      const faces = [];
-      for (let ring = 0; ring < rings.length - 1; ring++) {
-        for (let i = 0; i < segments; i++) {
-          const next = (i + 1) % segments;
-          const points = [rings[ring][i], rings[ring][next], rings[ring+1][next], rings[ring+1][i]];
-          const clipped = clipGround(points);
-          if (clipped.length >= 3) faces.push({ points: clipped.map(project), color: layer.colors[ring],
-            depth: points.reduce((total, point) => total + point.depth, 0) / 4 });
+// Submit the burner with the airframe so the tail and fuselage occlude it.
+function engineExhaust(modelPoint, skin, actor) {
+  const effects = [];
+  if (!actor.hp || broken(actor,'engine')) return effects;
+  const burning = actor.wep && actor.stats.hasAfterburner;
+  const power = actor === player ? actor.throttle : clamp(actor.speed/actor.stats.speed,0,1);
+  const emit = (vertices, color, alpha, mat) => {
+    const points = clipGround(vertices).map(project);
+    if (points.length < 3) return;
+    effects.push({points, color, alpha, mat, depth: points.reduce((d,p)=>d+p.depth,0)/points.length});
+  };
+  for (const {point:[x,y,z], radius, cant=0} of skin.nozzles) {
+    const at = (dx,dy,d,u,v) => {
+      const p = modelPoint([x+radius*(dx+cant*d), y+radius*dy, z+radius*(cant*dx-d)]);
+      p.u=u; p.v=v;
+      return p;
+    };
+    const rimScale = 0.78;
+    const rim = Array.from({length:24},(_,i)=>{
+      const a=i*Math.PI/12, u=Math.cos(a), v=Math.sin(a);
+      return at(u * rimScale, v * rimScale, .015, u, v);
+    });
+    if (skin.assetId !== 'mig15' && skin.assetId !== 'b2' && (skin.assetId !== 'mig31' || burning)) {
+      emit(rim, burning ? '#ffbe4d' : '#c86424', burning ? .98 : .18 + .52 * power * power, 11);
+    }
+    if (!burning) {
+      // Ultra-transparent straight shimmering jetwash air at high/100% throttle (no twirl, no creamy color)
+      if (power > 0.55) {
+        const heatFactor = clamp((power - 0.55) / 0.45, 0, 1);
+        const hLen = (4.2 + 3.8 * heatFactor) * (1 + 0.05 * Math.sin(elapsed * 48 + x));
+        for (let i = 0; i < 3; i++) {
+          const a = i * Math.PI / 3, dx = Math.cos(a), dy = Math.sin(a);
+          let last;
+          for (const [t, w] of [[0, 0.64], [0.32, 0.72], [0.72, 0.54], [1, 0.16]]) {
+            const edge = [-1, 1].map(s => at(s * w * dx, s * w * dy, t * hLen + 0.02, 0.5 + s * 0.45, 0.5));
+            if (last) {
+              const pulse = 0.80 + 0.20 * Math.sin(elapsed * 55 - t * 12 + i);
+              emit([last[0], last[1], edge[1], edge[0]], '#e8f5ff', (0.042 * heatFactor * pulse) * (1 - t * 0.90), 9);
+            }
+            last = edge;
+          }
         }
       }
-      for (const face of faces.sort((a,b) => b.depth - a.depth)) polygon(face.points, face.color);
+      continue;
+    }
+    const length = (skin.assetId==='f4' ? 15.0 : 17.5) * (1+.042*Math.sin(elapsed*31+x));
+    // Crossed axial sheets taper independently of the fixed nozzle diameter.
+    for (let i=0;i<4;i++) {
+      const a=i*Math.PI/4, dx=Math.cos(a), dy=Math.sin(a);
+      let last;
+      for (const [t,w] of [[0,0.82],[.12,1.28],[.34,1.44],[.60,1.22],[.82,.84],[1,.18]]) {
+        const edge = [-1,1].map(s=>at(s*w*dx,s*w*dy,t*length+.015,s,t));
+        if (last) emit([last[0],last[1],edge[1],edge[0]],t<.18?'#8cc8ff':t<.52?'#ff7a22':'#e62e0c',.64*(1.05-t*.85),12);
+        last=edge;
+      }
     }
   }
+  return effects;
 }
 
 function heatExhaust(modelPoint, model, actor) {
@@ -7219,18 +8091,18 @@ function heatExhaust(modelPoint, model, actor) {
     if (clippedCore.length >= 3) {
       polygon(clippedCore.map(project), `rgba(255,${Math.round(145 + heat * 55)},72,${(0.38 + heat * 0.36).toFixed(2)})`);
     }
-    // Translucent hot heat-haze / thermal distortion plume trailing behind engine
+    // Translucent fast-streaming jetwash air shimmer trailing behind engine (cool clear air, never cream)
     const rings = [
-      [0, 0.88], [8, 0.96], [19, 0.78], [32, 0.45],
+      [0, 0.72], [9, 0.80], [21, 0.64], [34, 0.30],
     ].map(([dist, w]) => Array.from({ length: segments }, (_, i) => {
       const a = i * Math.PI * 2 / segments;
-      const wobble = 1 + Math.sin(elapsed * 26 + dist * 0.4 + i) * 0.07;
-      return modelPoint([x + Math.cos(a) * radius * w * wobble, y + Math.sin(a) * radius * w * wobble, z - dist * (0.75 + heat * 0.45) * shimmer]);
+      const wobble = 1 + Math.sin(elapsed * 54 - dist * 0.45 + i * 1.3) * 0.08;
+      return modelPoint([x + Math.cos(a) * radius * w * wobble, y + Math.sin(a) * radius * w * wobble, z - dist * (0.80 + heat * 0.50) * shimmer]);
     }));
     const hazeColors = [
-      `rgba(255,192,128,${(0.18 * heat).toFixed(2)})`,
-      `rgba(255,214,176,${(0.11 * heat).toFixed(2)})`,
-      `rgba(235,232,226,${(0.06 * heat).toFixed(2)})`,
+      `rgba(232,246,255,${(0.055 * heat).toFixed(3)})`,
+      `rgba(220,240,255,${(0.032 * heat).toFixed(3)})`,
+      `rgba(210,234,252,${(0.015 * heat).toFixed(3)})`,
     ];
     for (let r = 0; r < rings.length - 1; r++) {
       for (let i = 0; i < segments; i++) {
@@ -7603,6 +8475,7 @@ function drawWingTrails(camera) {
 }
 
 function drawMountedMissiles(count, projectPt, model, surface = ctx, cameraSpace = true, actor = null) {
+  if (importedSkins.get(model)?.imported) return;
   if (model?.profile?.raptor) return;
   if (!count || count <= 0 || !model?.profile?.wing) return;
   const w = model.profile.wing;
@@ -7657,18 +8530,8 @@ function drawMountedMissiles(count, projectPt, model, surface = ctx, cameraSpace
     // Pylon connecting missile cleanly to underside of wing / fuselage glove
     pushMsl([[mx - 0.35, pylonTopY, mz + 3.2], [mx + 0.35, pylonTopY, mz + 3.2], [mx + 0.35, my + 0.7, mz + 2.8], [mx - 0.35, my + 0.7, mz + 2.8]], '#5b6368', 5);
     pushMsl([[mx, pylonTopY, mz + 3.5], [mx, pylonTopY, mz - 3.5], [mx, my + 0.6, mz - 3.0], [mx, my + 0.6, mz + 3.0]], '#4e5559', 5);
-    // Sleek white missile body + dark seeker tip + tail stabilizer fins
-    const r = 0.82, zF = mz + 7.2, zB = mz - 7.8, zTip = mz + 9.4;
-    const ringF = [[mx - r, my, zF], [mx, my + r, zF], [mx + r, my, zF], [mx, my - r, zF]];
-    const ringB = [[mx - r, my, zB], [mx, my + r, zB], [mx + r, my, zB], [mx, my - r, zB]];
-    const tip = [mx, my, zTip];
-    for (let k = 0; k < 4; k++) {
-      const nk = (k + 1) & 3;
-      pushMsl([ringF[k], ringF[nk], ringB[nk], ringB[k]], k % 2 ? '#edf1ef' : '#cfd7d4', 0);
-      pushMsl([tip, ringF[k], ringF[nk]], '#262b30', 5);
-    }
-    pushMsl([[mx - 2.3, my, zB - 0.2], [mx + 2.3, my, zB - 0.2], [mx, my, zB + 3.4]], '#41484d', 5);
-    pushMsl([[mx, my - 2.3, zB - 0.2], [mx, my + 2.3, zB - 0.2], [mx, my, zB + 3.4]], '#41484d', 5);
+    const points = standardMissile.vertices.map(([x,y,z]) => [mx+.66*x,my+.66*y,mz+9.4+17.4*z]);
+    for (const [ids,color] of standardMissile.panels) pushMsl(ids.map(i=>points[i]),color);
   }
   drawFaces(faces, surface);
 }
@@ -7676,26 +8539,26 @@ function drawMountedMissiles(count, projectPt, model, surface = ctx, cameraSpace
 function jet(actor, camera, model) {
   const pose = aircraftPose(actor);
   const modelPoint = vertex => cameraPoint(pose(vertex), camera);
-  const points = model.mesh.map((vertex, index) => modelPoint(damagedVertex(actor, vertex, index, model)));
+  const paint = actor === player ? liveries[selectedJet] : null;
+  const skin = displayModel(model);
+  const integrated = !model.prop && skin.nozzles?.length && (skin.imported || (actor.wep && actor.stats.hasAfterburner));
+  const points = skin.imported && !broken(actor, 'rudder') ? skin.mesh.map(modelPoint)
+    : skin.mesh.map((vertex, index) => modelPoint(damagedVertex(actor, vertex, skin.imported ? -1 : index, skin)));
   const forward = heading(actor.yaw, actor.pitch);
   const rearView = (camera.x - actor.x) * forward.x + (camera.y - actor.y) * forward.y + (camera.z - actor.z) * forward.z < 0;
-  if (actor.hp && !model.prop && !rearView) {
-    heatExhaust(modelPoint, model, actor);
-    if (actor.wep && actor.stats.hasAfterburner) exhaustPlume(modelPoint, model);
-  }
-  if (model.prop && actor.hp && rearView) drawPropeller(actor, modelPoint, model);
+  const propModel = skin.propPoint ? skin : model;
+  if (!integrated && actor.hp && !model.prop && !rearView) heatExhaust(modelPoint, model, actor);
+  if (model.prop && (!skin.imported || skin.propPoint) && actor.hp && rearView) drawPropeller(actor, modelPoint, propModel);
   if ((actor.gearDeploy ?? 0) > 0.04 && actor.hp && camera.y >= actor.y - 2) drawGear(actor, modelPoint, model);
   if (actor.hp && (actor.missiles ?? 0) > 0 && camera.y >= actor.y - 2) drawMountedMissiles(actor.missiles, modelPoint, model, ctx, true, actor);
   const nation = aircraftInfo[actor === player ? selectedJet : actor.jetId].nation;
-  drawMesh(model, points, ctx, actor, actor === player ? liveries[selectedJet] : null, true, nation,
-    camera.y > actor.y + 5 && Math.cos(actor.bank) > 0.35);
+  drawMesh(skin, points, ctx, actor, paint, true, nation,
+    camera.y > actor.y + 5 && Math.cos(actor.bank) > 0.35,
+    integrated ? engineExhaust(modelPoint, skin, actor) : []);
   if (actor.hp && (actor.missiles ?? 0) > 0 && camera.y < actor.y - 2) drawMountedMissiles(actor.missiles, modelPoint, model, ctx, true, actor);
   if ((actor.gearDeploy ?? 0) > 0.04 && actor.hp && camera.y < actor.y - 2) drawGear(actor, modelPoint, model);
-  if (model.prop && actor.hp && !rearView) drawPropeller(actor, modelPoint, model);
-  if (actor.hp && !model.prop && rearView) {
-    heatExhaust(modelPoint, model, actor);
-    if (actor.wep && actor.stats.hasAfterburner) exhaustPlume(modelPoint, model);
-  }
+  if (model.prop && (!skin.imported || skin.propPoint) && actor.hp && !rearView) drawPropeller(actor, modelPoint, propModel);
+  if (!integrated && actor.hp && !model.prop && rearView) heatExhaust(modelPoint, model, actor);
   if (actor === player && actor.hp) {
     drawWingAirflow(actor, modelPoint, model);
     drawSonicCone(actor, modelPoint);
@@ -7715,12 +8578,15 @@ function ensurePbrShowcases() {
   }
 }
 
+let hangarPitch = 0.42, hangarDragging = false, hangarManualOrbit = false, hangarDragX = 0, hangarDragY = 0;
+
 function drawHangar(dt) {
-  previewAngle += dt * 0.85;
+  if (!hangarManualOrbit) previewAngle += dt * 0.65;
   hangarZoom += (hangarZoomTarget - hangarZoom) * (1 - Math.exp(-12 * dt));
   const model = airframes[previewJet];
   ensurePbrShowcases();
-  if (hangarPbr && hangarPbr.render(dt, previewJet, model, draftLivery, hangarZoom)) {
+  const skin = displayModel(model);
+  if (hangarPbr && !skin.imported && hangarPbr.render(dt, previewJet, model, draftLivery, hangarZoom, previewAngle, hangarPitch)) {
     if (ui.hangarPbrCanvas) ui.hangarPbrCanvas.hidden = false;
     if (ui.preview) ui.preview.hidden = true;
     return;
@@ -7740,27 +8606,28 @@ function drawHangar(dt) {
   const scaleUI = Math.min(w / 480, h / 200);
   preview.clearRect(0, 0, w, h);
   preview.strokeStyle = '#6ca6bc50'; preview.lineWidth = 1.5 * scaleUI;
-  preview.beginPath(); preview.ellipse(w / 2, h * 0.74, 140 * scaleUI, 25 * scaleUI, 0, 0, Math.PI * 2); preview.stroke();
+  preview.beginPath(); preview.ellipse(w / 2, h * 0.74, 140 * scaleUI, Math.max(8, 25 * Math.abs(Math.sin(hangarPitch)) * 2.2) * scaleUI, 0, 0, Math.PI * 2); preview.stroke();
   const sin = Math.sin(previewAngle), cos = Math.cos(previewAngle);
+  const sp = Math.sin(hangarPitch), cp = Math.cos(hangarPitch);
   const projectHangarPt = ([x, y, z]) => {
-    const rotatedZ = z * cos - x * sin;
-    const depth = 260 + rotatedZ * 0.83;
-    const zoom = (525 * scaleUI * hangarZoom) / depth;
-    return { x: w / 2 + (x * cos + z * sin) * zoom, y: h * 0.51 - (y + rotatedZ * 0.45) * zoom, depth };
+    const rx = x * cos + z * sin;
+    const rz0 = z * cos - x * sin;
+    // Positive hangarPitch looks down from ABOVE the plane; negative looks up from underneath!
+    const ry = y * cp + rz0 * sp;
+    const rz = rz0 * cp - y * sp;
+    const depth = 260 + rz;
+    const zoom = (525 * scaleUI * hangarZoom) / Math.max(40, depth);
+    return { x: w / 2 + rx * zoom, y: h * 0.51 - ry * zoom, depth };
   };
-  const vertices = model.mesh.map(projectHangarPt);
+  const vertices = skin.mesh.map(projectHangarPt);
   const drawHangarProp = () => {
-    const hubs = model.propPoints?.length ? model.propPoints : (model.propPoint ? [model.propPoint] : []);
+    const pm = skin.propPoint ? skin : model;
+    const hubs = pm.propPoints?.length ? pm.propPoints : (pm.propPoint ? [pm.propPoint] : []);
     if (!model.prop || !hubs.length) return;
-    const projectH = ([x, y, z]) => {
-      const rz = z * cos - x * sin;
-      const depth = 260 + rz * 0.83;
-      const zoom = (525 * scaleUI * hangarZoom) / depth;
-      return { x: w / 2 + (x * cos + z * sin) * zoom, y: h * 0.51 - (y + rz * 0.45) * zoom, depth };
-    };
-    const r = model.propRadius;
+    const projectH = projectHangarPt;
+    const r = pm.propRadius;
     const spin = previewAngle * 9;
-    const blades = model.propBlades ?? 3;
+    const blades = pm.propBlades ?? 3;
     for (const [px, py, pz] of hubs) {
       const dir = px < 0 ? -1 : 1;
       const disc = Array.from({ length: 16 }, (_, i) => {
@@ -7781,12 +8648,14 @@ function drawHangar(dt) {
       }
     }
   };
-  const noseBehind = model.prop && model.propPoint && (model.propPoint[2] * cos - model.propPoint[0] * sin) > 0;
+  const showHangarProp = !skin.imported || Boolean(skin.propPoint);
+  const pmHangar = skin.propPoint ? skin : model;
+  const noseBehind = model.prop && showHangarProp && pmHangar.propPoint && (pmHangar.propPoint[2] * cos - pmHangar.propPoint[0] * sin) > 0;
   if (noseBehind) drawHangarProp();
   const hangarMissiles = statsFor(previewJet).missiles;
   if (hangarMissiles > 0) drawMountedMissiles(hangarMissiles, projectHangarPt, model, preview, false, null);
-  drawMesh(model, vertices, preview, null, draftLivery, false, aircraftInfo[previewJet].nation);
-  if (!noseBehind) drawHangarProp();
+  drawMesh(skin, vertices, preview, null, draftLivery, false, aircraftInfo[previewJet].nation);
+  if (!noseBehind && showHangarProp) drawHangarProp();
   drawInsignia(aircraftInfo[previewJet].nation, (x, y) => ({ x: 39 * scaleUI + x * 15 * scaleUI, y: h - 33 * scaleUI + y * 15 * scaleUI }), preview);
 }
 
@@ -7798,7 +8667,8 @@ function drawMenuHangar(dt) {
   ensurePbrShowcases();
   const menuModel = airframes[selectedJet];
   const menuPaint = liveries[selectedJet] || defaultLivery;
-  if (menuPbr && menuPbr.render(dt, selectedJet, menuModel, menuPaint, menuZoom)) {
+  const skin = displayModel(menuModel);
+  if (menuPbr && !skin.imported && menuPbr.render(dt, selectedJet, menuModel, menuPaint, menuZoom)) {
     if (ui.menuPbrCanvas) ui.menuPbrCanvas.hidden = false;
     ui.menuHangarCanvas.hidden = true;
     return;
@@ -7952,18 +8822,19 @@ function drawMenuHangar(dt) {
   c.ellipse(cx, floorStandY + 4 * s, 225 * s, 38 * s, 0, 0, Math.PI * 2);
   c.fill();
 
-  const vertices = model.mesh.map(projectMenu);
+  const vertices = skin.mesh.map(projectMenu);
   // Draw deployed landing gear first so fuselage/wings sit naturally on top of the struts
   drawGear({ gearDeploy: 1, gearCompression: 0.12 }, null, model, c, projectMenu, false);
   const menuMissiles = statsFor(selectedJet).missiles;
   if (menuMissiles > 0) drawMountedMissiles(menuMissiles, projectMenu, model, c, false, null);
-  drawMesh(model, vertices, c, null, paint, false, aircraftInfo[selectedJet].nation);
+  drawMesh(skin, vertices, c, null, paint, false, aircraftInfo[selectedJet].nation);
   // Nose is facing the player, so draw parked/idle propeller(s) in front of the nose/booms!
-  const menuHubs = model.propPoints?.length ? model.propPoints : (model.propPoint ? [model.propPoint] : []);
-  if (model.prop && menuHubs.length) {
-    const r = model.propRadius;
+  const menuPropModel = skin.propPoint ? skin : model;
+  const menuHubs = menuPropModel.propPoints?.length ? menuPropModel.propPoints : (menuPropModel.propPoint ? [menuPropModel.propPoint] : []);
+  if (model.prop && (!skin.imported || skin.propPoint) && menuHubs.length) {
+    const r = menuPropModel.propRadius;
     const spin = menuHangarTime * 2.2;
-    const blades = model.propBlades ?? 3;
+    const blades = menuPropModel.propBlades ?? 3;
     for (const [px, py, pz] of menuHubs) {
       const dir = px < 0 ? -1 : 1;
       for (let b = 0; b < blades; b++) {
@@ -9485,7 +10356,7 @@ function terrain(camera) {
   for (const enemy of enemies) {
     if (enemy.hp > 0 && range(enemy, camera) < 2600) drawAircraftShadow(enemy, airframes[enemy.jetId], camera, groundFaces);
   }
-  drawFaces(groundFaces);
+  drawFaces(groundFaces, ctx, null, null, 'world');
 }
 
 function radar(camera) {
@@ -9770,21 +10641,21 @@ function drawMissile3D(m, camera) {
   const fwd = heading(m.yaw, m.pitch);
   const right = { x: Math.cos(m.yaw), y: 0, z: -Math.sin(m.yaw) };
   const up = heading(m.yaw + Math.PI, Math.PI / 2 - m.pitch);
-  const pt = (lx, ly, lz) => offset(offset(offset(m, fwd, lz), right, lx), up, ly);
+  const length = m.railLength || 19.5;
+  const radius = m.railRadius || length*.026;
+  const tip = m.railLength ? m : offset(m,fwd,10);
+  const tail = cameraPoint(offset(tip,fwd,-length),camera);
+  const shape = length*focal/Math.max(nearPlane,tail.depth) > 48 ? detailedMissile : standardMissile;
+  const points = shape.vertices.map(([x,y,z]) =>
+    offset(offset(offset(tip,fwd,z*length),right,x*radius),up,y*radius));
   const faces = [];
-  const nose = pt(0, 0, 10), r = 1.1;
-  const ring = [pt(-r, 0, -9), pt(0, r, -9), pt(r, 0, -9), pt(0, -r, -9)];
-  for (let i = 0; i < 4; i++) {
-    addWorldFace(faces, [nose, ring[i], ring[(i + 1) & 3]], i % 2 ? '#e6ebe6' : '#cfd6d2', camera, 1, 1, 0, 0);
+  for (const [ids,color] of shape.panels) {
+    addWorldFace(faces,ids.map(i=>points[i]),color,camera,1,1,0,0);
   }
-  // 4 tail stabilizer fins
-  addWorldFace(faces, [pt(-3.2, 0, -9.5), pt(3.2, 0, -9.5), pt(0, 0, -4.5)], '#555d62', camera, 1, 1, 0, 5);
-  addWorldFace(faces, [pt(0, -3.2, -9.5), pt(0, 3.2, -9.5), pt(0, 0, -4.5)], '#555d62', camera, 1, 1, 0, 5);
   drawFaces(faces);
-  const tail = cameraPoint(pt(0, 0, -10.5), camera);
-  if (tail.depth > nearPlane) {
+  if (tail.depth > nearPlane && (camera.x-m.x)*fwd.x+(camera.y-m.y)*fwd.y+(camera.z-m.z)*fwd.z < 0) {
     const ep = project(tail);
-    ctx.beginPath(); ctx.arc(ep.x, ep.y, clamp(3.4 * focal / tail.depth, 2, 7), 0, Math.PI * 2);
+    ctx.beginPath(); ctx.arc(ep.x,ep.y,clamp(radius*focal/tail.depth,.7,7),0,Math.PI*2);
     ctx.fillStyle = '#ffbc5e'; ctx.fill();
   }
 }
@@ -9853,14 +10724,16 @@ function draw() {
   drawWingTrails(camera);
   const actors = [...enemies.filter(actor => actor.hp > 0).map(actor => ({ actor, type: 'enemy' })), ...shots.map(actor => ({ actor, type: 'shot' })),
     ...missiles.map(actor => ({ actor, type: 'missile' })), ...flares.map(actor => ({ actor, type: 'flare' })),
-    ...sparks.map(actor => ({ actor, type: 'spark' }))];
+    ...sparks.map(actor => ({ actor, type: 'spark' })), ...nukeClouds.map(actor => ({ actor, type: 'nuke' }))];
   if (player.hp || intactWreck) actors.push({ actor: player, type: 'player' });
   const visible = actors.map(item => ({ ...item, point: cameraPoint(item.actor, camera) }))
-    .filter(item => item.point.depth > (item.type === 'enemy' || item.type === 'player' ? -26 : nearPlane))
+    .filter(item => item.point.depth > (item.type === 'enemy' || item.type === 'player' ? -26 : item.type === 'nuke' ? -220 : nearPlane))
     .sort((a, b) => b.point.depth - a.point.depth);
   for (const { actor, type, point } of visible) {
     const p = point.depth > nearPlane ? project(point) : null;
-    if (type === 'flare') {
+    if (type === 'nuke') {
+      drawNukeCloud(actor, camera);
+    } else if (type === 'flare') {
       const sz = clamp((actor.kind === 'flare' ? 6.5 : 2.6) * focal / point.depth, 1.5, 20);
       if (actor.kind === 'flare') {
         ctx.fillStyle = '#fff5c4';
@@ -10024,7 +10897,7 @@ function draw() {
     }
     if (bombs.length) drawBombs(camera);
     if (rockets.length) drawRockets(camera);
-    if (nukeClouds.length || nukeFlash > 0.01) drawNukeClouds(camera);
+    if (nukeFlash > 0.01) drawNukeFlash();
     drawBombSight(camera);
     if (gafMission) drawGafMarkers(camera, hudLabels);
     radar(camera);
@@ -10313,21 +11186,11 @@ function showAirframe(id) {
   ui.airframe.title = 'Published speeds depend on variant, altitude and loadout. Flight handling and damage use arcade tuning.';
   ui.equip.textContent = id === selectedJet ? 'Equipped' : 'Equip jet';
   ui.equip.disabled = id === selectedJet;
-  draftLivery = { ...defaultLivery, ...liveries[id] };
+  draftLivery = normalizePaint(id, liveries[id]);
   ui.livery.value = draftLivery.preset;
   ui.accent.value = draftLivery.accent;
-  if (ui.stickerPreset) {
-    const pattern = factoryPatterns[id];
-    const menu = ui.stickerPreset;
-    menu.options[0].text = pattern ? `None (${pattern.name})` : 'None (Clean)';
-    menu.querySelector('[data-aircraft-pattern]')?.remove();
-    if (pattern) {
-      const option = new Option(`${pattern.name} (Custom Color)`, pattern.custom);
-      option.dataset.aircraftPattern = id;
-      menu.add(option, 1);
-    }
-    menu.value = draftLivery.sticker;
-  }
+  syncStickerChips();
+  syncPartChips();
   if (ui.stickerColor) ui.stickerColor.value = draftLivery.stickerColor;
   applyCustomStickers(id, draftLivery);
   ui.saveStatus.textContent = '';
@@ -10348,6 +11211,7 @@ function closeHangar() {
 }
 
 ui.hangar.onclick = () => {
+  if (selectedDifficulty === 'groundAttack' && mode !== 'menu') return;
   hangarFrom = mode;
   changeMode('hangar');
   showAirframe(selectedJet);
@@ -10360,20 +11224,86 @@ if (ui.nationTabs) {
     btn.onclick = () => selectNation(btn.dataset.nation);
   }
 }
+let selectedPart = 'body';
+function syncStickerChips() {
+  if (!ui.stickerChips) return;
+  const active = draftLivery?.stickers ?? [];
+  for (const btn of ui.stickerChips.querySelectorAll('[data-sticker]')) {
+    const s = btn.dataset.sticker;
+    const on = s === 'none' ? active.length === 0 : active.includes(s);
+    btn.setAttribute('aria-pressed', String(on));
+  }
+}
+function syncPartChips() {
+  if (!ui.partChips) return;
+  const pc = draftLivery?.partColors ?? {};
+  for (const btn of ui.partChips.querySelectorAll('[data-part]')) {
+    const p = btn.dataset.part;
+    btn.setAttribute('aria-pressed', String(p === selectedPart));
+    if (pc[p]) {
+      btn.classList.add('has-color');
+      btn.style.setProperty('--part-dot', pc[p]);
+    } else {
+      btn.classList.remove('has-color');
+    }
+  }
+  if (ui.partColor) ui.partColor.value = pc[selectedPart] || '#7c8a96';
+}
+
 ui.livery.onchange = () => { draftLivery.preset = ui.livery.value; ui.saveStatus.textContent = ''; };
 const onAccentChange = () => { draftLivery.accent = ui.accent.value; ui.saveStatus.textContent = ''; };
 ui.accent.oninput = onAccentChange;
 ui.accent.onchange = onAccentChange;
-if (ui.stickerPreset) ui.stickerPreset.onchange = () => {
-  draftLivery.sticker = ui.stickerPreset.value;
-  applyCustomStickers(previewJet, draftLivery);
+
+if (ui.stickerChips) {
+  for (const btn of ui.stickerChips.querySelectorAll('[data-sticker]')) {
+    btn.onclick = () => {
+      const s = btn.dataset.sticker;
+      if (s === 'none') {
+        draftLivery.stickers = [];
+      } else {
+        const idx = draftLivery.stickers.indexOf(s);
+        if (idx >= 0) draftLivery.stickers.splice(idx, 1); // Press equipped sticker to unequip!
+        else draftLivery.stickers.push(s); // Combine multiple stickers!
+      }
+      draftLivery.sticker = draftLivery.stickers[0] ?? 'none';
+      syncStickerChips();
+      applyCustomStickers(previewJet, draftLivery);
+      ui.saveStatus.textContent = '';
+    };
+  }
+}
+if (ui.partChips) {
+  for (const btn of ui.partChips.querySelectorAll('[data-part]')) {
+    btn.onclick = () => {
+      selectedPart = btn.dataset.part;
+      syncPartChips();
+    };
+  }
+}
+const onPartColorChange = () => {
+  if (!draftLivery.partColors) draftLivery.partColors = {};
+  draftLivery.partColors[selectedPart] = ui.partColor.value;
+  syncPartChips();
   ui.saveStatus.textContent = '';
 };
+if (ui.partColor) {
+  ui.partColor.oninput = onPartColorChange;
+  ui.partColor.onchange = onPartColorChange;
+}
+if (ui.clearPartColor) {
+  ui.clearPartColor.onclick = () => {
+    if (draftLivery.partColors) delete draftLivery.partColors[selectedPart];
+    syncPartChips();
+    ui.saveStatus.textContent = '';
+  };
+}
 const onStickerColorChange = () => {
   draftLivery.stickerColor = ui.stickerColor.value;
-  if (draftLivery.sticker === 'none' || (previewJet === 'su57' && draftLivery.sticker === 'default')) {
-    draftLivery.sticker = factoryPatterns[previewJet]?.custom ?? 'default';
-    if (ui.stickerPreset) ui.stickerPreset.value = draftLivery.sticker;
+  if (!draftLivery.stickers.length) {
+    draftLivery.stickers = ['default'];
+    draftLivery.sticker = 'default';
+    syncStickerChips();
   }
   applyCustomStickers(previewJet, draftLivery);
   ui.saveStatus.textContent = '';
@@ -10382,17 +11312,50 @@ if (ui.stickerColor) {
   ui.stickerColor.oninput = onStickerColorChange;
   ui.stickerColor.onchange = onStickerColorChange;
 }
+// Interactive 360-degree mouse & touch drag orbit in the Hangar preview!
+if (ui.hangarPreviewWrap) {
+  ui.hangarPreviewWrap.addEventListener('pointerdown', event => {
+    if (mode !== 'hangar') return;
+    hangarDragging = true;
+    hangarManualOrbit = true;
+    hangarDragX = event.clientX;
+    hangarDragY = event.clientY;
+    ui.hangarPreviewWrap.classList.add('dragging');
+    ui.hangarPreviewWrap.setPointerCapture?.(event.pointerId);
+  });
+  ui.hangarPreviewWrap.addEventListener('pointermove', event => {
+    if (!hangarDragging || mode !== 'hangar') return;
+    const dx = event.clientX - hangarDragX;
+    const dy = event.clientY - hangarDragY;
+    hangarDragX = event.clientX;
+    hangarDragY = event.clientY;
+    previewAngle += dx * 0.011;
+    hangarPitch = clamp(hangarPitch + dy * 0.009, -1.25, 1.25);
+  });
+  const endHangarDrag = () => {
+    hangarDragging = false;
+    ui.hangarPreviewWrap.classList.remove('dragging');
+  };
+  ui.hangarPreviewWrap.addEventListener('pointerup', endHangarDrag);
+  ui.hangarPreviewWrap.addEventListener('pointercancel', endHangarDrag);
+  ui.hangarPreviewWrap.addEventListener('dblclick', () => {
+    hangarManualOrbit = false;
+    hangarPitch = 0.42;
+    hangarZoomTarget = 1;
+  });
+}
 ui.savePaint.onclick = () => {
-  liveries[previewJet] = { ...draftLivery };
+  liveries[previewJet] = normalizePaint(previewJet, draftLivery);
   applyCustomStickers(previewJet, liveries[previewJet]);
   ui.saveStatus.textContent = saveHangar() ? 'Paint & stickers saved' : 'Saved for this session';
 };
 if (ui.resetPaint) ui.resetPaint.onclick = () => {
-  draftLivery = { ...defaultLivery };
+  draftLivery = normalizePaint(previewJet, defaultLivery);
   delete liveries[previewJet];
   ui.livery.value = draftLivery.preset;
   ui.accent.value = draftLivery.accent;
-  if (ui.stickerPreset) ui.stickerPreset.value = draftLivery.sticker;
+  syncStickerChips();
+  syncPartChips();
   if (ui.stickerColor) ui.stickerColor.value = draftLivery.stickerColor;
   applyCustomStickers(previewJet, draftLivery);
   saveHangar();
@@ -10400,7 +11363,7 @@ if (ui.resetPaint) ui.resetPaint.onclick = () => {
 };
 ui.equip.onclick = () => {
   selectedJet = previewJet;
-  liveries[selectedJet] = { ...draftLivery };
+  liveries[selectedJet] = normalizePaint(selectedJet, draftLivery);
   applyCustomStickers(selectedJet, liveries[selectedJet]);
   saveHangar();
   if (ui.best) ui.best.textContent = `BEST ${planeBest(selectedJet)}`;
